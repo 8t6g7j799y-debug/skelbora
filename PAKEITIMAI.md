@@ -1,0 +1,38 @@
+# Pakeitimai
+
+## 1.0.0-alpha.4 (2026-12-27)
+
+- Bandomasis mokėjimas: apmokėjimas, pinigų laikymas, pervedimas, grąžinimas, komisinis, administratoriaus suvestinė.
+- Bandomasis kurjeris: paštomatų pasirinkimas, siuntimo kaina, siunta, etiketė su QR kodu, sekimas.
+- Bendra jungtis (`src/providers/`), prie kurios vėliau prijungiami tikri partneriai.
+- Nuotraukos žinutėse, pardavėjo statistika su 30 dienų grafiku.
+- Atsarginės kopijos apima ir pokalbių nuotraukas.
+- Nauja migracija `007_payments_shipping.sql`.
+
+## 1.0.0-alpha.3 (2026-12-27)
+
+- Prekių savybės pagal kategoriją (metai, rida, dydis, atmintis ir kt.) ir filtrai pagal jas.
+- Išsaugotos paieškos, pranešimai apie naujus skelbimus ir sumažėjusią kainą, panašūs skelbimai.
+- Skelbimų galiojimas 60 dienų, pratęsimas, peržiūrų statistika, pagrindinės nuotraukos pasirinkimas.
+- Dviejų žingsnių prisijungimas su atsarginiais kodais, el. pašto keitimas, naudotojų blokavimas.
+- Apeliacijos dėl pašalinto skelbimo ir apribotos paskyros.
+- Svetainę galima įsidėti į telefono pradžios ekraną.
+- Docker diegimas, atsarginės kopijos ir atkūrimas, automatiniai testai GitHub, greičio bandymas ir optimizavimas.
+- Naujos migracijos `005_growth.sql`, `006_speed.sql`.
+
+## 1.0.0-alpha.2 (2026-12-27)
+
+- El. pašto patvirtinimas ir slaptažodžio atkūrimas vienkartinėmis nuorodomis.
+- Laiškai apie užsakymus ir naujas žinutes, juos galima išjungti. Nepavykęs siuntimas kartojamas.
+- Tikri skelbimų adresai (`/skelbimas/...`), pavadinimai ir turinys paieškos sistemoms, `sitemap.xml`, `robots.txt`.
+- Grįžus iš skelbimo sąrašas lieka toje pačioje vietoje.
+- Nauja migracija `004_email.sql`.
+
+## 1.0.0-alpha.1 (2026-12-27)
+
+Pirma naujai sukurta versija.
+
+- Paskyros: registracija, prisijungimas, profilis, slaptažodžio keitimas, duomenų atsisiuntimas, uždarymas.
+- Skelbimai: kūrimas, redagavimas, iki 8 nuotraukų, būsenos, paieška be lietuviškų raidžių, filtrai, įsiminti skelbimai.
+- Žinutės, pranešimai, užsakymai su eiga ir siuntos kodu, pretenzijos, atsiliepimai su atsakymais.
+- Administravimas: pranešimai, ginčai, naudotojų ribojimas, tik pildomas veiksmų žurnalas.

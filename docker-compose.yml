@@ -1,0 +1,12 @@
+# Tik kūrimui: paleidžia vietinę PostgreSQL bazę.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: skelbora
+      POSTGRES_PASSWORD: pakeisk_mane
+      POSTGRES_DB: skelbora
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+volumes:
+  db:

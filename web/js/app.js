@@ -1,0 +1,381 @@
+import { CATEGORIES, CONDITIONS, DELIVERY, SELLER_TYPES, LISTING_STATUS, ORDER_STATUS, REPORT_REASONS, MAX_IMAGES, ATTRS, EVENTS, PAYMENT_STATUS } from './shared.js';
+import { art, icon } from './art.js';
+
+const DEMO = globalThis.SKELBORA_DEMO, root = document.getElementById('app'), H = DEMO ? '#' : '/';
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const eur = c => c === 0 ? 'Atiduodu' : new Intl.NumberFormat('lt-LT', { style: 'currency', currency: 'EUR', minimumFractionDigits: c % 100 ? 2 : 0 }).format(c / 100);
+const when = d => new Intl.DateTimeFormat('lt-LT', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
+const day = d => new Intl.DateTimeFormat('lt-LT', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(d));
+const opts = (map, sel, first) => (first ? `<option value="">${first}</option>` : '') + Object.entries(map).map(([k, v]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${v}</option>`).join('');
+const pic = x => `<div class="pic">${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : art(x.category)}</div>`;
+const stars = n => `<span class="stars" role="img" aria-label="${n} iš 5">${'★'.repeat(Math.round(n))}${'☆'.repeat(5 - Math.round(n))}</span>`;
+const go = (p, label, cls = '') => `<a href="${H}${esc(p)}" data-go="${esc(p)}"${cls && ` class="${cls}"`}>${label}</a>`;
+const act = (name, label, cls = 'b', data = '') => `<button type="button" class="${cls}" data-act="${name}" ${data}>${label}</button>`;
+const field = (label, name, value = '', attrs = '') => `<label>${label}<input id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
+const tone = s => `<span class="tag ${['pending', 'disputed'].includes(s) ? 'hot' : s === 'completed' ? 'ok' : ''}">${ORDER_STATUS[s]}</span>`;
+
+let me = null, unread = { notifications: 0, messages: 0 }, path = '', view = {}, timer, turn = 0, afterLogin = '';
+const back = [];
+let feat = null; const features = async () => (feat ??= await api('GET', '/features'));
+const TEST = '<span class="tag hot">Bandomasis režimas</span>';
+
+async function api(method, url, body, raw) {
+  if (DEMO) return DEMO.call(method, url, body);
+  let r;
+  try {
+    r = await fetch('/api' + url, { method, headers: { 'x-skelbora': '1', ...(body && { 'content-type': raw ? body.type : 'application/json' }) }, body: body && (raw ? body : JSON.stringify(body)) });
+  } catch { throw new Error('Nepavyko pasiekti serverio. Patikrinkite interneto ryšį.'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || 'Įvyko klaida.'), { status: r.status, needCode: data.needCode, suspended: data.suspended });
+  return data;
+}
+function toast(m) {
+  document.querySelector('.toast')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div class="toast" role="status">${esc(m)}</div>`);
+  const t = document.body.lastElementChild; setTimeout(() => t.remove(), 4000);
+}
+/** Langas su laukais: grąžina įvestas reikšmes arba null. */
+function ask(title, body, ok, run) {
+  const d = document.createElement('dialog');
+  d.innerHTML = `<form class="stack"><h2>${esc(title)}</h2>${body}<p class="err" role="alert"></p><div class="row"><button class="b">${ok}</button><button type="button" class="b alt" data-close>Uždaryti</button></div></form>`;
+  document.body.append(d); d.showModal();
+  d.addEventListener('close', () => d.remove());
+  d.querySelector('[data-close]').onclick = () => d.close();
+  d.querySelector('form').onsubmit = async e => {
+    e.preventDefault(); const b = e.submitter ?? d.querySelector('.b'); b.disabled = true;
+    try { await run(Object.fromEntries(new FormData(e.target))); d.close(); } catch (x) { d.querySelector('.err').textContent = x.message; b.disabled = false; }
+  };
+}
+const area = (label, name, min = 0, max = 1000) => `<label>${label}<textarea name="${name}" maxlength="${max}"${min ? ` minlength="${min}" required` : ''}></textarea></label>`;
+
+function nav(p, replace) {
+  if (DEMO) { if (!replace && path !== p) back.push(path); path = p; return render(); }
+  if (replace || p === path) history.replaceState(null, '', '/' + p);
+  else { history.replaceState({ y: scrollY }, ''); history.pushState(null, '', '/' + p); }
+  path = p; return render();
+}
+const here = () => location.pathname.slice(1) + location.search;
+const needLogin = () => { if (me) return false; afterLogin = path; nav('prisijungti'); return true; };
+
+/* ---------- dalys ---------- */
+const card = l => `<article class="card"><a href="${H}skelbimas/${l.id}" data-go="skelbimas/${l.id}">${pic(l)}<span class="price">${eur(l.priceCents)}</span><span class="t">${esc(l.title)}</span><span class="mute small">${esc(l.city)}, ${CONDITIONS[l.condition].toLowerCase()}</span>${l.status !== 'active' ? `<span><span class="tag">${LISTING_STATUS[l.status]}</span></span>` : ''}</a>
+  <button class="fav" data-act="fav" data-id="${l.id}" aria-pressed="${l.favorite}" aria-label="Įsiminti: ${esc(l.title)}">${icon('heart')}</button></article>`;
+const empty = (t, link = '', c = 'knygos') => `<div class="empty">${art(c)}<p>${t}</p>${link}</div>`;
+function shell(html, cls = '') {
+  const n = v => v ? `<span class="dot">${v > 99 ? '99+' : v}</span>` : '', cur = p => path.split(/[/?]/)[0] === p ? ' aria-current="page"' : '';
+  const tab = (p, i, t, badge = '', c = '') => `<a href="${H}${p}" data-go="${p}" class="${c}"${cur(p)}>${icon(i)}${t}${badge}</a>`;
+  root.innerHTML = `${DEMO ? DEMO.bar(esc) : ''}<header class="top"><div class="w"><a class="logo" href="${H}" data-go=""><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 5h28v17H15l-8 7v-7H2z" fill="#ff6a13"/><path d="M8 11h16M8 16h10" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/></svg>SKELBORA</a>
+  <nav aria-label="Pagrindinis meniu">${go('paieska', `${icon('search')}<span class="txt">Skelbimai</span>`)}${me ? go('megstami', `${icon('heart')}<span class="txt">Įsiminti</span>`) + go('pranesimai', `${icon('bell')}<span class="txt">Pranešimai</span>${n(unread.notifications)}`) + go('zinutes', `${icon('chat')}<span class="txt">Žinutės</span>${n(unread.messages)}`, 'd') + go('paskyra', `${icon('user')}<span class="txt">${esc(me.name)}</span>`, 'd') : go('prisijungti', 'Prisijungti')}
+  ${go('ikelti', `${icon('plus')}Įdėti skelbimą`, 'b d')}</nav></div></header>
+  ${me && !me.emailVerified ? `<div class="note"><div class="w row"><span>Patvirtinkite el. paštą <b>${esc(me.email)}</b>. Be to negalėsite skelbti, pirkti ir rašyti.</span>${act('resend', 'Siųsti laišką dar kartą', 'b alt')}</div></div>` : ''}
+  <main class="${cls}">${html}</main>
+  <footer><div class="w row sp"><span>SKELBORA. Skelbimai Lietuvoje.</span>${go('taisykles', 'Taisyklės ir privatumas')}</div></footer>
+  <nav class="tabs" aria-label="Apatinis meniu">${tab('', 'home', 'Pradžia')}${tab('uzsakymai', 'box', 'Užsakymai')}${tab('ikelti', 'plus', 'Įdėti', '', 'add')}${tab('zinutes', 'chat', 'Žinutės', n(unread.messages))}${tab('paskyra', 'user', 'Paskyra')}</nav>`;
+  for (const a of root.querySelectorAll('.top nav a')) { const l = a.querySelector('.txt'); if (l) a.setAttribute('aria-label', l.textContent); }
+  document.querySelectorAll('main img').forEach(i => i.addEventListener('error', () => i.remove(), { once: true }));
+}
+const page = (html, cls = '') => shell(`<div class="w stack ${cls}">${html}</div>`);
+
+/* ---------- puslapiai ---------- */
+const P = {
+  async ''() {
+    const d = await api('GET', '/listings');
+    return () => shell(`<section class="hero"><div class="w"><h1>Pirkite ir parduokite Lietuvoje</h1><form class="find" data-form="search" role="search"><input name="q" type="search" aria-label="Ko ieškote?" placeholder="Ko ieškote?" maxlength="100"><button class="b">Ieškoti</button></form></div></section>
+      <div class="w stack" style="gap:28px"><nav class="cats" aria-label="Kategorijos">${Object.entries(CATEGORIES).map(([k, v]) => go('paieska?category=' + k, art(k) + v)).join('')}</nav>
+      <div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div>${d.items.length ? `<div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : empty('Skelbimų dar nėra. Įdėkite pirmąjį.', go('ikelti', 'Įdėti skelbimą', 'b'), 'namai')}</div>`, 'home');
+  },
+  async paieska(_, sp) {
+    const d = await api('GET', '/listings?' + sp), g = k => sp.get(k) ?? '';
+    return () => { view = { sp, page: 1, pages: d.pages };
+      page(`<h1>${g('category') ? CATEGORIES[g('category')] ?? 'Skelbimai' : 'Skelbimai'}</h1><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary class="b alt">Filtrai</summary><form class="filters" data-form="search">${field('Paieška', 'q', g('q'), 'type="search" placeholder="Ko ieškote?" maxlength="100"')}
+        <label>Kategorija<select name="category" id="f-category">${opts(CATEGORIES, g('category'), 'Visos')}</select></label><label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, g('condition'), 'Visos')}</select></label>${field('Miestas', 'city', g('city'), 'maxlength="60"')}
+        <label>Pristatymas<select name="delivery" id="f-delivery">${opts(DELIVERY, g('delivery'), 'Visi')}</select></label>${field('Kaina nuo, €', 'min', g('min'), 'inputmode="decimal"')}${field('Kaina iki, €', 'max', g('max'), 'inputmode="decimal"')}<label>Rikiuoti<select name="sort" id="f-sort">${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label>${(ATTRS[g('category')] ?? []).map(a => a.type === 'num' ? field(a.label + ' nuo', `a_${a.k}_min`, g(`a_${a.k}_min`), 'inputmode="numeric"') + field(a.label + ' iki', `a_${a.k}_max`, g(`a_${a.k}_max`), 'inputmode="numeric"') : a.options ? `<label>${a.label}<select name="a_${a.k}" id="f-a_${a.k}"><option value="">Visi</option>${a.options.map(o => `<option${o === g('a_' + a.k) ? ' selected' : ''}>${o}</option>`).join('')}</select></label>` : field(a.label, 'a_' + a.k, g('a_' + a.k), 'maxlength="60"')).join('')}<button class="b">Rodyti</button></form></details>
+        <div class="row sp"><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p>${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? act('save-search', 'Pranešti apie naujus', 'b alt') : ''}</div>${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : empty('Pagal šiuos filtrus nieko neradome. Pabandykite trumpesnį žodį arba nuimkite dalį filtrų.', go('paieska', 'Išvalyti filtrus', 'b alt'))}
+        ${d.pages > 1 ? `<div>${act('more', 'Rodyti daugiau', 'b alt')}</div>` : ''}`); };
+  },
+  async skelbimas(id) {
+    const [fs, { listing: l }, sim] = await Promise.all([features(), api('GET', '/listings/' + id), api('GET', `/listings/${id}/similar`).catch(() => ({ items: [] }))]);
+    return () => { view = { l };
+      page(`<div class="item"><div class="stack"><div class="gal" tabindex="0" role="group" aria-label="Nuotraukos">${l.images.length ? l.images.map((i, k) => `<div class="pic"><img src="${esc(i.url)}" alt="${esc(l.title)}, ${k + 1} nuotrauka"></div>`).join('') : `<div class="pic">${art(l.category)}</div>`}</div>
+        ${l.images.length > 1 ? `<div class="row">${act('prev', 'Ankstesnė', 'b alt')}${act('next', 'Kita nuotrauka', 'b alt')}</div>` : ''}${l.images.length ? '' : '<p class="mute small">Pardavėjas nuotraukų nepridėjo, todėl rodoma kategorijos iliustracija.</p>'}</div>
+        <div class="stack info"><h1>${esc(l.title)}</h1><div class="buy stack"><div class="row sp"><span class="big">${eur(l.priceCents)}</span>${l.status !== 'active' ? `<span class="tag hot">${LISTING_STATUS[l.status]}</span>` : ''}</div>
+        <dl><dt>Būklė</dt><dd>${CONDITIONS[l.condition]}</dd>${(ATTRS[l.category] ?? []).filter(a => l.attrs?.[a.k] != null).map(a => `<dt>${a.label}</dt><dd>${esc(l.attrs[a.k])}</dd>`).join('')}<dt>Miestas</dt><dd>${esc(l.city)}</dd><dt>Pristatymas</dt><dd>${l.delivery.map(d => DELIVERY[d]).join(', ')}</dd><dt>Įdėta</dt><dd>${day(l.createdAt)}</dd></dl>
+        ${l.own ? `${l.status === 'removed' && l.removalReason ? `<p><b>Skelbimą pašalino administracija.</b> Motyvas: ${esc(l.removalReason)}</p>${l.appeal ? `<p>${l.appeal.status === 'open' ? 'Apeliacija pateikta, laukiama sprendimo.' : `Apeliacija atmesta. Motyvas: ${esc(l.appeal.resolution)}`}</p>` : act('appeal', 'Pateikti apeliaciją')}` : `${['active', 'hidden'].includes(l.status) ? go('redaguoti/' + l.id, 'Redaguoti', 'b') : ''}${l.status === 'active' && l.expiresAt ? `<p class="small mute">Galioja iki ${day(l.expiresAt)}. Peržiūrų: ${l.views}.</p>` : ''}${ownBtns(l)}`}` : `${l.openOrderId ? go('uzsakymas/' + l.openOrderId, 'Peržiūrėti mano užsakymą', 'b') : l.status === 'active' ? act('buy', 'Siųsti pirkimo užklausą') : ''}
+          ${['active', 'reserved'].includes(l.status) ? act('write', 'Rašyti pardavėjui', 'b alt') + (l.hasPhone ? act('phone', 'Rodyti telefoną', 'b alt') : '') : ''}<p class="small mute">${fs.payments ? `Siunčiamas prekes apmokate platformoje, kai pardavėjas priima užklausą. ${fs.payments.test ? 'Dabar tai bandomasis režimas, pinigai nejuda.' : ''} Atsiimdami vietoje atsiskaitote su pardavėju.` : 'Mokėjimas platformoje neveikia: dėl apmokėjimo susitariate su pardavėju tiesiogiai. Nesiųskite pinigų iš anksto nepažįstamam žmogui.'}</p>`}</div>
+        <div class="stack" style="gap:6px"><h2>Pardavėjas</h2><p>${go('pardavejas/' + l.sellerId, esc(l.sellerName))} <span class="tag">${SELLER_TYPES[l.sellerType]}</span></p>${l.rating ? `<p>${stars(l.rating)} ${l.rating} (${l.reviewCount})</p>` : '<p class="mute">Atsiliepimų dar nėra</p>'}
+        <p class="small mute">${l.sellerType === 'private' ? 'Perkant iš privataus asmens vartotojų teisės, taikomos perkant iš verslo, paprastai negalioja.' : 'Pardavėjas yra verslininkas, todėl jam taikomos vartotojų teisių taisyklės.'}</p></div>
+        ${l.own ? '' : `<div class="row">${act('report', 'Pranešti apie skelbimą', 'b alt', `data-listing="${l.id}"`)}${me?.role === 'admin' && l.status !== 'removed' ? act('adm-remove', 'Pašalinti skelbimą', 'b red', `data-id="${l.id}"`) : ''}</div>`}</div>
+        <div class="stack desc"><h2>Aprašymas</h2><p class="pre">${esc(l.description)}</p></div></div>${sim.items.length ? `<h2>Panašūs skelbimai</h2><div class="grid">${sim.items.map(card).join('')}</div>` : ''}`); };
+  },
+  async pardavejas(id) {
+    const [d, ls] = await Promise.all([api('GET', '/users/' + id), api('GET', '/listings?seller=' + id)]), u = d.user;
+    return () => page(`<h1>${esc(u.name)}</h1><p><span class="tag">${SELLER_TYPES[u.sellerType]}</span> ${esc(u.city)}</p>${u.sellerType === 'company' ? `<p>${esc(u.companyName)}, įmonės kodas ${esc(u.companyCode)} <span class="mute">(nurodė pardavėjas, netikrinta)</span></p>` : ''}<p class="mute">Narys nuo ${day(u.createdAt)}</p>
+      <h2>Skelbimai</h2>${ls.items.length ? `<div class="grid">${ls.items.map(card).join('')}</div>` : '<p class="mute">Aktyvių skelbimų nėra.</p>'}
+      <h2>Atsiliepimai</h2>${u.rating ? `<p>${stars(u.rating)} ${u.rating} iš 5, atsiliepimų: ${u.reviewCount}</p>` : '<p class="mute">Atsiliepimų dar nėra.</p>'}<div class="list">${d.reviews.map(r => `<div class="li plain"><div>${stars(r.rating)} <b>${esc(r.author)}</b> <span class="mute small">${day(r.createdAt)}</span><p class="pre">${esc(r.body)}</p>${r.reply ? `<p class="mute pre">Pardavėjo atsakymas: ${esc(r.reply)}</p>` : ''}</div>${me?.role === 'admin' ? act('adm-review', 'Paslėpti', 'b red', `data-id="${r.id}"`) : ''}</div>`).join('')}</div>
+      ${me?.id === u.id ? '' : `<div class="row">${act('report', 'Pranešti apie naudotoją', 'b alt', `data-user="${u.id}"`)}${act('block', u.blocked ? 'Atblokuoti' : 'Blokuoti', 'b alt', `data-id="${u.id}" data-on="${u.blocked ? '' : 1}"`)}</div>`}`);
+  },
+  async ikelti() { return () => { view = { files: [], images: [] }; page(listingForm({ delivery: ['pickup'], city: me.city, condition: 'good' }), 'narrow'); drawPics(); }; },
+  async redaguoti(id) { const { listing: l } = await api('GET', '/listings/' + id); if (!l.own) throw new Error('Tai ne jūsų skelbimas.'); return () => { view = { files: [], images: l.images, id }; page(listingForm(l), 'narrow'); drawPics(); }; },
+  async mano() {
+    const d = await api('GET', '/listings?mine=1');
+    return () => page(`<div class="row sp"><h1>Mano skelbimai</h1>${go('ikelti', 'Įdėti skelbimą', 'b')}</div>${d.items.length ? `<div class="list">${d.items.map(l => `<div class="li">${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div>${eur(l.priceCents)}</div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div></div><span class="tag">${LISTING_STATUS[l.status]}</span></div>`).join('')}</div>` : empty('Skelbimų dar neturite.', '', 'hobis')}`);
+  },
+  async megstami() { const d = await api('GET', '/listings?fav=1'); return () => page(`<h1>Įsiminti skelbimai</h1>${d.items.length ? `<div class="grid">${d.items.map(card).join('')}</div>` : empty('Paspauskite širdelę prie skelbimo, ir jis atsiras čia.', go('paieska', 'Naršyti skelbimus', 'b'), 'transportas')}`); },
+  async zinutes() {
+    const d = await api('GET', '/conversations');
+    return () => page(`<h1>Žinutės</h1>${d.items.length ? `<div class="list">${d.items.map(c => `<a class="li" href="${H}pokalbis/${c.id}" data-go="pokalbis/${c.id}">${pic(c)}<div><b>${esc(c.otherName)}</b><div class="ell mute small">${esc(c.title)}</div><div class="ell">${c.lastMine ? 'Jūs: ' : ''}${esc(c.last)}</div></div><span class="small ${c.unread ? 'tag hot' : 'mute'}">${c.unread ? 'Nauja' : when(c.lastAt)}</span></a>`).join('')}</div>` : empty('Pokalbių dar nėra. Parašykite pardavėjui iš skelbimo puslapio.', '', 'telefonai')}`, 'narrow');
+  },
+  async pokalbis(id) {
+    const d = await api('GET', '/conversations/' + id); await refreshMe(); // perskaičius sumažėja neperskaitytų skaičius
+    return () => { view = { id, last: '' };
+      page(`<div><h1>${esc(d.other.name)}</h1><p>${go('skelbimas/' + d.listing.id, esc(d.listing.title))}, ${eur(d.listing.priceCents)}</p></div><div class="chat" id="chat" aria-live="polite"></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form>`, 'narrow');
+      drawChat(d.messages); if (!DEMO) timer = setInterval(() => { if (!document.hidden) api('GET', '/conversations/' + id).then(x => view.id === id && drawChat(x.messages)).catch(() => {}); }, 5000); };
+  },
+  async uzsakymai(_, sp) {
+    const side = sp.get('side') === 'seller' ? 'seller' : 'buyer', d = await api('GET', '/orders?side=' + side);
+    return () => page(`<h1>Užsakymai</h1><nav class="seg" aria-label="Užsakymų rūšis"><a href="${H}uzsakymai" data-go="uzsakymai"${side === 'buyer' ? ' aria-current="page"' : ''}>Perku</a><a href="${H}uzsakymai?side=seller" data-go="uzsakymai?side=seller"${side === 'seller' ? ' aria-current="page"' : ''}>Parduodu</a></nav>
+      ${d.items.length ? `<div class="list">${d.items.map(o => `<a class="li" href="${H}uzsakymas/${o.id}" data-go="uzsakymas/${o.id}">${pic(o)}<div><b>${esc(o.title)}</b><div>${eur(o.priceCents)}</div><div class="mute small">${side === 'buyer' ? 'Pardavėjas' : 'Pirkėjas'}: ${esc(o.otherName)}</div></div>${tone(o.status)}</a>`).join('')}</div>` : empty(side === 'buyer' ? 'Pirkimų dar neturite.' : 'Pirkimo užklausų dar negavote.', side === 'buyer' ? go('paieska', 'Naršyti skelbimus', 'b') : go('ikelti', 'Įdėti skelbimą', 'b'), 'elektronika')}`, 'narrow');
+  },
+  async uzsakymas(id) {
+    const [fs, { order: o }] = await Promise.all([features(), api('GET', '/orders/' + id)]), T = { accept: 'Priimti užsakymą', reject: 'Atmesti', ship: 'Pažymėti išsiųstu', cancel: 'Atšaukti užsakymą', confirm: 'Patvirtinti, kad gavau', dispute: 'Pateikti pretenziją' };
+    const tip = { 'pending-buyer': 'Laukiame, kol pardavėjas atsakys.', 'pending-seller': 'Pirkėjas laukia jūsų atsakymo.', 'accepted-buyer': o.delivery === 'pickup' ? 'Susitarkite su pardavėju dėl atsiėmimo. Gavę prekę patvirtinkite.' : 'Pardavėjas ruošia siuntą.', 'accepted-seller': o.delivery === 'pickup' ? 'Susitarkite su pirkėju dėl atsiėmimo.' : 'Išsiųskite prekę ir įveskite sekimo kodą.', 'shipped-buyer': 'Gavę prekę patikrinkite ją ir patvirtinkite gavimą.', 'shipped-seller': 'Laukiame, kol pirkėjas patvirtins gavimą.', 'disputed-buyer': 'Pretenziją nagrinėja administracija.', 'disputed-seller': 'Pretenziją nagrinėja administracija.' }[`${o.status}-${o.side}`];
+    const pay = o.payment, live = o.status === 'accepted', auto = o.autoShip && o.side === 'seller' && live && !o.unpaid;
+    const hint = live && o.payRequired && o.unpaid ? (o.side === 'buyer' ? 'Pardavėjas priėmė užklausą. Apmokėkite, kad galėtų išsiųsti.' : 'Laukiame, kol pirkėjas apmokės. Iki tol prekės nesiųskite.') : auto && !o.shipment ? 'Apmokėta. Sukurkite siuntą ir atsispausdinkite etiketę.' : auto ? 'Priklijuokite etiketę, atiduokite siuntą ir pažymėkite išsiuntę.' : tip;
+    const buttons = [live && o.payRequired && o.unpaid && o.side === 'buyer' ? act('pay', `Apmokėti ${eur(o.priceCents + o.shippingCents)}`) : '', auto && !o.shipment ? act('shipment', 'Sukurti siuntą') : '', o.shipment && o.side === 'seller' && !DEMO ? `<a class="b alt" href="/api/orders/${o.id}/label" target="_blank" rel="noopener">Atidaryti etiketę</a>` : '',
+      ...o.actions.filter(a => !(a === 'ship' && auto && !o.shipment)).map(a => act('order', T[a], ['reject', 'cancel', 'dispute'].includes(a) ? 'b red' : 'b', `data-action="${a}"`)), fs.courier?.test && o.shipment && o.status === 'shipped' && o.shipment.status !== 'delivered' ? act('sim-ship', 'Bandymas: kitas siuntos etapas', 'b alt') : ''].filter(Boolean);
+    return () => { view = { o };
+      page(`<div class="row sp"><h1>${esc(o.title)}</h1>${tone(o.status)}</div><div class="buy stack"><span class="big">${eur(o.priceCents)}</span>${o.shippingCents ? `<p>ir siuntimas ${eur(o.shippingCents)}</p>` : ''}${hint ? `<p><b>${hint}</b></p>` : ''}${pay ? `<p>${PAYMENT_STATUS[pay.status]}: ${eur(pay.amountCents)}${pay.payoutCents != null ? `. Jums tenka ${eur(pay.payoutCents)}${pay.feeCents ? ` (komisinis ${eur(pay.feeCents)})` : ''}` : ''}</p>` : ''}${o.payRequired && fs.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}${buttons.length ? `<div class="row">${buttons.join('')}</div>` : ''}</div>
+      <dl><dt>${o.side === 'buyer' ? 'Pardavėjas' : 'Pirkėjas'}</dt><dd>${go('pardavejas/' + o.otherId, esc(o.otherName))}</dd>${o.otherPhone ? `<dt>Telefonas</dt><dd>${esc(o.otherPhone)}</dd>` : ''}<dt>Pristatymas</dt><dd>${DELIVERY[o.delivery]}</dd>${o.address ? `<dt>Adresas</dt><dd>${esc(o.address)}</dd>` : ''}${o.note ? `<dt>Pastaba</dt><dd class="pre">${esc(o.note)}</dd>` : ''}${o.carrier ? `<dt>Vežėjas</dt><dd>${esc(o.carrier)}</dd><dt>Sekimo kodas</dt><dd>${esc(o.tracking)} ${o.shipment ? '' : '<span class="mute small">(įvedė pardavėjas, netikrinta)</span>'}</dd>` : o.shipment ? `<dt>Sekimo kodas</dt><dd>${esc(o.shipment.tracking)}</dd>` : ''}</dl>
+      <p>${go('skelbimas/' + o.listingId, 'Atidaryti skelbimą')}</p><h2>Eiga</h2><ol class="steps">${o.events.map(e => `<li><b>${EVENTS[e.status]}</b> <span class="mute small">${when(e.createdAt)}, ${esc(e.actor)}</span>${e.detail ? `<p class="pre">${esc(e.detail)}</p>` : ''}</li>`).join('')}</ol>
+      ${o.review ? `<h2>Atsiliepimas</h2><p>${stars(o.review.rating)}</p><p class="pre">${esc(o.review.body)}</p>${o.review.reply ? `<p class="mute pre">Pardavėjo atsakymas: ${esc(o.review.reply)}</p>` : o.side === 'seller' ? `<div>${act('reply', 'Atsakyti', 'b alt', `data-id="${o.review.id}"`)}</div>` : ''}` : o.status === 'completed' && o.side === 'buyer' ? `<h2>Kaip sekėsi?</h2><form class="stack" data-form="review"><fieldset><legend>Įvertinimas</legend><div class="rate">${[1, 2, 3, 4, 5].map(n => `<label>${n}<input type="radio" name="rating" value="${n}" required></label>`).join('')}</div></fieldset><label>Atsiliepimas <small>Nebūtina</small><textarea name="text" maxlength="1000"></textarea></label><p class="err" role="alert"></p><div><button class="b">Paskelbti atsiliepimą</button></div></form>` : ''}`, 'narrow'); };
+  },
+  async 'bandomasis-mokejimas'(id) {
+    const p = await api('GET', '/sandbox/payments/' + id);
+    return () => { view = { payId: id }; page(`<h1>Bandomasis mokėjimas</h1><p>${TEST}</p><p>Čia vėliau atsidarys tikro mokėjimų partnerio langas. Dabar pinigai nejuda, banko ar kortelės duomenų neprašoma.</p><div class="buy stack"><p>${esc(p.title)}</p><span class="big">${eur(p.amountCents)}</span>${p.status === 'created' ? `<div class="row">${act('sim-pay', 'Imituoti sėkmingą', 'b', 'data-ok="1"')}${act('sim-pay', 'Imituoti nesėkmingą', 'b alt')}</div>` : `<p><b>${PAYMENT_STATUS[p.status]}</b></p>`}</div><p>${go('uzsakymas/' + p.orderId, 'Grįžti į užsakymą')}</p>`, 'narrow'); };
+  },
+  async statistika() {
+    const d = await api('GET', '/stats'), t = d.totals, max = Math.max(4, ...d.days.map(x => x.views)), top = Math.ceil(max / 4) * 4, dd = x => new Intl.DateTimeFormat('lt-LT', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(x));
+    return () => { page(`<h1>Pardavėjo statistika</h1><p class="mute">Paskutinės 30 dienų</p><div class="nums">${[[t.active, 'aktyvūs skelbimai'], [t.views, 'peržiūros'], [t.chats, 'pokalbiai'], [t.orders, 'pirkimo užklausos'], [t.sold, 'parduota'], [t.soldCents ? eur(t.soldCents) : '0 €', 'pardavimų suma']].map(([n, x]) => `<div><b>${n}</b>${x}</div>`).join('')}</div>
+      <h2>Peržiūros per dieną</h2><div class="chart" role="img" aria-label="Peržiūros per dieną. Iš viso ${t.views}. Tikslūs skaičiai lentelėje žemiau."><div class="ax"><span>${top}</span><span>${top / 2}</span><span>0</span></div><div class="bars">${d.days.map(x => `<i data-tip="${dd(x.day)}: ${x.views}"><b style="height:${x.views / top * 100}%"></b></i>`).join('')}</div><div class="xs"><span>${dd(d.days[0].day)}</span><span>${dd(d.days.at(-1).day)}</span></div><output class="tip" hidden></output></div>
+      <details><summary>Rodyti lentelę</summary><table><thead><tr><th>Diena</th><th>Peržiūros</th></tr></thead><tbody>${d.days.map(x => `<tr><td>${dd(x.day)}</td><td>${x.views}</td></tr>`).join('')}</tbody></table></details>
+      <h2>Labiausiai žiūrimi</h2><div class="list">${d.top.map(l => `<div class="li plain">${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<span class="mute small">Peržiūros: ${l.views}, įsiminė: ${l.favs}, užklausos: ${l.orders}</span></div>`).join('') || '<p class="mute">Peržiūrų dar nėra.</p>'}</div>`); };
+  },
+  async pranesimai() {
+    const d = await api('GET', '/notifications'); if (unread.notifications) { await api('POST', '/notifications/read', {}); unread.notifications = 0; }
+    return () => page(`<h1>Pranešimai</h1>${d.items.length ? `<div class="list">${d.items.map(n => `<${n.link ? `a href="${H}${esc(n.link)}" data-go="${esc(n.link)}"` : 'div'} class="li plain"><span>${n.read ? esc(n.body) : `<b>${esc(n.body)}</b>`}</span><span class="mute small">${when(n.createdAt)}</span></${n.link ? 'a' : 'div'}>`).join('')}</div>` : empty('Pranešimų nėra.', '', 'sodas')}`, 'narrow');
+  },
+  async paskyra() {
+    return () => page(`<div class="row sp"><h1>${esc(me.name)}</h1>${DEMO ? '' : act('logout', 'Atsijungti', 'b alt')}</div><nav class="list" aria-label="Paskyros skyriai">${[['mano', 'Mano skelbimai'], ['statistika', 'Pardavėjo statistika'], ['uzsakymai', 'Perku'], ['uzsakymai?side=seller', 'Parduodu'], ['megstami', 'Įsiminti skelbimai'], ['paieskos', 'Išsaugotos paieškos'], ['pranesimai', 'Pranešimai'], ['pardavejas/' + me.id, 'Mano viešas profilis'], ['sauga', DEMO ? 'Užblokuoti naudotojai' : 'Prisijungimas ir sauga'], ...(me.role === 'admin' ? [['admin', 'Administravimas']] : [])].map(([p, t]) => go(p, `<b>${t}</b>`, 'li plain')).join('')}</nav>
+      <h2>Mano duomenys</h2><form class="stack" data-form="profile">${profileFields(me)}<label class="ck"><input type="checkbox" name="emailNotify"${me.emailNotify ? ' checked' : ''}><span>Siųsti man laiškus apie užsakymus ir žinutes</span></label><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form>
+      ${DEMO ? '' : `<h2>Privatumas</h2><div class="row"><a class="b alt" href="/api/me/export" download>Atsisiųsti mano duomenis</a>${act('close', 'Uždaryti paskyrą', 'b red')}</div>`}`, 'narrow');
+  },
+  async sauga() {
+    const b = await api('GET', '/blocks');
+    return () => page(`<h1>${DEMO ? 'Užblokuoti naudotojai' : 'Prisijungimas ir sauga'}</h1>${DEMO ? '' : `<h2>Dviejų žingsnių prisijungimas</h2>${me.twoFactor ? `<p><span class="tag ok">Įjungta</span> Prisijungiant prašoma kodo iš programėlės.</p><div>${act('2fa-off', 'Išjungti', 'b red')}</div>` : `<p>Net sužinojęs slaptažodį, kitas žmogus be jūsų telefono neprisijungs. Reikės autentifikavimo programėlės.</p><div>${act('2fa-on', 'Įjungti')}</div>`}
+      <h2>El. paštas</h2><p>${esc(me.email)}</p><div>${act('email', 'Pakeisti el. paštą', 'b alt')}</div>
+      <h2>Slaptažodis</h2><form class="stack" data-form="password">${field('Dabartinis slaptažodis', 'current', '', 'type="password" autocomplete="current-password" required')}${field('Naujas slaptažodis <small>Bent 10 simbolių</small>', 'password', '', 'type="password" autocomplete="new-password" minlength="10" required')}<p class="err" role="alert"></p><div><button class="b alt">Pakeisti slaptažodį</button></div></form><h2>Užblokuoti naudotojai</h2>`}<div class="list">${b.items.map(u => `<div class="li plain"><b>${esc(u.name)}</b>${act('block', 'Atblokuoti', 'b alt', `data-id="${u.id}" data-on=""`)}</div>`).join('') || '<p class="mute">Nieko neužblokavote. Blokuoti galima naudotojo profilyje.</p>'}</div>`, 'narrow');
+  },
+  async paieskos() {
+    const d = await api('GET', '/searches');
+    return () => page(`<h1>Išsaugotos paieškos</h1>${d.items.length ? `<p>Pranešime, kai atsiras naujų skelbimų.</p><div class="list">${d.items.map(x => `<div class="li plain">${go('paieska?' + x.query, `<b>${esc(x.label)}</b>`)}${act('del-search', 'Ištrinti', 'b alt', `data-id="${x.id}"`)}</div>`).join('')}</div>` : empty('Pasirinkite filtrus paieškoje ir paspauskite „Pranešti apie naujus“.', go('paieska', 'Atidaryti paiešką', 'b'), 'telefonai')}`, 'narrow');
+  },
+  async apeliacija() { return () => page(`<h1>Apeliacija dėl apribotos paskyros</h1><p>Paaiškinkite, kodėl nesutinkate su sprendimu. Atsakymą gausite el. paštu.</p><form class="stack" data-form="appeal">${field('El. paštas', 'email', '', 'type="email" autocomplete="email" required')}${field('Slaptažodis', 'password', '', 'type="password" autocomplete="current-password" required')}${area('Paaiškinimas', 'text', 10, 2000)}<p class="err" role="alert"></p><button class="b">Pateikti apeliaciją</button></form>`, 'narrow'); },
+  async 'pakeisti-pasta'() { return () => page(`<h1>Patvirtinkite naują el. paštą</h1><form class="stack" data-form="newmail"><p class="err" role="alert"></p><button class="b">Patvirtinti</button></form>`, 'narrow'); },
+  async prisijungti() { return () => page(`<h1>Prisijunkite</h1><form class="stack" data-form="login">${field('El. paštas', 'email', '', 'type="email" autocomplete="email" required')}${field('Slaptažodis', 'password', '', 'type="password" autocomplete="current-password" required')}<label id="codebox" hidden>Kodas <small>Iš programėlės arba atsarginis kodas</small><input name="code" id="f-code" autocomplete="one-time-code" maxlength="12"></label><p class="err" role="alert"></p><button class="b">Prisijungti</button></form><p>${go('pamirsau', 'Pamiršau slaptažodį')}</p><p>Neturite paskyros? ${go('registracija', 'Užsiregistruokite')}</p>`, 'narrow'); },
+  async pamirsau() { return () => page(`<h1>Atkurkite slaptažodį</h1><p>Įveskite paskyros el. paštą. Atsiųsime nuorodą naujam slaptažodžiui.</p><form class="stack" data-form="forgot">${field('El. paštas', 'email', '', 'type="email" autocomplete="email" required')}<p class="err" role="alert"></p><button class="b">Siųsti nuorodą</button></form>`, 'narrow'); },
+  async atkurti() { return () => page(`<h1>Naujas slaptažodis</h1><form class="stack" data-form="reset">${field('Naujas slaptažodis <small>Bent 10 simbolių</small>', 'password', '', 'type="password" autocomplete="new-password" minlength="10" required')}<p class="err" role="alert"></p><button class="b">Išsaugoti slaptažodį</button></form>`, 'narrow'); },
+  async patvirtinti() { return () => page(`<h1>Patvirtinkite el. paštą</h1><p>Liko vienas paspaudimas.</p><form class="stack" data-form="verify"><p class="err" role="alert"></p><button class="b">Patvirtinti el. paštą</button></form>`, 'narrow'); },
+  async registracija() { return () => page(`<h1>Sukurkite paskyrą</h1><form class="stack" data-form="register">${field('El. paštas', 'email', '', 'type="email" autocomplete="email" required maxlength="200"')}${field('Slaptažodis <small>Bent 10 simbolių</small>', 'password', '', 'type="password" autocomplete="new-password" minlength="10" required')}${profileFields({ sellerType: 'private' })}<label class="ck"><input type="checkbox" name="agree" required><span>Sutinku su ${go('taisykles', 'taisyklėmis')}</span></label><p class="err" role="alert"></p><button class="b">Sukurti paskyrą</button></form>`, 'narrow'); },
+  async taisykles() {
+    return () => page(`<h1>Taisyklės ir privatumas</h1><p class="tag hot" style="white-space:normal">Darbinis projektas. Prieš viešą paleidimą tekstą turi parengti arba patikrinti teisininkas.</p>
+      <h2>Ko negalima skelbti</h2><p>Ginklų ir šaudmenų, narkotinių medžiagų, receptinių vaistų, tabako ir alkoholio, vogtų ar suklastotų prekių, asmens dokumentų, svetimų asmens duomenų ir kitų prekių, kuriomis prekiauti draudžia įstatymai.</p>
+      <h2>Kaip vyksta pirkimas</h2><p>Pirkėjas siunčia užklausą, pardavėjas ją priima arba atmeta. Priimta prekė rezervuojama. Pirkėjas patvirtina gavimą arba pateikia pretenziją. Siunčiamą prekę pirkėjas apmoka tik pardavėjui priėmus užklausą. Atšaukus užsakymą ar išsprendus ginčą pirkėjo naudai pinigai grąžinami, o patvirtinus gavimą pervedami pardavėjui. Kol prijungtas tik bandomasis režimas, tikri pinigai nejuda.</p>
+      <h2>Kaip nagrinėjami pranešimai</h2><p>Kiekvieną pranešimą peržiūri administratorius. Sprendimas turi turėti motyvą, jį gauna skelbimo autorius ir pranešėjas. Dėl pašalinto skelbimo ar apribotos paskyros galima pateikti apeliaciją.</p>
+      <h2>Kokie duomenys saugomi</h2><p>El. paštas (kitiems nerodomas), vardas, miestas, telefonas (jei nurodote), skelbimai, žinutės ir užsakymai. Pristatymo adresą pardavėjas mato tik priėmęs užsakymą. Naudojamas vienas būtinas prisijungimo slapukas, sekimo slapukų nėra. Laiškus apie užsakymus ir žinutes galite išjungti. Savo duomenis galite atsisiųsti, o paskyrą uždaryti paskyros puslapyje.</p>`, 'narrow');
+  },
+  async admin() {
+    const [d, u] = await Promise.all([api('GET', '/admin/overview'), api('GET', '/admin/users')]);
+    return () => { page(`<h1>Administravimas</h1><div class="nums">${[['users', 'naudotojai'], ['listings', 'aktyvūs skelbimai'], ['completed', 'užbaigti užsakymai'], ['reports', 'nauji pranešimai'], ['disputes', 'atviri ginčai'], ['appeals', 'apeliacijos']].map(([k, t]) => `<div><b>${d.counts[k]}</b>${t}</div>`).join('')}</div>
+      <h2>Pranešimai</h2><div class="list">${d.reports.map(r => `<div class="li plain"><div><b>${esc(r.reason)}</b>: ${go(r.listingId ? 'skelbimas/' + r.listingId : 'pardavejas/' + r.userId, esc(r.target))}<p class="pre">${esc(r.detail)}</p><span class="mute small">Pranešė ${esc(r.reporter)}, ${when(r.createdAt)}</span></div><div class="row">${act('adm-report', r.listingId ? 'Pašalinti skelbimą' : 'Patvirtinti', 'b', `data-id="${r.id}" data-up="1"`)}${act('adm-report', 'Atmesti', 'b alt', `data-id="${r.id}"`)}</div></div>`).join('') || '<p class="mute">Naujų pranešimų nėra.</p>'}</div>
+      <h2>Ginčai</h2><div class="list">${d.disputes.map(o => `<div class="li plain"><div><b>${esc(o.title)}</b>, ${eur(o.priceCents)}<p class="pre">${esc(o.reason)}</p><span class="mute small">Pirkėjas ${esc(o.buyer)}, pardavėjas ${esc(o.seller)}. ${esc(o.carrier)} ${esc(o.tracking)}</span></div><div class="row">${act('adm-order', 'Pirkėjo naudai', 'b', `data-id="${o.id}" data-win="buyer"`)}${act('adm-order', 'Pardavėjo naudai', 'b alt', `data-id="${o.id}" data-win="seller"`)}</div></div>`).join('') || '<p class="mute">Atvirų ginčų nėra.</p>'}</div>
+      ${d.money ? `<h2>Mokėjimai</h2>${d.money.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${d.money.rows.map(m => `<div class="li plain"><span>${PAYMENT_STATUS[m.status]}: ${m.n}</span><b>${eur(m.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${d.money.stuck.map(m => `<p class="err">Stringa mokėjimas ${m.id}: ${eur(m.amountCents)}, bandymų ${m.attempts}. ${esc(m.error)}</p>`).join('')}` : ''}
+      <h2>Apeliacijos</h2><p class="small mute">Jei įmanoma, apeliaciją turėtų nagrinėti ne tas pats žmogus, kuris priėmė sprendimą.</p><div class="list">${d.appeals.map(a => `<div class="li plain"><div><b>${esc(a.author)}</b>: ${a.listingId ? go('skelbimas/' + a.listingId, esc(a.title)) : 'apribota paskyra'}<p class="pre">${esc(a.body)}</p>${a.removalReason ? `<span class="small mute">Pašalinimo motyvas: ${esc(a.removalReason)}</span>` : ''}</div><div class="row">${act('adm-appeal', 'Patenkinti', 'b', `data-id="${a.id}" data-up="1"`)}${act('adm-appeal', 'Atmesti', 'b alt', `data-id="${a.id}"`)}</div></div>`).join('') || '<p class="mute">Apeliacijų nėra.</p>'}</div>
+      <h2>Naudotojai</h2><form class="row" data-form="adm-users"><div style="flex:1;min-width:180px"><input name="q" type="search" aria-label="Vardas arba el. paštas" placeholder="Vardas arba el. paštas"></div><button class="b alt">Ieškoti</button></form><div class="list" id="users">${userRows(u.items)}</div>
+      <h2>Veiksmų žurnalas</h2><div class="list">${d.log.map(a => `<div class="li plain"><div><b>${esc(a.action)}</b>: ${esc(a.target)}<p>${esc(a.reason)}</p></div><span class="mute small">${esc(a.admin)}, ${when(a.createdAt)}</span></div>`).join('') || '<p class="mute">Įrašų dar nėra.</p>'}</div>`); };
+  },
+};
+const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'sauga', 'paieskos', 'statistika', 'bandomasis-mokejimas'];
+const userRows = us => us.map(u => `<div class="li plain"><div><b>${esc(u.name)}</b> <span class="mute">${esc(u.email)}</span><div class="small mute">${SELLER_TYPES[u.sellerType]}, nuo ${day(u.createdAt)}</div></div>${u.role === 'admin' ? '<span class="tag">Administratorius</span>' : act('adm-user', u.status === 'active' ? 'Apriboti' : 'Atkurti', u.status === 'active' ? 'b red' : 'b alt', `data-id="${u.id}" data-to="${u.status === 'active' ? 'suspended' : 'active'}"`)}</div>`).join('') || '<p class="mute">Nieko nerasta.</p>';
+const ownBtns = l => l.status === 'reserved' ? '<p class="small">Skelbimas rezervuotas pagal priimtą užsakymą.</p>' : `<div class="row">${l.status === 'active' ? act('st', 'Pratęsti 60 dienų', 'b alt', 'data-to="active"') + act('st', 'Paslėpti', 'b alt', 'data-to="hidden"') + act('st', 'Parduota kitur', 'b alt', 'data-to="sold"') : act('st', 'Aktyvinti', 'b alt', 'data-to="active"')}${act('st', 'Pašalinti', 'b red', 'data-to="removed"')}</div>`;
+const profileFields = u => `${field('Vardas <small>Matomas visiems</small>', 'name', u.name, 'required minlength="2" maxlength="60" autocomplete="nickname"')}<div class="two">${field('Miestas', 'city', u.city, 'maxlength="60"')}${field('Telefonas <small>Nebūtina</small>', 'phone', u.phone, 'type="tel" maxlength="20"')}</div>
+  <label>Kaip parduodate?<select name="sellerType" id="f-sellerType" data-toggle="company">${opts(SELLER_TYPES, u.sellerType)}</select></label><div class="two" id="company"${u.sellerType === 'company' ? '' : ' hidden'}>${field('Įmonės pavadinimas', 'companyName', u.companyName, 'maxlength="120"')}${field('Įmonės kodas', 'companyCode', u.companyCode, 'maxlength="12" inputmode="numeric"')}</div>`;
+const attrFields = (c, v = {}) => (ATTRS[c] ?? []).map(a => a.options ? `<label>${a.label}<select name="attr_${a.k}" id="f-attr_${a.k}"><option value="">Nenurodyta</option>${a.options.map(o => `<option${o === v[a.k] ? ' selected' : ''}>${o}</option>`).join('')}</select></label>` : field(a.label, 'attr_' + a.k, v[a.k], a.type === 'num' ? 'inputmode="numeric" maxlength="8"' : 'maxlength="60"')).join('');
+const listingForm = l => `<h1>${l.id ? 'Redaguokite skelbimą' : 'Naujas skelbimas'}</h1><form class="stack" data-form="listing"><fieldset><legend>Nuotraukos, iki ${MAX_IMAGES}</legend><div class="thumbs" id="pics"></div></fieldset>${field('Pavadinimas', 'title', l.title, 'required minlength="5" maxlength="90" placeholder="Pvz., medinė virtuvės kėdė"')}
+  <label>Aprašymas<textarea name="description" id="f-description" required minlength="10" maxlength="4000" placeholder="Būklė, matmenys, trūkumai">${esc(l.description)}</textarea></label><div class="two">${field('Kaina, €', 'price', l.priceCents != null ? String(l.priceCents / 100).replace('.', ',') : '', 'required inputmode="decimal" placeholder="0, jei atiduodate"')}${field('Miestas', 'city', l.city, 'required maxlength="60"')}
+  <label>Kategorija<select name="category" id="f-category" required>${opts(CATEGORIES, l.category, 'Pasirinkite')}</select></label><label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, l.condition)}</select></label></div>
+  <div class="two" id="attrs">${attrFields(l.category, l.attrs)}</div>
+  <fieldset><legend>Pristatymas</legend>${Object.entries(DELIVERY).map(([k, v]) => `<label class="ck"><input type="checkbox" name="delivery" value="${k}"${l.delivery.includes(k) ? ' checked' : ''}>${v}</label>`).join('')}</fieldset><p class="err" role="alert"></p><button class="b">${l.id ? 'Išsaugoti' : 'Paskelbti'}</button></form>`;
+
+function drawPics() {
+  const box = document.getElementById('pics'), n = view.images.length + view.files.length;
+  const cell = (url, first, main, rm) => `<div><img src="${esc(url)}" alt="">${first ? '<span class="tag hot">Pagrindinė</span>' : main}${rm}</div>`;
+  box.innerHTML = view.images.map((i, k) => cell(i.url, k === 0, act('main-old', 'Pagrindinė', 'up', `data-id="${i.id}"`), act('rm-old', 'Pašalinti', '', `data-id="${i.id}"`))).join('')
+    + view.files.map((f, k) => cell(f.url, k === 0 && !view.images.length, view.images.length ? '' : act('main-new', 'Pagrindinė', 'up', `data-k="${k}"`), act('rm-new', 'Pašalinti', '', `data-k="${k}"`))).join('')
+    + (n < MAX_IMAGES ? `<label class="addpic">${icon('plus')}Pridėti<input type="file" id="file" accept="image/*" multiple></label>` : '');
+}
+/** Sumažina nuotrauką telefone. Kartu dingsta ir joje įrašyta vietos (GPS) informacija. */
+async function shrink(file) {
+  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`Nepavyko atidaryti „${file.name}“. Tinka JPEG, PNG ir WebP.`); }
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)) });
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Nepavyko apdoroti nuotraukos.')), 'image/jpeg', .85));
+}
+function drawChat(ms) {
+  const key = ms.at(-1)?.id; if (key === view.last) return; view.last = key;
+  document.getElementById('chat').innerHTML = ms.map(m => `<div class="msg ${m.mine ? 'me' : ''}">${m.image ? `<img src="${m.url ? esc(m.url) : `/api/messages/${m.id}/image`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>`).join('');
+  const end = () => scrollTo(0, document.body.scrollHeight); end(); document.querySelectorAll('#chat img').forEach(i => { i.onload = end; });
+}
+const refreshMe = async () => { const r = await api('GET', '/me'); me = r.user; unread = r.unread ?? { notifications: 0, messages: 0 }; };
+
+async function render(keep) {
+  const my = ++turn; clearInterval(timer);
+  const [p, qs = ''] = path.split('?'), [name, id] = p.split('/'), fn = Object.hasOwn(P, name) ? P[name] : null;
+  try {
+    await refreshMe(); if (my !== turn) return;
+    if (!me && PRIVATE.includes(name)) { afterLogin = path; return nav('prisijungti', true); }
+    if (!fn) throw new Error('Tokio puslapio nėra.');
+    const draw = await fn(id, new URLSearchParams(qs)); if (my !== turn) return;
+    const y = scrollY; view = {}; draw();
+    if (keep === true) scrollTo(0, y); else if (name !== 'pokalbis') scrollTo(0, typeof keep === 'number' ? keep : 0);
+    const h = root.querySelector('h1'); document.title = name && h ? `${h.textContent} – SKELBORA` : 'SKELBORA – skelbimai Lietuvoje';
+  } catch (e) { if (my === turn) page(empty(esc(e.message), act('retry', 'Bandyti dar kartą') + go('', 'Į pradžią'))); }
+}
+
+const reasonAsk = (title, ok, run) => ask(title, area('Sprendimo motyvas <small>Matys susiję naudotojai</small>', 'reason', 5, 500), ok, async f => { await run(f.reason); toast('Sprendimas įrašytas.'); render(true); });
+const A = {
+  retry: () => render(),
+  async fav(b) { if (needLogin()) return; const on = b.getAttribute('aria-pressed') !== 'true'; await api(on ? 'PUT' : 'DELETE', '/favorites/' + b.dataset.id); b.setAttribute('aria-pressed', on); },
+  async more(b) { const sp = new URLSearchParams(view.sp); sp.set('page', ++view.page); const d = await api('GET', '/listings?' + sp); document.getElementById('results').insertAdjacentHTML('beforeend', d.items.map(card).join('')); if (view.page >= d.pages) b.remove(); },
+  prev: () => root.querySelector('.gal').scrollBy({ left: -root.querySelector('.gal').clientWidth, behavior: 'smooth' }),
+  next: () => root.querySelector('.gal').scrollBy({ left: root.querySelector('.gal').clientWidth, behavior: 'smooth' }),
+  async buy() {
+    if (needLogin()) return; const { l } = view, f = await features(), lockers = f.courier && l.delivery.includes('locker') ? (await api('GET', '/lockers')).items : [], first = l.delivery[0];
+    const name = d => DELIVERY[d] + (f.courier && d !== 'pickup' ? `, ${eur(f.courier.prices[d])}` : ''), cities = [...new Set(lockers.map(x => x.city))];
+    ask('Pirkimo užklausa', `<p>${esc(l.title)}, <b>${eur(l.priceCents)}</b></p><label>Pristatymas<select name="delivery" id="b-delivery">${opts(Object.fromEntries(l.delivery.map(d => [d, name(d)])))}</select></label>
+      ${lockers.length ? `<label id="b-locker">Paštomatas<select name="lockerId"><option value="">Pasirinkite</option>${cities.map(c => `<optgroup label="${esc(c)}">${lockers.filter(x => x.city === c).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>` : ''}
+      <label id="b-addr"><span id="b-addrt"></span><small>Pardavėjas matys tik priėmęs užsakymą</small><input name="address" maxlength="200"></label>${area('Pastaba pardavėjui', 'note', 0, 500)}<p id="b-sum" role="status"></p>${f.payments?.test ? `<p>${TEST} Pinigai nebus nuskaityti.</p>` : ''}`, 'Siųsti užklausą',
+      async v => { const r = await api('POST', '/orders', { ...v, listingId: l.id, priceCents: l.priceCents }); toast('Užklausa išsiųsta pardavėjui.'); nav('uzsakymas/' + r.id); });
+    const $ = i => document.getElementById(i), upd = () => {
+      const d = $('b-delivery').value, box = $('b-locker'), useBox = d === 'locker' && box, addr = d !== 'pickup' && !useBox, ship = f.courier?.prices[d] ?? 0;
+      if (box) { box.hidden = !useBox; box.querySelector('select').required = !!useBox; } $('b-addr').hidden = !addr; $('b-addr').querySelector('input').required = addr; $('b-addrt').textContent = d === 'locker' ? 'Kuris paštomatas?' : 'Pristatymo adresas';
+      $('b-sum').innerHTML = f.payments && d !== 'pickup' ? `Iš viso mokėsite <b>${eur(l.priceCents + ship)}</b>, kai pardavėjas priims užklausą.` : 'Užklausa neįpareigoja mokėti. Dėl apmokėjimo susitarsite su pardavėju.';
+    };
+    $('b-delivery').onchange = upd; upd();
+  },
+  write() { if (needLogin()) return; ask('Žinutė pardavėjui', area('Žinutė', 'text', 1, 2000), 'Siųsti', async f => { const r = await api('POST', '/conversations', { listingId: view.l.id, text: f.text }); nav('pokalbis/' + r.id); }); },
+  async phone(b) { if (needLogin()) return; b.outerHTML = `<p class="big" style="font-size:22px">${esc((await api('GET', `/listings/${view.l.id}/phone`)).phone)}</p>`; },
+  report(b) { if (needLogin()) return; ask('Pranešti administracijai', `<label>Priežastis<select name="reason">${REPORT_REASONS.map(r => `<option>${r}</option>`).join('')}</select></label>${area('Paaiškinimas', 'detail')}`, 'Pranešti', async f => { await api('POST', '/reports', { ...f, listingId: b.dataset.listing, userId: b.dataset.user }); toast('Ačiū, pranešimą peržiūrėsime.'); }); },
+  st(b) { const to = b.dataset.to, run = async () => { await api('POST', `/listings/${view.l.id}/status`, { status: to }); toast('Išsaugota.'); to === 'removed' ? nav('mano') : render(true); };
+    return to === 'active' ? run() : ask({ hidden: 'Paslėpti skelbimą?', sold: 'Pažymėti parduotu?', removed: 'Pašalinti skelbimą?' }[to], `<p>Laukiančios pirkimo užklausos bus atšauktos.${to === 'removed' ? ' Pašalinto skelbimo atkurti negalėsite.' : ''}</p>`, 'Patvirtinti', run); },
+  order(b) {
+    const a = b.dataset.action, { o } = view, run = async (f = {}) => { await api('POST', `/orders/${o.id}/actions`, { action: a, ...f }); toast('Užsakymas atnaujintas.'); render(true); };
+    if (a === 'ship' && o.shipment) return run();
+    if (a === 'ship') return ask('Siuntos duomenys', `<label>Vežėjas<input name="carrier" required minlength="2" maxlength="40" placeholder="Pvz., paštomatų tinklo pavadinimas"></label><label>Sekimo kodas<input name="tracking" required minlength="3" maxlength="60" autocapitalize="characters"></label>`, 'Pažymėti išsiųstu', run);
+    if (a === 'dispute') return ask('Pretenzija', area('Kas negerai? <small>Bent 10 simbolių</small>', 'reason', 10), 'Pateikti', run);
+    if (a === 'accept') return run();
+    ask({ reject: 'Atmesti užklausą?', cancel: 'Atšaukti užsakymą?', confirm: 'Ar prekę tikrai gavote?' }[a], `<p>${{ reject: 'Pirkėjas gaus pranešimą.', cancel: `Kita pusė gaus pranešimą, o prekė vėl bus laisva.${o.payment?.status === 'paid' ? ' Pinigai bus grąžinti pirkėjui.' : ''}`, confirm: `Užsakymas bus užbaigtas, pretenzijos pateikti nebegalėsite.${o.payment ? ' Pinigai bus pervesti pardavėjui.' : ''}` }[a]}</p>`, 'Patvirtinti', () => run());
+  },
+  async pay() { const { url } = await api('POST', `/orders/${view.o.id}/pay`, {}); url.startsWith('/') ? nav(url.slice(1)) : location.assign(url); },
+  async shipment() { await api('POST', `/orders/${view.o.id}/shipment`, {}); toast('Siunta sukurta.'); render(true); },
+  async 'sim-ship'() { await api('POST', '/sandbox/shipments/' + view.o.id, {}); render(true); },
+  async 'sim-pay'(b) { const r = await api('POST', '/sandbox/payments/' + view.payId, { ok: !!b.dataset.ok }); toast(b.dataset.ok ? 'Bandomasis mokėjimas pavyko.' : 'Bandomasis mokėjimas nepavyko. Galite bandyti dar kartą.'); nav('uzsakymas/' + r.orderId, true); },
+  reply(b) { ask('Atsakymas į atsiliepimą', area('Atsakymas', 'text', 1), 'Paskelbti', async f => { await api('POST', `/reviews/${b.dataset.id}/reply`, f); render(true); }); },
+  'rm-new'(b) { URL.revokeObjectURL(view.files[b.dataset.k].url); view.files.splice(b.dataset.k, 1); drawPics(); },
+  async 'rm-old'(b) { await api('DELETE', `/listings/${view.id}/images/${b.dataset.id}`); view.images = view.images.filter(i => i.id !== b.dataset.id); drawPics(); },
+  async 'save-search'(b) { if (needLogin()) return; await api('POST', '/searches', { query: view.sp.toString() }); b.remove(); toast('Išsaugota. Pranešime, kai atsiras naujų skelbimų.'); },
+  async 'del-search'(b) { await api('DELETE', '/searches/' + b.dataset.id); render(true); },
+  async block(b) { if (needLogin()) return; const on = !!b.dataset.on, run = async () => { await api(on ? 'PUT' : 'DELETE', '/blocks/' + b.dataset.id); toast(on ? 'Naudotojas užblokuotas.' : 'Naudotojas atblokuotas.'); render(true); };
+    return on ? ask('Blokuoti naudotoją?', '<p>Vienas kitam negalėsite rašyti ir siųsti naujų užklausų. Jau pradėtą užsakymą užbaigti bus galima.</p>', 'Blokuoti', run) : run(); },
+  appeal() { ask('Apeliacija', area('Kodėl nesutinkate? <small>Bent 10 simbolių</small>', 'text', 10, 2000), 'Pateikti', async f => { await api('POST', `/listings/${view.l.id}/appeal`, f); toast('Apeliacija pateikta.'); render(true); }); },
+  email() { ask('Pakeisti el. paštą', `${field('Naujas el. paštas', 'email', '', 'type="email" required maxlength="200"')}${field('Slaptažodis', 'password', '', 'type="password" autocomplete="current-password" required')}`, 'Siųsti patvirtinimą', async f => { await api('POST', '/me/email', f); toast('Patvirtinimo nuorodą išsiuntėme nauju adresu.'); }); },
+  '2fa-on'() {
+    ask('Įjungti dviejų žingsnių prisijungimą', field('Slaptažodis', 'password', '', 'type="password" autocomplete="current-password" required'), 'Tęsti', async f => {
+      const s = await api('POST', '/me/2fa/setup', f);
+      setTimeout(() => ask('Susiekite programėlę', `<p>Nuskaitykite kodą kitu įrenginiu arba ${`<a href="${esc(s.uri)}">atidarykite programėlę šiame telefone</a>`}.</p><img src="${esc(s.qr)}" alt="QR kodas" width="220" height="220"><p class="small">Arba įveskite raktą ranka:<br><b style="overflow-wrap:anywhere">${esc(s.secret.match(/.{4}/g).join(' '))}</b></p>${field('6 skaitmenų kodas iš programėlės', 'code', '', 'inputmode="numeric" autocomplete="one-time-code" required maxlength="7"')}`, 'Įjungti', async g => {
+        const { codes } = await api('POST', '/me/2fa/enable', g);
+        setTimeout(() => ask('Išsisaugokite atsarginius kodus', `<p>Jei prarasite telefoną, prisijungsite vienu iš šių kodų. Kiekvienas tinka kartą, vėliau jų neberodysime.</p><pre class="codes">${codes.join('\n')}</pre>`, 'Išsisaugojau', async () => render(true)));
+      }));
+    });
+  },
+  '2fa-off'() { ask('Išjungti dviejų žingsnių prisijungimą?', `${field('Slaptažodis', 'password', '', 'type="password" autocomplete="current-password" required')}${field('Kodas iš programėlės arba atsarginis kodas', 'code', '', 'required maxlength="12" autocomplete="one-time-code"')}`, 'Išjungti', async f => { await api('POST', '/me/2fa/disable', f); toast('Išjungta.'); render(true); }); },
+  async 'main-old'(b) { await api('PUT', `/listings/${view.id}/images/${b.dataset.id}/main`); const i = view.images.findIndex(x => x.id === b.dataset.id); view.images.unshift(...view.images.splice(i, 1)); drawPics(); },
+  'main-new'(b) { view.files.unshift(...view.files.splice(b.dataset.k, 1)); drawPics(); },
+  async logout() { await api('POST', '/auth/logout', {}); nav(''); },
+  async resend() { await api('POST', '/auth/verify/resend', {}); toast('Laišką išsiuntėme. Patikrinkite ir šlamšto aplanką.'); },
+  close() { ask('Uždaryti paskyrą?', `<p>Skelbimai bus pašalinti, asmens duomenys ištrinti. Atkurti nebus galima.</p><label>Slaptažodis<input type="password" name="password" required autocomplete="current-password"></label>`, 'Uždaryti visam laikui', async f => { await api('DELETE', '/me', f); toast('Paskyra uždaryta.'); nav(''); }); },
+  'adm-report': b => reasonAsk('Pranešimo sprendimas', 'Patvirtinti', r => api('POST', '/admin/reports/' + b.dataset.id, { upheld: !!b.dataset.up, reason: r })),
+  'adm-appeal': b => reasonAsk('Apeliacijos sprendimas', 'Patvirtinti', r => api('POST', '/admin/appeals/' + b.dataset.id, { accepted: !!b.dataset.up, reason: r })),
+  'adm-order': b => reasonAsk('Ginčo sprendimas', 'Patvirtinti', r => api('POST', `/admin/orders/${b.dataset.id}/resolve`, { winner: b.dataset.win, reason: r })),
+  'adm-user': b => reasonAsk(b.dataset.to === 'active' ? 'Atkurti paskyrą' : 'Apriboti paskyrą', 'Patvirtinti', r => api('POST', `/admin/users/${b.dataset.id}/status`, { status: b.dataset.to, reason: r })),
+  'adm-remove': b => reasonAsk('Pašalinti skelbimą', 'Pašalinti', r => api('POST', `/admin/listings/${b.dataset.id}/remove`, { reason: r })),
+  'adm-review': b => reasonAsk('Paslėpti atsiliepimą', 'Paslėpti', r => api('POST', `/admin/reviews/${b.dataset.id}/hide`, { reason: r })),
+};
+const euros = s => { const t = s.replace(/[\s€]/g, '').replace(',', '.'); if (!/^\d+(\.\d{1,2})?$/.test(t)) throw new Error('Kainą įveskite skaičiais, pvz., 25 arba 25,50.'); return Math.round(Number(t) * 100); };
+const entered = async () => { const p = afterLogin; afterLogin = ''; nav(p, true); };
+const F = {
+  search(f) { const sp = new URLSearchParams(); for (const [k, v] of Object.entries(f)) if (v.trim() && !(k === 'sort' && v === 'new')) sp.set(k, /^(min|max)$|_(min|max)$/.test(k) ? v.replace(',', '.').trim() : v.trim()); nav('paieska' + (sp.size ? '?' + sp : '')); },
+  async login(f, el) {
+    try { await api('POST', '/auth/login', f); } catch (e) {
+      if (e.needCode) { const b = document.getElementById('codebox'), first = b.hidden; b.hidden = false; el.code.required = true; el.code.value = ''; el.code.focus(); if (first) return; }
+      if (e.suspended) el.querySelector('.err').insertAdjacentHTML('afterend', `<p>${go('apeliacija', 'Pateikti apeliaciją')}</p>`);
+      throw e;
+    }
+    await entered();
+  },
+  async appeal(f, el) { await api('POST', '/appeals/account', f); el.outerHTML = '<p role="status"><b>Apeliacija pateikta.</b> Atsakymą gausite el. paštu.</p>'; },
+  async newmail() { await api('POST', '/auth/email', { token: location.hash.slice(1) }); toast('El. paštas pakeistas.'); nav(me ? 'sauga' : 'prisijungti', true); },
+  async register(f) { await api('POST', '/auth/register', { ...f, agree: f.agree === 'on' }); toast('Paskyra sukurta. Patvirtinimo nuorodą išsiuntėme el. paštu.'); await entered(); },
+  async forgot(f, el) { await api('POST', '/auth/forgot', f); el.outerHTML = '<p role="status"><b>Jei toks el. paštas registruotas, laišką netrukus gausite.</b> Patikrinkite ir šlamšto aplanką. Nuoroda galioja 1 valandą.</p>'; },
+  async reset(f) { await api('POST', '/auth/reset', { ...f, token: location.hash.slice(1) }); toast('Slaptažodis pakeistas. Prisijunkite.'); nav('prisijungti', true); },
+  async verify() { await api('POST', '/auth/verify', { token: location.hash.slice(1) }); toast('El. paštas patvirtintas.'); nav('', true); },
+  async profile(f) { await api('PATCH', '/me', { ...f, emailNotify: f.emailNotify === 'on' }); toast('Išsaugota.'); render(true); },
+  async password(f, el) { await api('POST', '/me/password', f); el.reset(); toast('Slaptažodis pakeistas, kiti įrenginiai atjungti.'); },
+  async listing(f, el) {
+    const body = { ...f, priceCents: euros(f.price), delivery: new FormData(el).getAll('delivery'), attrs: Object.fromEntries(Object.entries(f).filter(([k]) => k.startsWith('attr_')).map(([k, v]) => [k.slice(5), v])) }, isNew = !view.id;
+    if (isNew) view.id = (await api('POST', '/listings', body)).id; else await api('PATCH', '/listings/' + view.id, body);
+    while (view.files.length) { // įkėlus dalį nuotraukų ir nutrūkus ryšiui, galima tęsti nuo tos pačios vietos
+      const x = view.files[0]; let im;
+      try { im = await api('POST', `/listings/${view.id}/images`, x.blob, true); } catch (e) { throw new Error(`Skelbimas išsaugotas, bet nuotraukos įkelti nepavyko: ${e.message}`); }
+      view.images.push(im); view.files.shift();
+    }
+    toast(isNew ? 'Skelbimas paskelbtas.' : 'Išsaugota.'); nav('skelbimas/' + view.id);
+  },
+  async message(f, el) { await api('POST', `/conversations/${view.id}/messages`, f); el.reset(); drawChat((await api('GET', '/conversations/' + view.id)).messages); el.text.focus(); },
+  async review(f) { await api('POST', `/orders/${view.o.id}/review`, { rating: Number(f.rating), text: f.text }); toast('Ačiū už atsiliepimą.'); render(true); },
+  async 'adm-users'(f) { document.getElementById('users').innerHTML = userRows((await api('GET', '/admin/users?q=' + encodeURIComponent(f.q))).items); },
+};
+document.addEventListener('click', async e => {
+  const g = e.target.closest('[data-go]');
+  if (g && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); return nav(g.dataset.go); }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  b.disabled = true; try { await A[b.dataset.act](b); } catch (x) { toast(x.message); } finally { b.disabled = false; }
+});
+document.addEventListener('submit', async e => {
+  const el = e.target, name = el.dataset.form; if (!name) return; e.preventDefault();
+  const b = el.querySelector('button.b'), err = el.querySelector('.err'); b.disabled = true; if (err) err.textContent = '';
+  try { await F[name](Object.fromEntries(new FormData(el)), el); } catch (x) { if (err) { err.textContent = x.message; err.scrollIntoView({ block: 'center' }); } else toast(x.message); } finally { b.disabled = false; }
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.toggle === 'company') document.getElementById('company').hidden = t.value !== 'company';
+  if (t.id === 'f-category' && document.getElementById('attrs')) document.getElementById('attrs').innerHTML = attrFields(t.value);
+  if (t.id === 'f-category' && t.closest('.filters')) t.form.requestSubmit();
+  if (t.id === 'file') { const v = view, fs = [...t.files].slice(0, MAX_IMAGES - v.images.length - v.files.length); for (const f of fs) try { const blob = await shrink(f); v.files.push({ blob, url: URL.createObjectURL(blob) }); } catch (x) { toast(x.message); } if (v === view) drawPics(); }
+  if (t.id === 'chat-file' && t.files[0]) { const id = view.id; try { await api('POST', `/conversations/${id}/image`, await shrink(t.files[0]), true); if (view.id === id) drawChat((await api('GET', '/conversations/' + id)).messages); } catch (x) { toast(x.message); } t.value = ''; }
+  if (t.id === 'demo-user') { DEMO.become(t.value); render(); }
+});
+const tip = e => { const c = e.target.closest?.('.chart'), o = document.querySelector('.tip'); if (!o) return; const i = c && e.target.closest('[data-tip]'); o.hidden = !i; if (i) { o.textContent = i.dataset.tip; const w = c.clientWidth; o.style.left = Math.min(w - o.offsetWidth, Math.max(0, i.offsetLeft + i.offsetWidth / 2 - o.offsetWidth / 2)) + 'px'; } };
+document.addEventListener('pointerover', tip); document.addEventListener('pointerdown', tip);
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.send textarea') && matchMedia('(pointer:fine)').matches) { e.preventDefault(); e.target.form.requestSubmit(); } });
+if (!DEMO) { history.scrollRestoration = 'manual'; addEventListener('popstate', e => { path = here(); render(e.state?.y ?? 0); }); path = here(); }
+render();

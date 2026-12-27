@@ -1,0 +1,99 @@
+# SKELBORA 1.0.0-alpha.4
+
+Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
+Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
+
+**Būsena: veikia testinėje aplinkoje, viešam paleidimui dar neparuošta.** Žr. „Ko dar nėra“.
+
+## Greita peržiūra be įdiegimo
+
+Atidarykite `dist/index.html`. Tai demonstracija su išgalvotais duomenimis, be serverio.
+
+## Paleidimas kompiuteryje
+
+Reikia [Node.js 20.12+](https://nodejs.org) ir PostgreSQL 14+ (arba Docker).
+
+1. Aplanke atidarykite terminalą ir paleiskite `npm ci`.
+2. Nukopijuokite `.env.example` į `.env`.
+3. Paleiskite bazę: `docker compose up -d`. Jei turite savo PostgreSQL, `.env` faile pakeiskite `DATABASE_URL`.
+4. Sukurkite lenteles: `npm run migrate`.
+5. Nebūtina: `npm run seed` įkels pavyzdinius skelbimus ir parodys prisijungimo slaptažodį.
+6. Paleiskite `npm run dev` ir atidarykite http://localhost:4000.
+
+Kol `SMTP_URL` tuščias, laiškai niekur nesiunčiami, tik parodomi terminale. Patvirtinimo nuorodą po registracijos rasite ten.
+
+Administratoriaus teisės: užsiregistruokite svetainėje, tada `node scripts/make-admin.js jusu@pastas.lt`.
+
+## Testai
+
+Reikia atskiros bazės, kurios pavadinime yra „test“. **Testai ją ištrina.**
+
+    TEST_DATABASE_URL=postgres://skelbora:pakeisk_mane@localhost:5432/skelbora_test npm test
+
+Bazę su Docker sukursite taip: `docker compose exec db createdb -U skelbora skelbora_test`.
+Windows PowerShell: `$env:TEST_DATABASE_URL="postgres://..."; npm test`.
+
+## Struktūra
+
+| Kelias | Paskirtis |
+|---|---|
+| `migrations/` | Duomenų bazės schema. Pritaikytų failų nekeisti, kurti naujus (tikrinama SHA-256) |
+| `src/routes/` | API: paskyros, skelbimai, žinutės, užsakymai, administravimas |
+| `src/mail.js` | Laiškų eilė, vienkartinės nuorodos, kartojimas nepavykus |
+| `src/pages.js` | Puslapių adresai, antraštės paieškos sistemoms, `sitemap.xml` |
+| `src/search.js`, `src/jobs.js` | Filtrai; skelbimų galiojimas ir išsaugotų paieškų pranešimai |
+| `deploy/` | Docker, HTTPS ir atsarginių kopijų instrukcija |
+| `web/js/shared.js` | Kategorijos, būsenos ir tikrinimo taisyklės, bendros serveriui ir svetainei |
+| `web/` | Svetainė be kūrimo įrankių: HTML, CSS, JavaScript |
+| `scripts/` | Demonstracijos surinkimas (`npm run build:demo`), pavyzdiniai duomenys |
+| `test/` | Integraciniai testai su tikra PostgreSQL |
+
+## Atnaujinimas iš ankstesnės versijos
+
+`npm ci`, tada `npm run migrate`. Duomenys išlieka, bet iš alpha.1 atėję naudotojai turės patvirtinti el. paštą. Pasidarykite bazės kopiją prieš atnaujindami.
+
+## Bandomieji mokėjimai ir kurjeris
+
+`.env` faile `PAYMENTS=sandbox` ir `COURIER=sandbox` įjungia visą kelią: užklausa, apmokėjimas, siunta, etiketė, sekimas, gavimas, pervedimas arba grąžinimas. `off` grąžina paprastą režimą, kai dėl pinigų susitariama tiesiogiai. Produkcijoje su `sandbox` serveris nepasileidžia. `FEE_PERCENT` – komisinis nuo prekės kainos, dabar 0.
+
+Tikras partneris prijungiamas parašant failą `src/providers/` kataloge (reikalingos funkcijos aprašytos `src/providers/index.js`). Taisyklės jau įgyvendintos:
+
+- apmokėta tik gavus partnerio pasirašytą pranešimą su teisinga suma ir valiuta, naršyklės grįžimas nieko nereiškia;
+- pranešimai apdorojami kartą, pervedimai ir grąžinimai kartojami su tuo pačiu idempotency raktu;
+- pinigai pervedami tik patvirtinus gavimą, ginčo metu nejuda, atšaukus grąžinami;
+- pavėluotas mokėjimas už atšauktą užsakymą grąžinamas automatiškai.
+
+Prieš jungiant tikrą partnerį reikia nuspręsti: kas moka už grąžintos siuntos pristatymą, kiek laiko laukti nepatvirtinto gavimo ir kas nagrinėja banko ginčus (chargeback). Šių atvejų kodas dar neapima.
+
+## Priimti sprendimai
+
+- JavaScript, Express ir `pg`, kaip vėlesnėje dokumento šakoje. Prisma ir TypeScript nenaudojami.
+- Vietoj JWT naudojamos sesijos duomenų bazėje su `HttpOnly` slapuku: jas galima atšaukti iš karto.
+- Priėmus užsakymą prekė rezervuojama. Duomenų bazė neleidžia jos parduoti dviem pirkėjams.
+- Adresą pardavėjas mato tik priėmęs užsakymą.
+- Nuotraukos prieš siunčiant sumažinamos naršyklėje, kartu pašalinama vietos informacija.
+- Skelbti, pirkti ir rašyti galima tik patvirtinus el. paštą.
+- Pardavėjų profiliai paieškos sistemoms nerodomi, skelbimai rodomi.
+- Skelbimas galioja 60 dienų, tada paslepiamas ir gali būti aktyvinamas iš naujo.
+- Produkcijoje administratoriui privalomas dviejų žingsnių prisijungimas.
+- Dviejų žingsnių prisijungimo raktai bazėje nešifruojami, todėl bazės kopijas saugokite užšifruotas.
+- Komisinis pagal nutylėjimą 0, nes dokumente jis dar nepatvirtintas.
+- Pokalbių nuotraukos laikomos atskirai (`uploads-private`) ir rodomos tik pokalbio dalyviams.
+
+## Ko dar nėra
+
+- Tikrų mokėjimų, išmokų ir grąžinimų. Veikia tik bandomasis režimas, pinigai nejuda.
+- Tikrų kurjerių. Paštomatai, etiketės ir sekimas – bandomieji.
+- Pardavėjų tapatybės ir įmonių patikros, DAC7 ataskaitų.
+- Teisininko parengtų taisyklių ir privatumo politikos. Dabartinis tekstas tik darbinis.
+- Nepriklausomo saugumo audito. Docker diegimas paruoštas, bet tikrame serveryje neišbandytas.
+
+## Prieš viešą paleidimą
+
+Žingsniai aprašyti `deploy/DIEGIMAS.md`. Svarbiausi nustatymai:
+
+`NODE_ENV=production`, `PUBLIC_ORIGIN=https://jusu-domenas`, HTTPS, `SMTP_URL` ir `MAIL_FROM` (pašto tiekėjas, domenui nustatyti SPF, DKIM ir DMARC), `TRUST_PROXY` pagal serverio schemą, nuolatinė vieta `UPLOAD_DIR`, automatinės bazės ir nuotraukų kopijos. Užklausų ribotuvas veikia vieno proceso atmintyje, todėl keliems procesams reikės bendros saugyklos.
+
+## Greičio bandymas
+
+`TEST_DATABASE_URL=... node scripts/loadtest.js 50000` (testinė bazė ištrinama). 2026-12-27 dviejų branduolių bandymų aplinkoje su 50 000 skelbimų ir 20 vienalaikių užklausų: pradžia apie 120 ms, paieška apie 125 ms, skelbimas apie 30 ms, keli filtrai kartu apie 440 ms (medianos).

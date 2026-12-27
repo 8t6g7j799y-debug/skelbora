@@ -1,0 +1,88 @@
+// Pinigų būsenos. Taisyklė: apmokėta tik tada, kai tai pasirašytu pranešimu patvirtina partneris, o ne naršyklė.
+import { q, tx } from './db.js';
+import { HttpError, notify } from './lib.js';
+import { payments, courier, FEE_PERCENT } from './providers/index.js';
+import { event, lockOrder } from './routes/orders.js';
+import { origin } from './mail.js';
+export const PAID = ['paid', 'release_pending', 'released'];
+export const currentPayment = async (c, orderId) => (await c.query(`SELECT * FROM payments WHERE order_id=$1 ORDER BY (status IN ('created','paid','release_pending','released')) DESC, created_at DESC LIMIT 1`, [orderId])).rows[0];
+
+export async function startPayment(orderId, buyerId) {
+  if (!payments) throw new HttpError(409, 'Mokėjimai šiuo metu neveikia.');
+  const p = await tx(async c => {
+    const { order } = await lockOrder(c, orderId);
+    if (order.buyer_id !== buyerId) throw new HttpError(404, 'Užsakymas nerastas.');
+    if (!order.pay_required || order.status !== 'accepted') throw new HttpError(409, 'Šio užsakymo dabar apmokėti negalima.');
+    const cur = await currentPayment(c, orderId);
+    if (cur && PAID.includes(cur.status)) throw new HttpError(409, 'Užsakymas jau apmokėtas.');
+    if (cur?.status === 'created') return cur;
+    const fee = Math.round(order.price_cents * FEE_PERCENT / 100);
+    return (await c.query('INSERT INTO payments (order_id, provider, amount_cents, fee_cents, payout_cents) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+      [orderId, payments.name, order.price_cents + order.shipping_cents, fee, order.price_cents - fee])).rows[0];
+  });
+  if (p.checkout_url) return p.checkout_url;
+  // Partneris kviečiamas ne transakcijoje. Nutrūkus ryšiui, bandant vėl naudojamas tas pats raktas.
+  const { ref, url } = await payments.checkout({ key: p.id, amountCents: p.amount_cents, currency: p.currency, title: 'SKELBORA užsakymas', returnUrl: `${origin()}/uzsakymas/${orderId}` });
+  await q('UPDATE payments SET provider_ref=$2, checkout_url=$3 WHERE id=$1', [p.id, ref, url]);
+  return url;
+}
+
+/** Užsakymui pasibaigus nusprendžia, kas bus su pinigais. Kviečiama toje pačioje transakcijoje. */
+export async function settle(c, order, to) {
+  if (to === 'completed') await c.query(`UPDATE payments SET status='release_pending', next_at=now(), updated_at=now() WHERE order_id=$1 AND status='paid'`, [order.id]);
+  if (['cancelled', 'resolved_buyer'].includes(to)) {
+    await c.query(`UPDATE payments SET status='refund_pending', next_at=now(), updated_at=now() WHERE order_id=$1 AND status='paid'`, [order.id]);
+    await c.query(`UPDATE payments SET status='failed', updated_at=now() WHERE order_id=$1 AND status='created'`, [order.id]);
+  }
+}
+
+export async function paymentWebhook(raw, headers) {
+  const e = payments?.parseWebhook(raw, headers); if (!e) throw new HttpError(400, 'Netinkamas parašas.');
+  return tx(async c => {
+    const { rows: [k] } = await c.query('SELECT id, order_id FROM payments WHERE provider=$1 AND provider_ref=$2', [payments.name, e.ref]);
+    if (!k) throw new HttpError(404, 'Mokėjimas nerastas.');
+    const { order } = await lockOrder(c, k.order_id), { rows: [p] } = await c.query('SELECT * FROM payments WHERE id=$1 FOR UPDATE', [k.id]);
+    if (e.type === 'paid' && (e.amountCents !== p.amount_cents || e.currency !== p.currency)) { console.error(`Mokėjimo ${p.id} suma nesutampa!`); throw new HttpError(422, 'Suma arba valiuta nesutampa.'); }
+    if (!(await c.query('INSERT INTO webhook_events (provider, event_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [payments.name, e.id])).rowCount) return;
+    if (e.type === 'failed') { await c.query(`UPDATE payments SET status='failed', updated_at=now() WHERE id=$1 AND status='created'`, [p.id]); return; }
+    if (!['created', 'failed'].includes(p.status)) return;
+    // Pavėluotas mokėjimas už atšauktą ar jau kitaip apmokėtą užsakymą automatiškai grąžinamas.
+    const ok = p.status === 'created' && order.status === 'accepted';
+    await c.query('UPDATE payments SET status=$2, next_at=now(), updated_at=now() WHERE id=$1', [p.id, ok ? 'paid' : 'refund_pending']);
+    if (ok) { await event(c, order.id, order.buyer_id, 'paid'); await notify(c, order.seller_id, `Užsakymas apmokėtas, galite siųsti: ${order.title}`, `uzsakymas/${order.id}`); }
+  });
+}
+/** Atlieka vieną laukiantį pervedimą arba grąžinimą. Nepavykus kartoja vis rečiau. */
+export async function processNext(provider = payments) {
+  if (!provider) return false;
+  const { rows: [p] } = await q(`UPDATE payments SET attempts=attempts+1, next_at=now() + least(power(3, attempts), 1440) * interval '1 minute' WHERE id=(SELECT id FROM payments WHERE status IN ('release_pending','refund_pending') AND next_at <= now() AND provider=$1 ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`, [provider.name]);
+  if (!p) return false;
+  const release = p.status === 'release_pending';
+  try {
+    if (release) await provider.release({ key: 'rel-' + p.id, ref: p.provider_ref, payoutCents: p.payout_cents, feeCents: p.fee_cents });
+    else await provider.refund({ key: 'ref-' + p.id, ref: p.provider_ref, amountCents: p.amount_cents });
+  } catch (e) { console.error(`Mokėjimas ${p.id}:`, e.message); await q('UPDATE payments SET last_error=$2 WHERE id=$1', [p.id, String(e.message).slice(0, 200)]); return true; }
+  await tx(async c => {
+    const { rowCount } = await c.query('UPDATE payments SET status=$2, last_error=\'\', updated_at=now() WHERE id=$1 AND status=$3', [p.id, release ? 'released' : 'refunded', p.status]);
+    if (!rowCount) return;
+    const { rows: [o] } = await c.query('SELECT * FROM orders WHERE id=$1', [p.order_id]);
+    await event(c, o.id, null, release ? 'released' : 'refunded');
+    await notify(c, release ? o.seller_id : o.buyer_id, `${release ? 'Pinigai pervesti pardavėjui' : 'Pinigai grąžinti'}: ${o.title}`, `uzsakymas/${o.id}`);
+  });
+  return true;
+}
+export const processPayments = async () => { while (await processNext()); };
+
+export async function courierWebhook(raw, headers) {
+  const e = courier?.parseWebhook(raw, headers); if (!e || !['in_transit', 'delivered'].includes(e.status)) throw new HttpError(400, 'Netinkamas parašas.');
+  await tx(async c => {
+    const { rows: [s] } = await c.query('SELECT * FROM shipments WHERE provider=$1 AND provider_ref=$2 FOR UPDATE', [courier.name, e.ref]);
+    if (!s) throw new HttpError(404, 'Siunta nerasta.');
+    if (!(await c.query('INSERT INTO webhook_events (provider, event_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', ['courier-' + courier.name, e.id])).rowCount) return;
+    const rank = { created: 0, in_transit: 1, delivered: 2 }; if (rank[e.status] <= rank[s.status]) return; // pranešimai gali ateiti ne iš eilės
+    await c.query('UPDATE shipments SET status=$2, updated_at=now() WHERE order_id=$1', [s.order_id, e.status]);
+    const { rows: [o] } = await c.query('SELECT * FROM orders WHERE id=$1', [s.order_id]);
+    await event(c, o.id, null, e.status);
+    if (e.status === 'delivered') await notify(c, o.buyer_id, `Siunta pristatyta: ${o.title}. Patikrinkite prekę ir patvirtinkite gavimą.`, `uzsakymas/${o.id}`);
+  });
+}
