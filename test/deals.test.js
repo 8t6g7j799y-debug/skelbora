@@ -85,3 +85,7 @@ test('atsisakius sutarties laikomi pinigai grąžinami tik pardavėjui gavus pre
   const { id } = await b.post('/orders', { listingId: l.id, delivery: 'courier', address: 'Vilnius, Bandymų g. 1', priceCents: 2000 }); await act(s, id, 'accept'); await b.post(`/sandbox/payments/${(await b.post(`/orders/${id}/pay`)).url.split('/').pop()}`, { ok: true }); await s.post(`/orders/${id}/shipment`); await act(s, id, 'ship');
   assert.equal((await b.post(`/orders/${id}/withdraw`, { name: 'Vardė Pavardė', confirm: true })).status, 201); assert.equal((await act(b, id, 'confirm')).status, 409); const st = async () => (await q('SELECT status FROM payments WHERE order_id=$1', [id])).rows[0].status; await P.processPayments(); assert.equal(await st(), 'paid'); await s.post(`/orders/${id}/withdraw/settle`); await P.processPayments(); assert.equal(await st(), 'refunded');
 });
+test('pinigų suvestinė rodo tik savo pardavimus', async () => {
+  const d = await deal(); await d.b.post(`/sandbox/payments/${await d.pay()}`, { ok: true }); let m = await d.s.get('/balance'); assert.deepEqual([m.held, m.released, m.items.length], [1900, 0, 1]); assert.equal((await d.b.get('/balance')).items.length, 0);
+  await d.s.post(`/orders/${d.id}/shipment`); await act(d.s, d.id, 'ship'); await act(d.b, d.id, 'confirm'); await P.processPayments(); m = await d.s.get('/balance'); assert.deepEqual([m.held, m.released], [0, 1900]);
+});

@@ -1,5 +1,14 @@
 # Pakeitimai
 
+## 1.0.0-alpha.10 (2026-12-27)
+
+- Atostogų režimas: vienu paspaudimu paslepiami aktyvūs skelbimai, o grįžus parodomi tik tie patys. Išvykimo laikas į galiojimą neįskaitomas.
+- „Jums“ pradžios puslapyje: pasiūlymai pagal įsimintus skelbimus ir sekamas parduotuves.
+- „Mano pinigai“: kiek laikoma ir kiek pervesta. Tik suvestinė, mokėjimų eiga nepakeista.
+- Skelbimo kortelėje matosi, kiek žmonių jį įsiminė.
+- „Įdėti panašų“: naujas skelbimas pagal seną.
+- Nauja migracija `012_seller_tools.sql`.
+
 ## 1.0.0-alpha.9 (2026-12-27)
 
 - Apsauga nuo apgavysčių: gavėjas įspėjamas dėl nuorodų į kitas svetaines, prašomų kodų, avanso ir kvietimų bendrauti kitur. Banko kortelės numerio išsiųsti ar paskelbti negalima.

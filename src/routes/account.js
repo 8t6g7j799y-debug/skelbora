@@ -10,7 +10,7 @@ r.param('id', uuidParam);
 
 const codeLimit = limit(10, 15, req => req.codeUser);
 const mine = u => ({ id: u.id, email: u.email, name: u.name, city: u.city, phone: u.phone, sellerType: u.seller_type,
-  companyName: u.company_name, companyCode: u.company_code, businessAddress: u.business_address, role: u.role, emailVerified: !!u.email_verified_at, emailNotify: u.email_notify, twoFactor: u.totp_enabled, createdAt: u.created_at });
+  companyName: u.company_name, companyCode: u.company_code, businessAddress: u.business_address, role: u.role, emailVerified: !!u.email_verified_at, emailNotify: u.email_notify, twoFactor: u.totp_enabled, awaySince: u.away_since, createdAt: u.created_at });
 const password = p => (typeof p === 'string' && p.length >= 10 && p.length <= 200 ? p : bad('Slaptažodis: nuo 10 iki 200 simbolių.'));
 function profile(b) {
   const sellerType = oneOf(b.sellerType ?? 'private', SELLER_TYPES, 'pardavėjo tipas'), company = sellerType === 'company';
@@ -156,7 +156,7 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
 
 r.get('/users/:id', async (req, res) => {
   const { rows: [u] } = await q(`SELECT id, name, city, seller_type AS "sellerType", company_name AS "companyName", company_code AS "companyCode",
-    created_at AS "createdAt" FROM users WHERE id=$1 AND status='active'`, [req.params.id]);
+    created_at AS "createdAt", away_since IS NOT NULL AS away FROM users WHERE id=$1 AND status='active'`, [req.params.id]);
   if (!u) notFound('Naudotojas nerastas.');
   const { rows: reviews } = await q(`SELECT r.id, r.rating, r.body, r.reply, r.created_at AS "createdAt", a.name AS author
     FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.seller_id=$1 AND r.status='visible' ORDER BY r.created_at DESC LIMIT 50`, [u.id]);

@@ -7,7 +7,7 @@ import { origin, LOCAL, localMail } from './mail.js';
 import { CATEGORIES, CONDITIONS, attrsFor, isContact } from '../web/js/shared.js';
 const r = Router(), html = await readFile(new URL('../web/index.html', import.meta.url), 'utf8');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'prisijungti', 'registracija', 'pamirsau', 'atkurti', 'patvirtinti', 'pakeisti-pasta', 'apeliacija', 'paieskos', 'sauga', 'statistika', 'bandomasis-mokejimas', 'krepselis', 'pasiulymai', 'mano-parduotuve', 'importas', 'bandymas'];
+const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'prisijungti', 'registracija', 'pamirsau', 'atkurti', 'patvirtinti', 'pakeisti-pasta', 'apeliacija', 'paieskos', 'sauga', 'statistika', 'bandomasis-mokejimas', 'krepselis', 'pasiulymai', 'mano-parduotuve', 'importas', 'balansas', 'bandymas'];
 const short = s => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > 155 ? t.slice(0, 154) + '…' : t; };
 
 function send(res, { status = 200, title = 'SKELBORA – skelbimai Lietuvoje', desc = 'Pirkite ir parduokite Lietuvoje: skelbimai, žinutės ir užsakymai vienoje vietoje.', path = '', image, index = true, body = '', data }) {

@@ -14,6 +14,7 @@ import deals from './routes/deals.js';
 import { paymentWebhook, courierWebhook } from './payments.js';
 import offers from './routes/offers.js';
 import shops from './routes/shops.js';
+import seller from './routes/seller.js';
 import admin from './routes/admin.js';
 import pages, { missing } from './pages.js';
 
@@ -50,7 +51,7 @@ api.get('/health/live', (req, res) => res.json({ ok: true }));
 api.get('/health/ready', async (req, res) => { await q('SELECT 1'); res.json({ ok: true }); });
 api.post('/listings/import', express.json({ limit: '1mb' })); // lentelė būna didesnė už kitas užklausas
 api.use(express.json({ limit: '50kb' }), (req, res, next) => { req.body ??= {}; next(); }, noNul, loadUser);
-api.use(account, listings, messages, orders, security, extras, deals, offers, shops, admin);
+api.use(account, listings, messages, orders, security, extras, deals, offers, shops, seller, admin);
 api.use((req, res, next) => next(new HttpError(404, 'Nerasta.')));
 app.use('/api', api);
 app.use(pages);

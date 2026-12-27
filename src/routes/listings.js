@@ -8,9 +8,10 @@ import { sniff, saveImage, removeFiles } from '../files.js';
 const r = Router();
 r.param('id', uuidParam); r.param('imageId', uuidParam);
 const PER = 24, MAX_COUNT = 10000;
-const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, coalesce(l.attrs->>'period', CASE WHEN l.attrs->>'deal'='Nuomojama' THEN 'mėn.' END) AS period, l.stock, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
+export const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, coalesce(l.attrs->>'period', CASE WHEN l.attrs->>'deal'='Nuomojama' THEN 'mėn.' END) AS period, l.stock, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
   (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
-  EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1) AS favorite`;
+  EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1) AS favorite,
+  (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs`;
 
 /** Tas pats žmogus per 30 min. skaičiuojamas kartą. Adresai laikomi tik atmintyje. */
 let seen = new Set(); setInterval(() => { seen = new Set(); }, 30 * 60e3).unref();
@@ -33,7 +34,7 @@ r.get('/listings', async (req, res) => {
   // $1 nurodomas abiejose užklausose, kad parametrų numeracija sutaptų.
   const [{ rows }, { rows: [{ n }] }] = await Promise.all([
     q(`WITH pg AS MATERIALIZED (SELECT l.id, row_number() OVER () AS rn FROM (SELECT l.* ${from} AND ($1::uuid IS NULL OR true) ORDER BY ${order} LIMIT ${PER} OFFSET ${(page - 1) * PER}) l)
-      SELECT ${COLS}${p.mine ? `, l.views, l.expires_at AS "expiresAt", (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs` : ''} FROM pg JOIN listings l ON l.id=pg.id ORDER BY pg.rn`, args),
+      SELECT ${COLS}${p.mine ? `, l.views, l.expires_at AS "expiresAt", l.away` : ''} FROM pg JOIN listings l ON l.id=pg.id ORDER BY pg.rn`, args),
     q(`SELECT count(*)::int AS n FROM (SELECT 1 ${from} AND ($1::uuid IS NULL OR true) LIMIT ${MAX_COUNT + 1}) x`, args),
   ]);
   const total = Math.min(n, MAX_COUNT);
@@ -125,7 +126,7 @@ r.post('/listings/:id/status', auth, async (req, res) => {
       const { rowCount } = await c.query(`SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.status='completed'`, [l.id]);
       if (rowCount && !l.multi) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
     }
-    await c.query(`UPDATE listings SET status=$2, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`, [l.id, to]);
+    await c.query(`UPDATE listings SET status=$2, away=false, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`, [l.id, to]);
     if (to !== 'active') await closePending(c, l, req.user.id, 'Pardavėjas nebeparduoda šios prekės');
   });
   res.json({});
