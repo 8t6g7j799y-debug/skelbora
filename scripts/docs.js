@@ -22,6 +22,7 @@ const API = {
   'GET /users/:id': 'Viešas profilis ir atsiliepimai',
   'GET /notifications': 'Pranešimai',
   'POST /notifications/read': 'Pažymėti pranešimus perskaitytais',
+  'GET /suggest': 'Paieškos pasiūlymai rašant',
   'GET /listings': 'Paieška, filtrai, mano ir įsiminti skelbimai',
   'POST /listings': 'Įdėti skelbimą',
   'POST /listings/import': 'Įkelti iki 200 skelbimų iš lentelės',

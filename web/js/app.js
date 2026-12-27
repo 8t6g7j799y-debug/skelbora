@@ -3,6 +3,7 @@ import A from './actions/index.js';
 import { api } from './api.js';
 import { drawPics, dynFields, formState } from './components/listing-form.js';
 import { shrink } from './components/photos.js';
+import { closeSuggest, suggest, suggestKey } from './components/suggest.js';
 import F from './forms/index.js';
 import { cartSum } from './pages/cart.js';
 import { drawChat } from './pages/messages.js';
@@ -11,7 +12,25 @@ import { MAX_IMAGES } from './shared.js';
 import { DEMO, state } from './state.js';
 import { toast } from './ui.js';
 
+document.addEventListener('input', e => {
+  if (e.target.hasAttribute('data-suggest')) suggest(e.target);
+});
+
+document.addEventListener('focusout', e => {
+  if (e.target.hasAttribute?.('data-suggest')) closeSuggest(e.target);
+});
+
+// Paspaudus pasiūlymą laukas neturi prarasti žymeklio, kitaip sąrašas dingtų anksčiau nei suveiktų paspaudimas.
+document.addEventListener('mousedown', e => {
+  if (e.target.closest('.sug')) e.preventDefault();
+});
+
 document.addEventListener('click', async e => {
+  const s = e.target.closest('.sug [data-to]');
+  if (s) {
+    e.preventDefault();
+    return nav(s.dataset.to);
+  }
   const g = e.target.closest('[data-go]');
   if (g && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
     e.preventDefault();
@@ -143,6 +162,7 @@ document.addEventListener('pointerover', tip);
 document.addEventListener('pointerdown', tip);
 
 document.addEventListener('keydown', e => {
+  if (e.target.hasAttribute?.('data-suggest') && suggestKey(e)) return e.preventDefault();
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.send textarea') && matchMedia('(pointer:fine)').matches) {
     e.preventDefault();
     e.target.form.requestSubmit();

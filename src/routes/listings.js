@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { q, tx } from '../db.js';
-import { cleanListing, MAX_IMAGES, IMPORT_MAX, Invalid } from '../../web/js/shared.js';
+import { cleanListing, fold, MAX_IMAGES, IMPORT_MAX, Invalid } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, pageOf, verified, notify } from '../lib.js';
 import { openOffer } from './offers.js';
 import { filters } from '../search.js';
@@ -25,6 +25,36 @@ const firstView = k => {
   seen.add(k);
   return true;
 };
+/** Pavadinimai, kuriuose yra visi įvesti žodžiai. */
+r.get('/suggest', limit(300, 5), async (req, res) => {
+  const text = typeof req.query.q === 'string' ? req.query.q.slice(0, 60) : '',
+    words = fold(text).split(/\s+/).filter(Boolean).slice(0, 5);
+  if (words.join('').length < 2) return res.json({ items: [] });
+  const like = words.map(w => `%${w.replace(/[\\%_]/g, '\\$&')}%`);
+  // Atskiros sąlygos (ne LIKE ALL) leidžia naudoti trigramų indeksą.
+  const all = col => like.map((_, k) => `${col} LIKE $${k + 1}`).join(' AND ');
+  const { rows } = await q(
+    `WITH c AS MATERIALIZED (SELECT l.title FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.status='active' AND u.status='active' AND ${all('l.search')} ORDER BY l.created_at DESC LIMIT 200)
+    SELECT min(title) AS title FROM c WHERE ${all('fold_lt(title)')} GROUP BY fold_lt(title) ORDER BY fold_lt(min(title)) LIKE $${like.length + 1} DESC, count(*) DESC, length(min(title)), min(title) LIMIT 6`,
+    [...like, like[0].slice(1)],
+  );
+  res.json({ items: rows.map(x => x.title) });
+});
+/** Kai tiksliai nieko nerasta: panašiai rašomi žodžiai (klaida ar kita galūnė), kiti filtrai galioja. */
+async function near(p, userId) {
+  const args = [userId, fold(p.q).slice(0, 60)],
+    where = [`l.status='active'`, `u.status='active'`, '$2 <% l.search'];
+  filters({ ...p, q: '' }, where, v => `$${args.push(v)}`);
+  return tx(async c => {
+    await c.query(`SELECT set_config('pg_trgm.word_similarity_threshold', '0.45', true)`);
+    const { rows } = await c.query(
+      `WITH c AS MATERIALIZED (SELECT l.id, l.title FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')} LIMIT 500),
+      k AS MATERIALIZED (SELECT id, row_number() OVER (ORDER BY word_similarity($2, fold_lt(title)) DESC, id) AS rn FROM c) SELECT ${COLS} FROM k JOIN listings l ON l.id=k.id WHERE k.rn <= 8 ORDER BY k.rn`,
+      args,
+    );
+    return rows;
+  });
+}
 r.get('/listings', async (req, res) => {
   const p = req.query,
     args = [req.user?.id ?? null],
@@ -39,6 +69,7 @@ r.get('/listings', async (req, res) => {
         `l.status IN ('active','reserved','sold') AND EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1)`,
       );
     else where.push(`l.status='active'`);
+    if (typeof p.ids === 'string') where.push(`l.id=ANY(${add(p.ids.split(',').filter(isUuid).slice(0, 24))}::uuid[])`);
     if (p.seller) {
       if (!isUuid(p.seller)) bad('Neteisingas pardavėjas.');
       where.push(`l.seller_id=${add(p.seller)}`);
@@ -65,7 +96,11 @@ r.get('/listings', async (req, res) => {
     q(`SELECT count(*)::int AS n FROM (SELECT 1 ${from} AND ($1::uuid IS NULL OR true) LIMIT ${MAX_COUNT + 1}) x`, args),
   ]);
   const total = Math.min(n, MAX_COUNT);
-  res.json({ items: rows, total, more: n > MAX_COUNT, page, pages: Math.min(500, Math.ceil(total / PER)) });
+  const close =
+    !total && page === 1 && !p.mine && !p.fav && !p.seller && typeof p.q === 'string' && fold(p.q).trim().length > 2
+      ? await near(p, req.user?.id ?? null)
+      : [];
+  res.json({ near: close, items: rows, total, more: n > MAX_COUNT, page, pages: Math.min(500, Math.ceil(total / PER)) });
 });
 
 r.get('/listings/:id', async (req, res) => {

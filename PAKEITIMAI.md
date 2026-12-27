@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-alpha.14 (2026-12-27)
+
+- Paieška rodo pasiūlymus rašant ir supranta rašybos klaidas bei kitas žodžių galūnes.
+- Įjungti filtrai matomi virš rezultatų ir nuimami vienu paspaudimu.
+- Skelbimas: nuotraukos per visą ekraną, įsiminimas ir dalijimasis, kiti pardavėjo skelbimai. Telefone pirkimo mygtukas visada po ranka.
+- „Neseniai žiūrėjote“ pradžioje. Sąrašas laikomas tik naudotojo įrenginyje.
+- Kompiuterio ekrane nebelieka tuščios vietos po nuotrauka.
+
 ## 1.0.0-alpha.13 (2026-12-27)
 
 - Dalinis grąžinimas: pardavėjas siūlo sumą, pirkėjas sutinka arba ne. Prekė lieka pirkėjui, kartu grąžinama atitinkama pirkėjo apsaugos dalis, likusi suma tenka pardavėjui. Kelių prekių užsakymams netaikoma.

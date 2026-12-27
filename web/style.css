@@ -354,6 +354,7 @@ legend {
   color: #0b1f42;
 }
 .find input:not([type='checkbox'], [type='radio']) {
+  width: 100%;
   border: 0;
   background: none;
   color: #0b1f42;
@@ -1250,4 +1251,180 @@ summary {
 }
 .fav .n:empty {
   display: none;
+}
+
+/* Paieškos pasiūlymai ir įjungti filtrai */
+.sbox {
+  position: relative;
+  flex: 1;
+  display: block;
+  min-width: 0;
+}
+.sug {
+  position: absolute;
+  z-index: 8;
+  inset: calc(100% + 6px) 0 auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px #04102a40;
+  font-weight: 500;
+  font-size: 16px;
+  min-width: 240px;
+}
+.sug li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sug li:hover,
+.sug li[aria-selected='true'] {
+  background: var(--soft);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 14px;
+  border-radius: 20px;
+  background: var(--soft);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 550;
+}
+.chip:hover {
+  background: var(--line);
+}
+/* Neseniai žiūrėti: viena slenkama eilė */
+.strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 170px;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding: 4px 4px 10px;
+  margin: -4px;
+}
+.strip .card {
+  scroll-snap-align: start;
+}
+/* Skelbimo nuotraukos */
+.item {
+  grid-template-rows: auto 1fr;
+}
+.galbox {
+  position: relative;
+}
+.galbox .fav {
+  top: 12px;
+  right: 12px;
+  box-shadow: 0 2px 10px #04102a33;
+}
+.galbox button.pic {
+  border: 0;
+  padding: 0;
+  cursor: zoom-in;
+}
+.count {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  background: #0b2550d9;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 3px 11px;
+  border-radius: 14px;
+}
+.viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  padding: 0;
+  background: #04102a;
+}
+.viewer[open] {
+  display: grid;
+}
+.viewer .gal {
+  height: 100dvh;
+  border-radius: 0;
+}
+.viewer .gal > div {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  display: grid;
+  place-items: center;
+}
+.viewer .gal img {
+  max-width: 100%;
+  max-height: 100dvh;
+}
+.viewer > [data-close] {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+}
+.viewer > .row {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  translate: -50% 0;
+  flex-wrap: nowrap;
+}
+/* Pirkimo juosta telefone */
+.buybar {
+  display: none;
+}
+@media (max-width: 760px) {
+  .buybar:not([hidden]) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    position: fixed;
+    inset: auto 0 calc(60px + env(safe-area-inset-bottom));
+    z-index: 5;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    padding: 10px 16px;
+  }
+  .buybar > span {
+    display: grid;
+    line-height: 1.25;
+  }
+  .buybar b {
+    font-size: 20px;
+  }
+  .galbox {
+    margin-inline: -16px;
+  }
+  .galbox .gal {
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .steps-row {
+    display: none;
+  }
 }

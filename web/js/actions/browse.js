@@ -1,5 +1,6 @@
 // Naršymas, žinutė pardavėjui, pranešimas administracijai.
 import { api } from '../api.js';
+import { forgetRecent } from '../components/recent.js';
 import { esc } from '../format.js';
 import { nav, needLogin, render } from '../router.js';
 import { REPORT_REASONS } from '../shared.js';
@@ -23,6 +24,43 @@ export default {
     const d = await api('GET', '/listings?' + sp);
     document.getElementById('results').insertAdjacentHTML('beforeend', d.items.map(card).join(''));
     if (state.view.page >= d.pages) b.remove();
+  },
+  async share() {
+    const { l } = state.view,
+      url = location.origin + '/skelbimas/' + l.id;
+    try {
+      if (navigator.share) return await navigator.share({ title: l.title, url });
+      await navigator.clipboard.writeText(url);
+      toast('Nuoroda nukopijuota.');
+    } catch (e) {
+      if (e.name !== 'AbortError') toast('Nepavyko. Nukopijuokite adresą iš naršyklės.');
+    }
+  },
+  forget() {
+    forgetRecent();
+    render(true);
+  },
+  zoom(b) {
+    const { l } = state.view,
+      d = document.createElement('dialog');
+    d.className = 'viewer';
+    d.setAttribute('aria-label', 'Nuotraukos');
+    d.innerHTML = `<div class="gal">${l.images.map((i, k) => `<div><img src="${esc(i.url)}" alt="${esc(l.title)}, ${k + 1} nuotrauka"></div>`).join('')}</div><button type="button" class="b alt" data-close>Uždaryti</button>${l.images.length > 1 ? '<div class="row"><button type="button" class="b alt" data-step="-1">Ankstesnė</button><button type="button" class="b alt" data-step="1">Kita</button></div>' : ''}`;
+    document.body.append(d);
+    d.showModal();
+    const g = d.querySelector('.gal');
+    const move = n => g.scrollBy({ left: n * g.clientWidth, behavior: 'smooth' });
+    g.scrollLeft = Number(b.dataset.k) * g.clientWidth;
+    d.addEventListener('close', () => d.remove());
+    d.addEventListener('click', e => {
+      const step = e.target.dataset.step;
+      if (step) move(Number(step));
+      else if (e.target.tagName !== 'IMG') d.close();
+    });
+    d.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight') move(1);
+      if (e.key === 'ArrowLeft') move(-1);
+    });
   },
   prev: () => root.querySelector('.gal').scrollBy({ left: -root.querySelector('.gal').clientWidth, behavior: 'smooth' }),
   next: () => root.querySelector('.gal').scrollBy({ left: root.querySelector('.gal').clientWidth, behavior: 'smooth' }),

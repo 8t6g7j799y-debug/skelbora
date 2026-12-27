@@ -286,6 +286,20 @@ globalThis.SKELBORA_DEMO = (() => {
   const R = [
     [
       'GET',
+      /^\/suggest$/,
+      (_, b, p) => {
+        const ws = fold(p.get('q') ?? '')
+          .split(/\s+/)
+          .filter(Boolean);
+        return {
+          items: [
+            ...new Set(listings.filter(l => l.status === 'active' && ws.every(w => fold(l.title).includes(w))).map(l => l.title)),
+          ].slice(0, 6),
+        };
+      },
+    ],
+    [
+      'GET',
       /^\/me$/,
       () => ({
         user: { ...U(cur) },
@@ -383,6 +397,8 @@ globalThis.SKELBORA_DEMO = (() => {
               ? l.favs.has(cur) && !['hidden', 'removed'].includes(l.status)
               : l.status === 'active' && U(l.sellerId).status === 'active',
         );
+        if (p.get('ids')) x = x.filter(l => p.get('ids').split(',').includes(l.id));
+        const all = x;
         const words = fold(p.get('q') ?? '')
           .split(/\s+/)
           .filter(Boolean);
@@ -408,7 +424,20 @@ globalThis.SKELBORA_DEMO = (() => {
               ? c.priceCents - a.priceCents
               : c.createdAt.localeCompare(a.createdAt),
         );
-        return { items: x.map(l => ({ ...mini(l), views: l.views, away: l.away })), total: x.length, page: 1, pages: 1 };
+        const grams = t => new Set([...`  ${t} `].map((_, i, a) => a.slice(i, i + 3).join('')).filter(g => g.length === 3)),
+          want = words.join(' ').length > 2 && !x.length ? [...grams(words.join(' '))] : [],
+          like = l => {
+            const has = grams(fold(l.title));
+            return want.filter(g => has.has(g)).length / want.length;
+          };
+        const near = want.length
+          ? all
+              .filter(l => like(l) >= 0.45)
+              .sort((a, c) => like(c) - like(a))
+              .slice(0, 8)
+              .map(mini)
+          : [];
+        return { near, items: x.map(l => ({ ...mini(l), views: l.views, away: l.away })), total: x.length, page: 1, pages: 1 };
       },
     ],
     [

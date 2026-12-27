@@ -612,3 +612,27 @@ test('„Jums“: pagal įsimintus ir sekamus, be savo, užblokuotų ir jau įsi
   assert.ok((await b.get('/for-me')).items.some(i => i.id === tool));
   assert.equal((await fetch(base + '/for-me')).status, 401);
 });
+
+test('paieška: pasiūlymai, rašybos klaidos ir neseniai žiūrėti', async () => {
+  const s = await user(),
+    b = await user(),
+    a = (await add(s, { title: 'Žvejybinė meškerė', category: 'sportas' })).id;
+  await add(s, { title: 'Žvejybinė meškerė', category: 'sportas' });
+  const hid = (await add(s, { title: 'Žvejybinė dėžė', category: 'sportas' })).id;
+  await s.post(`/listings/${hid}/status`, { status: 'hidden' });
+  assert.deepEqual((await b.get('/suggest?q=zvejyb')).items, ['Žvejybinė meškerė'], 'be dublių ir paslėptų');
+  assert.deepEqual((await b.get('/suggest?q=' + encodeURIComponent('MEŠK žvej'))).items, ['Žvejybinė meškerė']);
+  for (const x of ['', 'z', '%25%25', '__', '\'"\\', 'q&q=x']) assert.equal((await b.get('/suggest?q=' + x)).status, 200, x);
+  assert.deepEqual((await b.get('/suggest?q=%25%25')).items, []);
+  const typo = await b.get('/listings?q=meskare');
+  assert.equal(typo.total, 0);
+  assert.ok(typo.near.some(l => l.id === a) && !typo.near.some(l => l.id === hid));
+  assert.equal((await b.get('/listings?q=meskare&category=knygos')).near.length, 0, 'kiti filtrai galioja');
+  assert.deepEqual((await b.get('/listings?q=meskere')).near, [], 'radus tiksliai panašūs nerodomi');
+  assert.equal((await b.get('/listings?q=qqxxzzwwkk')).near.length, 0);
+  assert.deepEqual(
+    (await b.get(`/listings?ids=${a},${hid},blogas`)).items.map(l => l.id),
+    [a],
+  );
+  assert.deepEqual((await b.get('/listings?ids=blogas')).items, []);
+});

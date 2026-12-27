@@ -66,6 +66,10 @@ export const card =
   l => `<article class="card"><a href="${H}skelbimas/${l.id}" data-go="skelbimas/${l.id}">${pic(l)}<span class="price">${priceOf(l)}</span>${safePrice(l) ? `<span class="small mute">${eur(safePrice(l))} su apsauga</span>` : ''}<span class="t">${esc(l.title)}</span><span class="mute small">${esc(l.city)}${CONDITIONS[l.condition] ? ', ' + CONDITIONS[l.condition].toLowerCase() : ''}</span>${l.status !== 'active' ? `<span><span class="tag">${LISTING_STATUS[l.status]}</span></span>` : ''}</a>
   <button class="fav" data-act="fav" data-id="${l.id}" data-n="${l.favs ?? 0}" aria-pressed="${l.favorite}" aria-label="${favLabel(l.title, l.favs)}">${icon('heart')}<span class="n">${l.favs || ''}</span></button></article>`;
 
+/** Paieškos laukas su pasiūlymais. */
+export const searchBox = (value = '', attrs = '') =>
+  `<span class="sbox"><input name="q" type="search" value="${esc(value)}" placeholder="Ko ieškote?" maxlength="100" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug" data-suggest ${attrs}></span>`;
+
 export const empty = (t, link = '', c = 'knygos') => `<div class="empty">${art(c)}<p>${t}</p>${link}</div>`;
 
 export function shell(html, cls = '') {

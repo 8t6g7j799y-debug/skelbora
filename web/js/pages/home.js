@@ -1,24 +1,64 @@
 // Pradžia ir paieška.
 import { api } from '../api.js';
 import { art, icon } from '../art.js';
-import { opts } from '../format.js';
+import { recentIds } from '../components/recent.js';
+import { esc, opts } from '../format.js';
 import { CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../shared.js';
 import { state } from '../state.js';
-import { act, card, empty, field, go, page, shell } from '../ui.js';
+import { act, card, empty, field, go, page, searchBox, shell } from '../ui.js';
+
+/** Įjungti filtrai: paspaudus filtras nuimamas. */
+function chips(sp) {
+  const g = k => sp.get(k),
+    attrs = attrsFor(g('category'), g('sub'));
+  const name = k => {
+    const v = g(k);
+    if (k === 'q') return `„${v}“`;
+    if (k === 'category') return CATEGORIES[v];
+    if (k === 'sub') return SUBS[g('category')]?.[v];
+    if (k === 'condition') return CONDITIONS[v];
+    if (k === 'delivery') return DELIVERY[v];
+    if (k === 'city') return v;
+    if (k === 'min' || k === 'max') return `${k === 'min' ? 'nuo' : 'iki'} ${v} €`;
+    const m = k.match(/^a_(\w+?)(?:_(min|max))?$/),
+      a = m && attrs.find(x => x.k === m[1]);
+    return a && `${a.label}: ${m[2] ? (m[2] === 'min' ? 'nuo ' : 'iki ') : ''}${v}`;
+  };
+  const list = [...sp.keys()].map(k => [k, name(k)]).filter(([, t]) => t);
+  if (!list.length) return '';
+  return `<div class="chips" role="group" aria-label="Įjungti filtrai">${list
+    .map(([k, t]) => {
+      const rest = new URLSearchParams(
+        [...sp].filter(
+          ([x]) =>
+            x !== k && x !== 'page' && !(k === 'category' && (x === 'sub' || x.startsWith('a_'))) && !(k === 'sub' && x.startsWith('a_')),
+        ),
+      );
+      return go(
+        'paieska' + (rest.size ? '?' + rest : ''),
+        `${esc(t)}<span aria-hidden="true">×</span><span class="sr">, nuimti filtrą</span>`,
+        'chip',
+      );
+    })
+    .join('')}</div>`;
+}
 
 export default {
   async ''() {
-    const [d, mine] = await Promise.all([
+    const seen = recentIds();
+    const [d, mine, past] = await Promise.all([
       api('GET', '/listings'),
       state.me ? api('GET', '/for-me').catch(() => ({ items: [] })) : { items: [] },
+      seen.length ? api('GET', '/listings?ids=' + seen.join(',')).catch(() => ({ items: [] })) : { items: [] },
     ]);
+    past.items.sort((a, b) => seen.indexOf(a.id) - seen.indexOf(b.id));
     return () =>
       shell(
-        `<section class="hero"><div class="w"><h1>Pirkite ir parduokite Lietuvoje</h1><form class="find" data-form="search" role="search"><input name="q" type="search" aria-label="Ko ieškote?" placeholder="Ko ieškote?" maxlength="100"><button class="b">Ieškoti</button></form></div></section>
+        `<section class="hero"><div class="w"><h1>Pirkite ir parduokite Lietuvoje</h1><form class="find" data-form="search" role="search">${searchBox('', 'aria-label="Ko ieškote?"')}<button class="b">Ieškoti</button></form></div></section>
       <div class="w stack" style="gap:28px"><nav class="cats" aria-label="Kategorijos">${Object.entries(CATEGORIES)
         .map(([k, v], i) => go('paieska?category=' + k, art(k) + v, i > 10 ? 'far' : ''))
         .join('')}${act('all-cats', `${icon('plus')}Visos`, 'morecats')}</nav>
-      ${mine.items.length ? `<div class="stack"><div><h2>Jums</h2><p class="mute small">Pagal įsimintus skelbimus ir sekamas parduotuves</p></div><div class="grid">${mine.items.map(card).join('')}</div></div>` : ''}<div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div>${d.items.length ? `<div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : empty('Skelbimų dar nėra. Įdėkite pirmąjį.', go('ikelti', 'Įdėti skelbimą', 'b'), 'namai')}</div>`,
+      ${past.items.length ? `<div class="stack"><div class="row sp"><h2>Neseniai žiūrėjote</h2>${act('forget', 'Išvalyti', 'b alt')}</div><div class="strip">${past.items.map(card).join('')}</div></div>` : ''}${mine.items.length ? `<div class="stack"><div><h2>Jums</h2><p class="mute small">Pagal įsimintus skelbimus ir sekamas parduotuves</p></div><div class="grid">${mine.items.map(card).join('')}</div></div>` : ''}<div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div>${d.items.length ? `<div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : empty('Skelbimų dar nėra. Įdėkite pirmąjį.', go('ikelti', 'Įdėti skelbimą', 'b'), 'namai')}</div>`,
         'home',
       );
   },
@@ -27,7 +67,7 @@ export default {
       g = k => sp.get(k) ?? '';
     return () => {
       state.view = { sp, page: 1, pages: d.pages };
-      page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary class="b alt">Filtrai</summary><form class="filters" data-form="search">${field('Paieška', 'q', g('q'), 'type="search" placeholder="Ko ieškote?" maxlength="100"')}
+      page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary class="b alt">Filtrai</summary><form class="filters" data-form="search"><label>Paieška${searchBox(g('q'), 'id="f-q"')}</label>
         <label>Kategorija<select name="category" id="f-category">${opts(CATEGORIES, g('category'), 'Visos')}</select></label>${SUBS[g('category')] ? `<label>Pogrupis<select name="sub" id="f-sub">${opts(SUBS[g('category')], g('sub'), 'Visi')}</select></label>` : ''}<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, g('condition'), 'Visos')}</select></label>${field('Miestas', 'city', g('city'), 'maxlength="60"')}
         <label>Pristatymas<select name="delivery" id="f-delivery">${opts(DELIVERY, g('delivery'), 'Visi')}</select></label>${field('Kaina nuo, €', 'min', g('min'), 'inputmode="decimal"')}${field('Kaina iki, €', 'max', g('max'), 'inputmode="decimal"')}<label>Rikiuoti<select name="sort" id="f-sort">${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label>${attrsFor(
           g('category'),
@@ -42,8 +82,8 @@ export default {
                 ? `<label>${a.label}<select name="a_${a.k}" id="f-a_${a.k}"><option value="">Visi</option>${a.options.map(o => `<option${o === g('a_' + a.k) ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`
                 : field(a.label, 'a_' + a.k, g('a_' + a.k), 'maxlength="60"'),
           )
-          .join('')}<button class="b">Rodyti</button></form></details>
-        <div class="row sp"><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p>${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? act('save-search', 'Pranešti apie naujus', 'b alt') : ''}</div><details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : empty('Pagal šiuos filtrus nieko neradome. Pabandykite trumpesnį žodį arba nuimkite dalį filtrų.', go('paieska', 'Išvalyti filtrus', 'b alt'))}
+          .join('')}<button class="b">Rodyti</button></form></details>${chips(sp)}
+        <div class="row sp"><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p>${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? act('save-search', 'Pranešti apie naujus', 'b alt') : ''}</div><details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : d.near?.length ? `<p><b>Tiksliai „${esc(g('q'))}“ neradome.</b> Galbūt ieškojote šių:</p><div class="grid">${d.near.map(card).join('')}</div>` : empty('Pagal šiuos filtrus nieko neradome. Pabandykite trumpesnį žodį arba nuimkite dalį filtrų.', go('paieska', 'Išvalyti filtrus', 'b alt'))}
         ${d.pages > 1 ? `<div>${act('more', 'Rodyti daugiau', 'b alt')}</div>` : ''}`);
     };
   },

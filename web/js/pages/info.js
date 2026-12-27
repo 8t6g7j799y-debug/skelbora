@@ -35,7 +35,7 @@ export default {
           : ''
       }
       <h2>Kaip nagrinėjami pranešimai</h2><p>Kiekvieną pranešimą peržiūri administratorius. Sprendimas turi turėti motyvą, jį gauna skelbimo autorius ir pranešėjas. Dėl pašalinto skelbimo ar apribotos paskyros galima pateikti apeliaciją.</p>
-      <h2>Kokie duomenys saugomi</h2><p>El. paštas (kitiems nerodomas), vardas, miestas, telefonas (jei nurodote), skelbimai, žinutės ir užsakymai. Pristatymo adresą pardavėjas mato tik priėmęs užsakymą. Naudojamas vienas būtinas prisijungimo slapukas, sekimo slapukų nėra. Laiškus apie užsakymus ir žinutes galite išjungti. Savo duomenis galite atsisiųsti, o paskyrą uždaryti paskyros puslapyje.</p>`,
+      <h2>Kokie duomenys saugomi</h2><p>El. paštas (kitiems nerodomas), vardas, miestas, telefonas (jei nurodote), skelbimai, žinutės ir užsakymai. Pristatymo adresą pardavėjas mato tik priėmęs užsakymą. Naudojamas vienas būtinas prisijungimo slapukas, sekimo slapukų nėra. Neseniai žiūrėtų skelbimų sąrašas laikomas tik jūsų įrenginyje. Laiškus apie užsakymus ir žinutes galite išjungti. Savo duomenis galite atsisiųsti, o paskyrą uždaryti paskyros puslapyje.</p>`,
         'narrow',
       );
   },
