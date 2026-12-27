@@ -1,5 +1,12 @@
 # Pakeitimai
 
+## 1.0.0-alpha.6 (2026-12-27)
+
+- Kelios to paties pardavėjo prekės viename užsakyme ir vienoje siuntoje.
+- Sutarties atsisakymo funkcija perkant iš verslininko, patvirtinimas el. paštu.
+- Verslininko adresas ir kontaktai skelbime, paaiškinimas, kaip rikiuojami skelbimai.
+- Nauja migracija `009_multi_item_withdrawal.sql`.
+
 ## 1.0.0-alpha.5 (2026-12-27)
 
 - 22 kategorijos su pogrupiais, tarp jų maistas, žemės ūkis, statyba, būstas, paslaugos, darbas ir verslas.

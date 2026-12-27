@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.5
+# SKELBORA 1.0.0-alpha.6
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -63,6 +63,13 @@ Formos reikalauja šių duomenų. Pagrindą patikrinau internete 2026-12-27, bet
 | Gyvūnai | Registracijos nr., amžiaus, kilmės šalies, šuniui, katei ir šeškui – mikroschemos | Mažmeninės prekybos taisyklės (nuo 2021-05-01) |
 | Maistas | Pardavėjo patvirtinimo, VMVT nr. nebūtinas | Maisto tvarkymo subjektų registravimo tvarka; kada registracija būtina, turi patikslinti VMVT |
 
+## Pirkėjo teisės perkant iš verslininko
+
+- Mygtukas „Atsisakyti sutarties čia“ rodomas iki 14 dienų po gavimo, patvirtinimas su data ir laiku siunčiamas el. paštu (CK 6.228-10 str. 11–16 d., nuo 2026-06-19).
+- Pardavėjo tipas fiksuojamas užsakymo metu. Verslininkas privalo nurodyti veiklos adresą.
+- Dar platformoje laikomi pinigai grąžinami pardavėjui patvirtinus, kad gavo prekę. Jau pervestus pardavėjas grąžina pats: tikram partneriui reikės laikymo iki termino pabaigos arba susigrąžinimo iš pardavėjo.
+- Išimčių (pvz., greitai gendančių prekių) sistema automatiškai netaiko.
+
 Įvestų numerių sistema netikrina VMVT ar kituose registruose.
 
 ## Bandomieji mokėjimai ir kurjeris
@@ -93,7 +100,7 @@ Prieš jungiant tikrą partnerį reikia nuspręsti: kas moka už grąžintos siu
 - 22 kategorijos ir pogrupiai pagal ankstesnės (v16) versijos sąrašą. Kelis mažus skyrius sujungiau į vieną.
 - Būstas, darbas, paslaugos ir gyvūnai parduodami ne per krepšelį, o susisiekiant tiesiogiai.
 - Derybose sutarta kaina galioja 48 val. ir tik tam pirkėjui.
-- Krepšelis kiekvienai prekei sukuria atskirą užsakymą, todėl to paties pardavėjo prekių siuntimas kol kas nesujungiamas.
+- To paties pardavėjo prekės tuo pačiu pristatymo būdu tampa vienu užsakymu su viena siunta.
 - Komisinis pagal nutylėjimą 0, nes dokumente jis dar nepatvirtintas.
 - Pokalbių nuotraukos laikomos atskirai (`uploads-private`) ir rodomos tik pokalbio dalyviams.
 
