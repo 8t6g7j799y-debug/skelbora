@@ -125,7 +125,7 @@ const P = {
     return () => { view = { rows: null };
       if (me.sellerType === 'private') return page(`<h1>Įkelti iš lentelės</h1><p>Tai skirta verslininkams, ūkininkams ir įmonėms. Pardavėjo tipą pakeisite paskyros duomenyse.</p><p>${go('paskyra', 'Atidaryti paskyrą', 'b')}</p>`, 'narrow');
       page(`<h1>Įkelti iš lentelės</h1><p>Vienu kartu galite įkelti iki ${IMPORT_MAX} prekių. Prieš įkeldami pamatysite, ar viskas tinka.</p>
-        <ol class="tasks"><li><b>Atsisiųskite pavyzdį</b><p>Atidarykite jį „Excel“ ar kita skaičiuokle. Pirmos eilutės nekeiskite.</p>${act('imp-sample', 'Atsisiųsti pavyzdį', 'b alt')}</li><li><b>Surašykite savo prekes</b><p>Papildomoms savybėms, pvz., „Gamintojas“ ar „Dydis“, pridėkite stulpelį tokiu pat pavadinimu kaip skelbimo formoje.</p></li><li><b>Pasirinkite failą arba įklijuokite ląsteles</b></li></ol>
+        <ol class="tasks"><li><b>Atsisiųskite pavyzdį</b><p>Atidarykite jį „Excel“ ar kita skaičiuokle. Pirmos eilutės nekeiskite.</p>${act('imp-sample', DEMO ? 'Įrašyti pavyzdį žemiau' : 'Atsisiųsti pavyzdį', 'b alt')}</li><li><b>Surašykite savo prekes</b><p>Papildomoms savybėms, pvz., „Gamintojas“ ar „Dydis“, pridėkite stulpelį tokiu pat pavadinimu kaip skelbimo formoje.</p></li><li><b>Pasirinkite failą arba įklijuokite ląsteles</b></li></ol>
         <form class="stack" data-form="import"><label class="b alt pick">Pasirinkti CSV failą<input type="file" id="imp-file" accept=".csv,.txt,.tsv,text/csv"></label><label>Arba įklijuokite ląsteles kartu su antraštėmis<textarea id="imp-text" name="text" required></textarea></label>
         <label class="ck"><input type="checkbox" name="confirm"><span>Jei lentelėje yra maisto: ${CONFIRM.maistas[0].toLowerCase() + CONFIRM.maistas.slice(1)}</span></label><p class="err" role="alert"></p><div><button class="b">Patikrinti</button></div></form><div id="imp-out" class="stack" role="status"></div>`, 'narrow'); };
   },
@@ -335,7 +335,8 @@ const A = {
   },
   'imp-sample'() {
     const q = v => (/[";\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v), rows = [[...IMPORT_COLS, 'Medžiaga'], ['Ąžuolinė pjaustymo lentelė', 'Rankų darbo, alyvuota. Matmenys 40 × 25 cm.', '24,90', 'Baldai ir namai', 'Namai ir buitis', 'Nauja', me.city || 'Vilnius', '12', 'Paštomatas, Kurjeris', 'Ąžuolas'], ['Medinė taburetė', 'Tvirta, tinka virtuvei ir dirbtuvėms.', '45', 'Baldai ir namai', 'Baldai', 'Nauja', me.city || 'Vilnius', '3', 'Atsiėmimas vietoje', 'Beržas']];
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); Object.assign(document.createElement('a'), { href: url, download: 'SKELBORA-prekes.csv' }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    const csv = rows.map(r => r.map(q).join(';')).join('\r\n'); if (DEMO) { document.getElementById('imp-text').value = csv; return toast('Pavyzdys įrašytas. Paspauskite „Patikrinti“.'); }
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })); Object.assign(document.createElement('a'), { href: url, download: 'SKELBORA-prekes.csv' }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   },
   async 'imp-go'() {
     const publish = document.getElementById('imp-pub').checked, { added } = await api('POST', '/listings/import', { items: view.rows.map(r => r.item), publish });
