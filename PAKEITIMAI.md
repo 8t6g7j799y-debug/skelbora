@@ -1,5 +1,14 @@
 # Pakeitimai
 
+## 1.0.0-alpha.5 (2026-12-27)
+
+- 22 kategorijos su pogrupiais, tarp jų maistas, žemės ūkis, statyba, būstas, paslaugos, darbas ir verslas.
+- Privalomi duomenys darbo, būsto, gyvūnų ir maisto skelbimams.
+- Kainos pasiūlymai, prekių kiekiai, krepšelis keliems pardavėjams.
+- Parduotuvių puslapiai su logotipu ir sekėjais, įmonių ir ūkininkų katalogas, ūkininko pardavėjo tipas.
+- Nepriklausoma serverio kodo peržiūra ir pagal ją atlikti pataisymai.
+- Nauja migracija `008_marketplace.sql`.
+
 ## 1.0.0-alpha.4 (2026-12-27)
 
 - Bandomasis mokėjimas: apmokėjimas, pinigų laikymas, pervedimas, grąžinimas, komisinis, administratoriaus suvestinė.

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { pool, tx } from './db.js';
 import { hashPassword } from './lib.js';
-import { USERS, LISTINGS } from '../scripts/demo-data.js';
+import { USERS, LISTINGS, SHOPS } from '../scripts/demo-data.js';
 if (process.env.NODE_ENV === 'production') { console.error('Pavyzdinių duomenų į produkciją kelti negalima.'); process.exit(1); }
 const password = process.env.SEED_PASSWORD || randomBytes(6).toString('hex');
 const hash = await hashPassword(password);
@@ -11,8 +11,9 @@ try {
     const ids = {};
     for (const u of USERS) ids[u.key] = (await c.query(`INSERT INTO users (email,password_hash,name,city,phone,seller_type,company_name,company_code,role,email_verified_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) RETURNING id`,
       [u.email, hash, u.name, u.city, u.phone, u.sellerType, u.companyName ?? '', u.companyCode ?? '', u.role ?? 'user'])).rows[0].id;
-    for (const [i, l] of LISTINGS.entries()) await c.query(`INSERT INTO listings (seller_id,title,description,price_cents,category,condition,city,delivery,attrs,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, $10, now() - $9 * interval '7 hours')`,
-      [ids[l.seller], l.title, l.description, l.priceCents, l.category, l.condition, l.city, l.delivery, i, JSON.stringify(l.attrs)]);
+    for (const [i, l] of LISTINGS.entries()) await c.query(`INSERT INTO listings (seller_id,title,description,price_cents,category,condition,city,delivery,attrs,sub,stock,multi,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, $10, $11, $12, $13, now() - $9 * interval '7 hours')`,
+      [ids[l.seller], l.title, l.description, l.priceCents, l.category, l.condition, l.city, l.delivery, i, JSON.stringify(l.attrs), l.sub, l.stock, l.stock > 1]);
+    for (const s of SHOPS) await c.query('INSERT INTO shops (user_id, slug, name, about, field) VALUES ($1,$2,$3,$4,$5)', [ids[s.key], s.slug, s.name, s.about, s.field]);
   });
   console.log(`Pavyzdiniai naudotojai: ${USERS.map(u => u.email).join(', ')}\nVisų slaptažodis: ${password}`);
 } catch (e) { console.error(e.message); process.exitCode = 1; }

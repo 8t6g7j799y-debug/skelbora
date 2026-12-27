@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.4
+# SKELBORA 1.0.0-alpha.5
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -52,6 +52,19 @@ Windows PowerShell: `$env:TEST_DATABASE_URL="postgres://..."; npm test`.
 
 `npm ci`, tada `npm run migrate`. Duomenys išlieka, bet iš alpha.1 atėję naudotojai turės patvirtinti el. paštą. Pasidarykite bazės kopiją prieš atnaujindami.
 
+## Privalomi skelbimų duomenys
+
+Formos reikalauja šių duomenų. Pagrindą patikrinau internete 2026-12-27, bet prieš paleidimą jį turi patvirtinti teisininkas.
+
+| Kategorija | Ko prašoma | Pagrindas |
+|---|---|---|
+| Darbas | Siūlomo atlyginimo | Darbo kodekso 25 str. 6 d. |
+| Būstas ir NT | Energinio naudingumo klasės (išskyrus sklypus) | Statybos įstatymo 51 str. ir jį įgyvendinantys aktai |
+| Gyvūnai | Registracijos nr., amžiaus, kilmės šalies, šuniui, katei ir šeškui – mikroschemos | Mažmeninės prekybos taisyklės (nuo 2021-05-01) |
+| Maistas | Pardavėjo patvirtinimo, VMVT nr. nebūtinas | Maisto tvarkymo subjektų registravimo tvarka; kada registracija būtina, turi patikslinti VMVT |
+
+Įvestų numerių sistema netikrina VMVT ar kituose registruose.
+
 ## Bandomieji mokėjimai ir kurjeris
 
 `.env` faile `PAYMENTS=sandbox` ir `COURIER=sandbox` įjungia visą kelią: užklausa, apmokėjimas, siunta, etiketė, sekimas, gavimas, pervedimas arba grąžinimas. `off` grąžina paprastą režimą, kai dėl pinigų susitariama tiesiogiai. Produkcijoje su `sandbox` serveris nepasileidžia. `FEE_PERCENT` – komisinis nuo prekės kainos, dabar 0.
@@ -77,6 +90,10 @@ Prieš jungiant tikrą partnerį reikia nuspręsti: kas moka už grąžintos siu
 - Skelbimas galioja 60 dienų, tada paslepiamas ir gali būti aktyvinamas iš naujo.
 - Produkcijoje administratoriui privalomas dviejų žingsnių prisijungimas.
 - Dviejų žingsnių prisijungimo raktai bazėje nešifruojami, todėl bazės kopijas saugokite užšifruotas.
+- 22 kategorijos ir pogrupiai pagal ankstesnės (v16) versijos sąrašą. Kelis mažus skyrius sujungiau į vieną.
+- Būstas, darbas, paslaugos ir gyvūnai parduodami ne per krepšelį, o susisiekiant tiesiogiai.
+- Derybose sutarta kaina galioja 48 val. ir tik tam pirkėjui.
+- Krepšelis kiekvienai prekei sukuria atskirą užsakymą, todėl to paties pardavėjo prekių siuntimas kol kas nesujungiamas.
 - Komisinis pagal nutylėjimą 0, nes dokumente jis dar nepatvirtintas.
 - Pokalbių nuotraukos laikomos atskirai (`uploads-private`) ir rodomos tik pokalbio dalyviams.
 

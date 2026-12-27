@@ -8,7 +8,7 @@ import { sniff, saveImage, removeFiles } from '../files.js';
 const r = Router();
 r.param('id', uuidParam); r.param('imageId', uuidParam);
 const PER = 24, MAX_COUNT = 10000;
-const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, l.attrs->>'period' AS period, l.stock, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
+const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, coalesce(l.attrs->>'period', CASE WHEN l.attrs->>'deal'='Nuomojama' THEN 'mėn.' END) AS period, l.stock, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
   (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
   EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1) AS favorite`;
 
