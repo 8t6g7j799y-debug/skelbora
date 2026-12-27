@@ -1,13 +1,15 @@
 // Administratoriaus sprendimai.
 import { api } from '../api.js';
-import { render } from '../router.js';
+import { nav, render } from '../router.js';
+import { state } from '../state.js';
 import { area, ask, toast } from '../ui.js';
 
 export const reasonAsk = (title, ok, run) =>
   ask(title, area('Sprendimo motyvas <small>Matys susiję naudotojai</small>', 'reason', 5, 500), ok, async f => {
     await run(f.reason);
     toast('Sprendimas įrašytas.');
-    render(true);
+    if (state.path.startsWith('gincas/')) nav('admin');
+    else render(true);
   });
 
 export default {
@@ -33,5 +35,14 @@ export default {
     ),
   'adm-remove': b =>
     reasonAsk('Pašalinti skelbimą', 'Pašalinti', r => api('POST', `/admin/listings/${b.dataset.id}/remove`, { reason: r })),
+  async 'adm-ok'(b) {
+    await api('POST', `/admin/listings/${b.dataset.id}/approve`, {});
+    render(true);
+  },
+  async 'adm-seen'() {
+    await api('POST', '/admin/photos/seen', { ids: state.view.photos });
+    render();
+  },
+  'adm-photo': b => reasonAsk('Pašalinti nuotrauką', 'Pašalinti', r => api('POST', `/admin/photos/${b.dataset.id}/remove`, { reason: r })),
   'adm-review': b => reasonAsk('Paslėpti atsiliepimą', 'Paslėpti', r => api('POST', `/admin/reviews/${b.dataset.id}/hide`, { reason: r })),
 };

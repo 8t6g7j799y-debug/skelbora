@@ -143,6 +143,8 @@ Skelbimų nuotraukos.
 | created_at | timestamp with time zone | ne |  |
 | position | integer | ne |  |
 | thumb | text | taip |  |
+| phash | bit | taip |  |
+| seen | boolean | ne |  |
 
 ## listing_prices
 
@@ -194,6 +196,9 @@ Skelbimai.
 | multi | boolean | ne |  |
 | allow_offers | boolean | ne |  |
 | away | boolean | ne |  |
+| review_flags | jsonb | ne |  |
+| review_ok | ARRAY | ne |  |
+| queued_at | timestamp with time zone | taip |  |
 
 ## messages
 
@@ -338,6 +343,16 @@ Pardavėjų sąskaitos pas mokėjimų partnerį.
 | ready | boolean | ne |  |
 | checked_at | timestamp with time zone | ne |  |
 | created_at | timestamp with time zone | ne |  |
+
+## rate_hits
+
+Jautrių veiksmų ribojimas, bendras visiems procesams.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| key | text | ne |  |
+| n | integer | ne |  |
+| until | timestamp with time zone | ne |  |
 
 ## recovery_codes
 

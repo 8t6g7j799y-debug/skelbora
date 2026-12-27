@@ -14,6 +14,9 @@ import {
   limit,
   uuidParam,
   sha,
+  sharedLimit,
+  countHit,
+  hitsOf,
 } from '../lib.js';
 import { checkCode } from '../totp.js';
 import { sendLink, useToken } from '../mail.js';
@@ -21,7 +24,9 @@ import { removeFiles, PRIVATE_DIR } from '../files.js';
 const r = Router();
 r.param('id', uuidParam);
 
-const codeLimit = limit(10, 15, req => req.codeUser);
+const codeLimit = sharedLimit('code', 10, 15, req => req.codeUser);
+/** Vienos paskyros slaptažodį spėliojant iš daugelio adresų, po tiek nesėkmių per valandą sustojama. */
+const GUESSES = 50;
 const mine = u => ({
   id: u.id,
   email: u.email,
@@ -56,7 +61,7 @@ function profile(b) {
   ];
 }
 
-r.post('/auth/register', limit(10, 60), async (req, res) => {
+r.post('/auth/register', sharedLimit('register', 10, 60), async (req, res) => {
   const email = text(req.body.email, 'el. paštas', 1, 200).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad('Patikrinkite el. pašto adresą.');
   if (req.body.agree !== true) bad('Reikia sutikti su taisyklėmis.');
@@ -91,14 +96,14 @@ r.post('/auth/verify/resend', auth, limit(10, 60), async (req, res) => {
     throw new HttpError(429, 'Laišką jau siuntėme kelis kartus. Patikrinkite ir šlamšto aplanką arba bandykite po valandos.');
   res.json({});
 });
-r.post('/auth/forgot', limit(10, 60), async (req, res) => {
+r.post('/auth/forgot', sharedLimit('forgot', 10, 60), async (req, res) => {
   const {
     rows: [u],
   } = await q(`SELECT * FROM users WHERE lower(email)=lower($1) AND status='active'`, [String(req.body.email ?? '').trim()]);
   if (u) await tx(c => sendLink(c, u, 'reset'));
   res.json({}); // atsakymas visada vienodas, kad nebūtų galima tikrinti, kas čia registruotas
 });
-r.post('/auth/reset', limit(20, 10), async (req, res) => {
+r.post('/auth/reset', sharedLimit('reset', 20, 10), async (req, res) => {
   const hash = await hashPassword(password(req.body.password));
   await tx(async c => {
     const id = (await useToken(c, req.body.token, 'reset'))?.user_id;
@@ -109,15 +114,25 @@ r.post('/auth/reset', limit(20, 10), async (req, res) => {
   });
   res.json({});
 });
-r.post('/auth/login', limit(20, 10), async (req, res) => {
+r.post('/auth/login', sharedLimit('login', 20, 10), async (req, res) => {
+  const email = String(req.body.email ?? '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 200),
+    guard = process.env.RATE_LIMIT !== 'off';
+  if (guard && (await hitsOf('account', email)) >= GUESSES)
+    throw new HttpError(429, 'Per daug nesėkmingų bandymų. Pabandykite po valandos arba atkurkite slaptažodį.');
   const {
     rows: [u],
-  } = await q('SELECT * FROM users WHERE lower(email)=lower($1)', [String(req.body.email ?? '').trim()]);
+  } = await q('SELECT * FROM users WHERE lower(email)=$1', [email]);
   const ok = await checkPassword(
     String(req.body.password ?? '').slice(0, 200),
     u?.status === 'closed' || !u ? DUMMY_HASH : u.password_hash,
   );
-  if (!u || !ok) throw new HttpError(401, 'Neteisingas el. paštas arba slaptažodis.');
+  if (!u || !ok) {
+    if (guard) await countHit('account', email, 60);
+    throw new HttpError(401, 'Neteisingas el. paštas arba slaptažodis.');
+  }
   if (u.status === 'suspended') return res.status(403).json({ error: 'Paskyra apribota. Galite pateikti apeliaciją.', suspended: true });
   if (u.totp_enabled) {
     if (!req.body.code) return res.status(401).json({ error: 'Įveskite kodą iš autentifikavimo programėlės.', needCode: true });
@@ -155,7 +170,7 @@ r.patch('/me', auth, async (req, res) => {
   );
   res.json({ user: mine(rows[0]) });
 });
-r.post('/me/password', auth, limit(10, 10), async (req, res) => {
+r.post('/me/password', auth, sharedLimit('password', 10, 10), async (req, res) => {
   if (!(await checkPassword(String(req.body.current ?? '').slice(0, 200), req.user.password_hash)))
     bad('Dabartinis slaptažodis neteisingas.');
   const hash = await hashPassword(password(req.body.password));
@@ -193,7 +208,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     reports: await all('SELECT reason, detail, status, created_at FROM reports WHERE reporter_id=$1'),
   });
 });
-r.delete('/me', auth, limit(10, 10), async (req, res) => {
+r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
   if (!(await checkPassword(String(req.body?.password ?? '').slice(0, 200), req.user.password_hash))) bad('Slaptažodis neteisingas.');
   const id = req.user.id;
   let shots = [],

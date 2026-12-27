@@ -172,6 +172,15 @@ export const PAYMENT_STATUS = {
   failed: 'Nepavyko arba atšaukta',
   lost: 'Bankas grąžino pirkėjui',
 };
+/** Kodėl skelbimas pateko į tikrinimo eilę. */
+export const REVIEW_FLAGS = {
+  banned: 'Galbūt draudžiama prekė',
+  contact: 'Nuoroda, avansas arba kita programėlė',
+  new: 'Nauja paskyra, brangi prekė',
+  text: 'Toks pat aprašymas pas kitą pardavėją',
+  photo: 'Tokia pat nuotrauka pas kitą pardavėją',
+  price: 'Neįprastai maža kaina',
+};
 export const REPORT_REASONS = ['Draudžiama prekė', 'Įtariama apgaulė', 'Klaidinanti informacija', 'Įžeidžiantis turinys', 'Kita'];
 export const OPEN = ['pending', 'accepted', 'shipped', 'disputed'];
 export const MAX_IMAGES = 8;

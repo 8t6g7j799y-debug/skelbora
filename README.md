@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.16
+# SKELBORA 1.0.0-alpha.17
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -161,7 +161,7 @@ Terminai: 60 min. apmokėti, 5 darbo dienos išsiųsti, 2 dienos (iš verslinink
 
 Žingsniai aprašyti `deploy/DIEGIMAS.md`. Svarbiausi nustatymai:
 
-`NODE_ENV=production`, `PUBLIC_ORIGIN=https://jusu-domenas`, HTTPS, `SMTP_URL` ir `MAIL_FROM` (pašto tiekėjas, domenui nustatyti SPF, DKIM ir DMARC), `TRUST_PROXY` pagal serverio schemą, nuolatinė vieta `UPLOAD_DIR`, automatinės bazės ir nuotraukų kopijos. Užklausų ribotuvas veikia vieno proceso atmintyje, todėl keliems procesams reikės bendros saugyklos.
+`NODE_ENV=production`, `PUBLIC_ORIGIN=https://jusu-domenas`, HTTPS, `SECRET_KEY` (šifravimo raktas), `SMTP_URL` ir `MAIL_FROM` (pašto tiekėjas, domenui nustatyti SPF, DKIM ir DMARC), `TRUST_PROXY` pagal serverio schemą, nuolatinė vieta `UPLOAD_DIR`, automatinės bazės ir nuotraukų kopijos. Prisijungimo ir kitų jautrių veiksmų ribojimas bendras visiems procesams (duomenų bazėje), kitų užklausų – atskiras kiekvienam procesui.
 
 ## Greičio bandymas
 

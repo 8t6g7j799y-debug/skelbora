@@ -114,6 +114,22 @@ export function limit(max, minutes, keyOf) {
     next(++h.n > max ? new HttpError(429, 'Per daug bandymų. Palaukite kelias minutes.') : undefined);
   };
 }
+/** Tas pats, bet bendras visiems serverio procesams ir išlieka perkrovus. Skirtas prisijungimui ir kitiems jautriems veiksmams. */
+export async function countHit(name, key, minutes) {
+  const { rows } = await q(
+    `INSERT INTO rate_hits AS h (key, n, until) VALUES ($1, 1, now() + $2 * interval '1 minute')
+    ON CONFLICT (key) DO UPDATE SET n=CASE WHEN h.until < now() THEN 1 ELSE h.n+1 END, until=CASE WHEN h.until < now() THEN excluded.until ELSE h.until END RETURNING n`,
+    [sha(name + ':' + key), minutes],
+  );
+  return rows[0].n;
+}
+export const hitsOf = async (name, key) =>
+  (await q('SELECT n FROM rate_hits WHERE key=$1 AND until > now()', [sha(name + ':' + key)])).rows[0]?.n ?? 0;
+export const sharedLimit = (name, max, minutes, keyOf) => async (req, res, next) => {
+  if (process.env.RATE_LIMIT === 'off') return next();
+  const n = await countHit(name, keyOf?.(req) || req.user?.id || req.ip, minutes);
+  next(n > max ? new HttpError(429, 'Per daug bandymų. Palaukite kelias minutes.') : undefined);
+};
 export async function notify(c, userId, body, link) {
   await c.query('INSERT INTO notifications (user_id, body, link) VALUES ($1,$2,$3)', [userId, body, link]);
   await mailUser(c, userId, body, link);

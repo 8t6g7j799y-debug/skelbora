@@ -41,6 +41,13 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/admin/appeals/:id` | administratorius | Išnagrinėti apeliaciją |
 | POST | `/admin/feedback/:fid/done` | administratorius | Pastaba atlikta |
 | POST | `/admin/reviews/:id/hide` | administratorius | Paslėpti atsiliepimą |
+| GET | `/admin/queue` | administratorius | Skelbimai, kuriuos sistema siūlo patikrinti |
+| POST | `/admin/listings/:id/approve` | administratorius | Skelbimas tinka: išimamas iš eilės |
+| GET | `/admin/photos` | administratorius | Dar neperžiūrėtos skelbimų nuotraukos |
+| POST | `/admin/photos/seen` | administratorius | Pažymi nuotraukas peržiūrėtomis |
+| POST | `/admin/photos/:id/remove` | administratorius | Pašalina nuotrauką, pardavėjas gauna motyvą |
+| GET | `/admin/orders/:id` | administratorius | Atviro ginčo byla: eiga, šalių istorija, susirašinėjimas |
+| GET | `/admin/orders/:id/images/:mid` | administratorius | Pokalbio nuotrauka atvirame ginče |
 
 ## deals (`src/routes/deals.js`)
 

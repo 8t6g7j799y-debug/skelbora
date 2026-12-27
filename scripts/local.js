@@ -114,8 +114,10 @@ async function main() {
   await c.end();
   const port = (await free(4000)) ? 4000 : await pick(4001);
   Object.assign(conf, { version, port });
+  conf.secret ??= randomBytes(32).toString('hex');
   await save(conf);
   Object.assign(process.env, {
+    SECRET_KEY: conf.secret,
     DATABASE_URL: url(),
     UPLOAD_DIR: UP,
     PORT: String(port),

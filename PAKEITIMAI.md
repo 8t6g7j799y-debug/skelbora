@@ -1,5 +1,14 @@
 # Pakeitimai
 
+## 1.0.0-alpha.17 (2026-12-27)
+
+- Administravimas: skelbimų tikrinimo eilė. Ženklai: draudžiama prekė, nuoroda ar avansas tekste, nauja paskyra su brangia preke, nukopijuotas tekstas, svetima nuotrauka, neįprastai maža kaina. Skelbimas lieka matomas, sprendžia žmogus.
+- Naujų nuotraukų peržiūra ir vienos nuotraukos pašalinimas su motyvu.
+- Ginčo byla: eiga, šalių istorija ir susirašinėjimas. Matoma tik kol ginčas atviras, peržiūra įrašoma į žurnalą.
+- Dviejų žingsnių prisijungimo raktai bazėje šifruojami. **Produkcijoje privaloma nustatyti `SECRET_KEY`.**
+- Prisijungimo bandymų ribojimas bendras visiems serverio procesams, išlieka perkrovus. Vienos paskyros slaptažodžio spėliojimas iš daugelio adresų stabdomas.
+- Nauja migracija `017_moderation_security.sql`.
+
 ## 1.0.0-alpha.16 (2026-12-27)
 
 - Sąrašuose rodomos sumažintos nuotraukos. Anksčiau įkeltos sumažinamos automatiškai. Nauja priklausomybė `sharp`; jei ji kompiuteryje neveikia, rodomos pilnos nuotraukos.

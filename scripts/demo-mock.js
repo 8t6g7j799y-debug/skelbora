@@ -11,12 +11,14 @@ import {
   cleanListing,
   cleanShipping,
   fold,
+  isContact,
   issueActions,
   nextStatus,
   partialFee,
   noCard,
   offerActions,
   protectionFor,
+  riskOf,
   text,
 } from '../web/js/shared.js';
 
@@ -150,6 +152,18 @@ globalThis.SKELBORA_DEMO = (() => {
       l = Li(o.listingId);
     return { ...o, side, otherId: other.id, otherName: other.name, category: l.category, image: l.images[0]?.url };
   };
+  const flagsOf = l =>
+      [
+        riskOf(l.title + ' ' + l.description) && { k: 'contact' },
+        l.priceCents >= 30000 && !isContact(l.category, l.sub) && { k: 'new' },
+      ].filter(Boolean),
+    queue = () => listings.filter(l => l.status === 'active' && !l.checked && flagsOf(l).length).slice(0, 3),
+    photos = () =>
+      listings.flatMap(l =>
+        l.status === 'active'
+          ? l.images.filter(i => !i.seen).map(i => ({ ...i, listingId: l.id, title: l.title, seller: U(l.sellerId).name }))
+          : [],
+      );
   const audit = (action, target, reason) => {
     text(reason, 'Sprendimo motyvas', 5, 500);
     log.unshift({ action, target, reason, admin: U(cur).name, createdAt: now() });
@@ -1291,6 +1305,76 @@ globalThis.SKELBORA_DEMO = (() => {
     ],
     [
       'GET',
+      /^\/admin\/queue$/,
+      () => ({
+        items: queue().map(l => ({
+          ...mini(l),
+          description: l.description,
+          flags: flagsOf(l),
+          sellerId: l.sellerId,
+          seller: U(l.sellerId).name,
+          sellerSince: U(l.sellerId).createdAt,
+          sold: orders.filter(o => o.sellerId === l.sellerId && o.status === 'completed').length,
+          removed: listings.filter(x => x.sellerId === l.sellerId && x.removalReason).length,
+        })),
+      }),
+    ],
+    [
+      'POST',
+      /^\/admin\/listings\/(\w+)\/approve$/,
+      id => {
+        audit('Skelbimas patikrintas', Li(id).title, 'Tinka');
+        Li(id).checked = true;
+        return {};
+      },
+    ],
+    ['GET', /^\/admin\/photos$/, () => ({ items: photos() })],
+    [
+      'POST',
+      /^\/admin\/photos\/seen$/,
+      (_, b) => {
+        for (const l of listings) for (const i of l.images) if (b.ids.includes(i.id)) i.seen = true;
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/admin\/photos\/(\w+)\/remove$/,
+      (id, b) => {
+        const l = listings.find(x => x.images.some(i => i.id === id));
+        audit('Nuotrauka pašalinta', l.title, b.reason);
+        l.images = l.images.filter(i => i.id !== id);
+        note(l.sellerId, `Iš skelbimo „${l.title}“ pašalinta nuotrauka. Motyvas: ${b.reason}`, 'skelbimas/' + l.id);
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/admin\/orders\/(\w+)$/,
+      id => {
+        const o = Or(id),
+          c = convs.find(x => x.buyerId === o.buyerId && x.listingId === o.listingId),
+          side = u => ({
+            id: u,
+            name: U(u).name,
+            createdAt: U(u).createdAt,
+            completed: orders.filter(x => [x.buyerId, x.sellerId].includes(u) && x.status === 'completed').length,
+            disputes: orders.filter(x => [x.buyerId, x.sellerId].includes(u) && x.events.some(e => e.status === 'disputed')).length,
+            refunded: orders.filter(x => [x.buyerId, x.sellerId].includes(u) && x.status === 'resolved_buyer').length,
+          });
+        return {
+          order: { ...o, reason: o.disputeReason },
+          buyer: side(o.buyerId),
+          seller: side(o.sellerId),
+          payment: o.payment && { status: o.payment.status, amountCents: o.payment.amountCents },
+          events: o.events.map(e => ({ ...e, actor: e.by ? U(e.by).name : 'SKELBORA' })),
+          photos: Li(o.listingId).images.map(i => i.url),
+          messages: (c?.messages ?? []).map(m => ({ ...m, image: !!m.url, fromBuyer: m.from === o.buyerId })),
+        };
+      },
+    ],
+    [
+      'GET',
       /^\/admin\/overview$/,
       () => {
         if (U(cur).role !== 'admin') err('Reikia administratoriaus teisių. Viršuje pasirinkite „Administracija“.');
@@ -1315,6 +1399,8 @@ globalThis.SKELBORA_DEMO = (() => {
             reports: rs.length,
             disputes: ds.length,
             appeals: appeals.filter(a => a.status === 'open').length,
+            queue: queue().length,
+            photos: photos().length,
           },
           appeals: appeals
             .filter(a => a.status === 'open')

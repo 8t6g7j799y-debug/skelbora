@@ -1,6 +1,7 @@
 // RFC 6238 vienkartiniai kodai (6 skaitmenys, 30 s), tinka visoms įprastoms autentifikavimo programėlėms.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { sha } from './lib.js';
+import { unseal } from './secrets.js';
 const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 export const newSecret = () => [...randomBytes(32)].map(b => A[b & 31]).join('');
 function decode(s) {
@@ -39,7 +40,7 @@ export async function checkCode(c, user, raw) {
     .replace(/[\s-]/g, '')
     .toUpperCase();
   if (/^\d{6}$/.test(code)) {
-    const step = user.totp_secret && match(user.totp_secret, code);
+    const step = user.totp_secret && match(unseal(user.totp_secret, user.id), code);
     return (
       !!step && (await c.query('UPDATE users SET totp_last_step=$2 WHERE id=$1 AND totp_last_step < $2', [user.id, step])).rowCount === 1
     );

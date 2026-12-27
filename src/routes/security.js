@@ -2,11 +2,12 @@ import { Router } from 'express';
 import QR from 'qrcode';
 import { q, tx } from '../db.js';
 import { text } from '../../web/js/shared.js';
-import { HttpError, bad, auth, limit, checkPassword, sha } from '../lib.js';
+import { HttpError, bad, auth, sharedLimit, checkPassword, sha } from '../lib.js';
+import { seal } from '../secrets.js';
 import { newSecret, checkCode, newRecoveryCodes } from '../totp.js';
 import { sendLink, useToken, queueMail } from '../mail.js';
 const r = Router(),
-  slow = limit(15, 10);
+  slow = sharedLimit('security', 15, 10);
 const pass = async req => {
   if (!(await checkPassword(String(req.body.password ?? '').slice(0, 200), req.user.password_hash))) bad('Slaptažodis neteisingas.');
 };
@@ -16,7 +17,7 @@ r.post('/me/2fa/setup', auth, slow, async (req, res) => {
   if (req.user.totp_enabled) throw new HttpError(409, 'Dviejų žingsnių prisijungimas jau įjungtas.');
   const secret = newSecret(),
     uri = `otpauth://totp/SKELBORA:${encodeURIComponent(req.user.email)}?secret=${secret}&issuer=SKELBORA`;
-  await q('UPDATE users SET totp_secret=$2, totp_last_step=0 WHERE id=$1 AND NOT totp_enabled', [req.user.id, secret]);
+  await q('UPDATE users SET totp_secret=$2, totp_last_step=0 WHERE id=$1 AND NOT totp_enabled', [req.user.id, seal(secret, req.user.id)]);
   res.json({ secret, uri, qr: await QR.toDataURL(uri, { margin: 2, width: 220 }) });
 });
 r.post('/me/2fa/enable', auth, slow, async (req, res) => {

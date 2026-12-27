@@ -7,6 +7,7 @@ services:
       DATABASE_URL: postgres://skelbora:${DB_PASSWORD:?nustatykite DB_PASSWORD}@db:5432/skelbora
       PUBLIC_ORIGIN: https://${DOMAIN:?nustatykite DOMAIN}
       TRUST_PROXY: '1'
+      SECRET_KEY: ${SECRET_KEY:?nustatykite SECRET_KEY}
       SMTP_URL: ${SMTP_URL:?nustatykite SMTP_URL}
       MAIL_FROM: ${MAIL_FROM:?nustatykite MAIL_FROM}
     volumes: ['data:/data']

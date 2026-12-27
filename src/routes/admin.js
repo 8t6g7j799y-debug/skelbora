@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { text, fold } from '../../web/js/shared.js';
-import { HttpError, bad, notFound, admin, uuidParam, notify } from '../lib.js';
+import { HttpError, bad, notFound, admin, isUuid, uuidParam, notify } from '../lib.js';
 import { queueMail, origin } from '../mail.js';
 import { closePending } from './listings.js';
 import { event, lockOrder, finishListings, takeBack } from './orders.js';
 import { settle } from '../payments.js';
+import { removeFiles, PRIVATE_DIR } from '../files.js';
 import { features } from '../providers/index.js';
 const r = Router();
 r.use('/admin', admin);
@@ -20,7 +21,9 @@ r.get('/admin/overview', async (req, res) => {
   } =
     await q(`SELECT (SELECT count(*)::int FROM users WHERE status='active') AS users, (SELECT count(*)::int FROM listings WHERE status='active') AS listings,
     (SELECT count(*)::int FROM orders WHERE status='completed') AS completed, (SELECT count(*)::int FROM reports WHERE status='open') AS reports, (SELECT count(*)::int FROM orders WHERE status='disputed') AS disputes,
-    (SELECT count(*)::int FROM appeals WHERE status='open') AS appeals`);
+    (SELECT count(*)::int FROM appeals WHERE status='open') AS appeals,
+    (SELECT count(*)::int FROM listings WHERE queued_at IS NOT NULL AND status IN ('active','reserved')) AS queue,
+    (SELECT count(*)::int FROM listing_images i JOIN listings l ON l.id=i.listing_id WHERE NOT i.seen AND l.status IN ('active','reserved')) AS photos`);
   const { rows: appeals } =
     await q(`SELECT a.id, a.body, a.created_at AS "createdAt", a.listing_id AS "listingId", u.name AS author, l.title, l.removal_reason AS "removalReason"
     FROM appeals a JOIN users u ON u.id=a.user_id LEFT JOIN listings l ON l.id=a.listing_id WHERE a.status='open' ORDER BY a.created_at LIMIT 100`);
@@ -204,5 +207,134 @@ r.post('/admin/reviews/:id/hide', async (req, res) => {
     await audit(c, req, 'Atsiliepimas paslėptas', req.params.id, reason);
   });
   res.json({});
+});
+/* Skelbimų tikrinimo eilė */
+const PAGE = 24;
+r.get('/admin/queue', async (req, res) => {
+  const { rows } = await q(
+    `SELECT l.id, l.title, left(l.description, 400) AS description, l.price_cents AS "priceCents", l.category, l.sub, l.city, l.review_flags AS flags, l.queued_at AS "createdAt",
+      (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images WHERE listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
+      u.id AS "sellerId", u.name AS seller, u.created_at AS "sellerSince",
+      (SELECT count(*)::int FROM orders o WHERE o.seller_id=u.id AND o.status='completed') AS sold,
+      (SELECT count(*)::int FROM listings x WHERE x.seller_id=u.id AND x.removal_reason IS NOT NULL) AS removed
+    FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.queued_at IS NOT NULL AND l.status IN ('active','reserved') ORDER BY l.queued_at LIMIT ${PAGE}`,
+  );
+  res.json({ items: rows });
+});
+r.post('/admin/listings/:id/approve', async (req, res) => {
+  await tx(async c => {
+    const {
+      rows: [l],
+    } = await c.query('SELECT * FROM listings WHERE id=$1 AND queued_at IS NOT NULL FOR UPDATE', [req.params.id]);
+    if (!l) throw new HttpError(409, 'Skelbimas jau patikrintas.');
+    const keys = l.review_flags.map(f => f.k);
+    // Tie patys ženklai šio skelbimo į eilę nebegrąžins, nauji – grąžins.
+    await c.query(
+      `UPDATE listings SET queued_at=NULL, review_flags='[]', review_ok=ARRAY(SELECT DISTINCT unnest(review_ok || $2::text[])) WHERE id=$1`,
+      [l.id, keys],
+    );
+    await audit(c, req, 'Skelbimas patikrintas', l.title, 'Tinka. Ženklai: ' + keys.join(', '));
+  });
+  res.json({});
+});
+/* Naujų nuotraukų peržiūra */
+r.get('/admin/photos', async (req, res) => {
+  const { rows } = await q(
+    `SELECT i.id, '/uploads/'||coalesce(nullif(i.thumb,''),i.file) AS url, l.id AS "listingId", l.title, u.name AS seller FROM listing_images i JOIN listings l ON l.id=i.listing_id JOIN users u ON u.id=l.seller_id
+    WHERE NOT i.seen AND l.status IN ('active','reserved') ORDER BY i.created_at LIMIT ${PAGE}`,
+  );
+  res.json({ items: rows });
+});
+r.post('/admin/photos/seen', async (req, res) => {
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.filter(isUuid).slice(0, PAGE) : [];
+  await q('UPDATE listing_images SET seen=true WHERE id=ANY($1::uuid[])', [ids]);
+  res.json({});
+});
+r.post('/admin/photos/:id/remove', async (req, res) => {
+  const reason = why(req);
+  const files = await tx(async c => {
+    const {
+      rows: [i],
+    } = await c.query(
+      'DELETE FROM listing_images i USING listings l WHERE i.id=$1 AND l.id=i.listing_id RETURNING i.file, i.thumb, l.id, l.title, l.seller_id',
+      [req.params.id],
+    );
+    if (!i) notFound('Nuotrauka nerasta.');
+    await notify(c, i.seller_id, `Iš skelbimo „${i.title}“ pašalinta nuotrauka. Motyvas: ${reason}`, `skelbimas/${i.id}`);
+    await audit(c, req, 'Nuotrauka pašalinta', i.title, reason);
+    return [i.file, i.thumb].filter(Boolean);
+  });
+  await removeFiles(files);
+  res.json({});
+});
+/* Ginčo byla. Susirašinėjimas matomas tik kol ginčas atviras, o peržiūra įrašoma į žurnalą. */
+const DISPUTED = `SELECT o.* FROM orders o WHERE o.id=$1 AND o.status='disputed'`;
+const TALK = `FROM messages m JOIN conversations k ON k.id=m.conversation_id JOIN orders o ON o.id=$1 AND o.status='disputed' AND k.buyer_id=o.buyer_id AND k.seller_id=o.seller_id
+  AND (k.listing_id=o.listing_id OR k.listing_id IN (SELECT listing_id FROM order_items WHERE order_id=o.id))`;
+r.get('/admin/orders/:id', async (req, res) => {
+  const {
+    rows: [o],
+  } = await q(DISPUTED, [req.params.id]);
+  if (!o) notFound('Atviras ginčas nerastas.');
+  const side = async (id, name) => {
+    const {
+      rows: [u],
+    } = await q(
+      `SELECT id, name, created_at AS "createdAt", (SELECT count(*)::int FROM orders WHERE $1 IN (buyer_id, seller_id) AND status='completed') AS completed,
+      (SELECT count(DISTINCT e.order_id)::int FROM order_events e JOIN orders o ON o.id=e.order_id WHERE $1 IN (o.buyer_id, o.seller_id) AND e.status='disputed') AS disputes,
+      (SELECT count(*)::int FROM orders WHERE ${name}_id=$1 AND status='resolved_buyer') AS refunded FROM users WHERE id=$1`,
+      [id],
+    );
+    return u;
+  };
+  const [buyer, seller, events, messages, pay, photos] = await Promise.all([
+    side(o.buyer_id, 'buyer'),
+    side(o.seller_id, 'seller'),
+    q(
+      `SELECT e.status, e.detail, e.created_at AS "createdAt", coalesce(u.name, 'SKELBORA') AS actor FROM order_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.order_id=$1 ORDER BY e.id`,
+      [o.id],
+    ),
+    q(
+      `SELECT m.id, m.body, m.image IS NOT NULL AS image, m.sender_id=o.buyer_id AS "fromBuyer", m.created_at AS "createdAt" ${TALK} ORDER BY m.created_at DESC LIMIT 300`,
+      [o.id],
+    ),
+    q(`SELECT status, amount_cents AS "amountCents" FROM payments WHERE order_id=$1 ORDER BY created_at DESC LIMIT 1`, [o.id]),
+    q(`SELECT '/uploads/'||file AS url FROM listing_images WHERE listing_id=$1 ORDER BY position, created_at`, [o.listing_id]),
+  ]);
+  await tx(async c => {
+    const { rowCount } = await c.query(
+      `SELECT 1 FROM audit_log WHERE admin_id=$1 AND action='Peržiūrėta ginčo byla' AND reason=$2 AND created_at > now() - interval '1 day'`,
+      [req.user.id, 'Užsakymas ' + o.id],
+    );
+    if (!rowCount) await audit(c, req, 'Peržiūrėta ginčo byla', o.title, 'Užsakymas ' + o.id);
+  });
+  res.json({
+    order: {
+      id: o.id,
+      title: o.title,
+      listingId: o.listing_id,
+      priceCents: o.price_cents,
+      delivery: o.delivery,
+      carrier: o.shipping_carrier,
+      tracking: o.tracking_code,
+      reason: o.dispute_reason,
+    },
+    buyer,
+    seller,
+    events: events.rows,
+    messages: messages.rows.reverse(),
+    payment: pay.rows[0] ?? null,
+    photos: photos.rows.map(x => x.url),
+  });
+});
+r.get('/admin/orders/:id/images/:mid', async (req, res, next) => {
+  if (!isUuid(req.params.mid)) notFound();
+  const {
+    rows: [m],
+  } = await q(`SELECT m.image ${TALK} WHERE m.id=$2 AND m.image IS NOT NULL`, [req.params.id, req.params.mid]);
+  if (!m) notFound('Nuotrauka nerasta.');
+  res.sendFile(m.image, { root: PRIVATE_DIR, cacheControl: false, headers: { 'Cache-Control': 'no-store' } }, e => {
+    if (e && !res.headersSent) next(new HttpError(404, 'Nuotrauka nerasta.'));
+  });
 });
 export default r;

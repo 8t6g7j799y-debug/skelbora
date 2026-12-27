@@ -8,9 +8,17 @@ const sharp = await import('sharp').then(
   () => null,
 );
 if (!sharp) console.warn('Nuotraukų mažinimas neveikia: nėra „sharp“. Sąrašuose bus rodomos pilno dydžio nuotraukos.');
-/** Grąžina failo vardą, '' jei nuotraukos perskaityti nepavyko, arba null, jei mažinti nėra kuo. */
+/** Nuotraukos „piršto atspaudas“: 64 bitai, kurie beveik nesikeičia ją sumažinus ar perspaudus. */
+async function hashOf(buf) {
+  const px = await sharp(buf).greyscale().resize(9, 8, { fit: 'fill' }).raw().toBuffer();
+  let bits = '';
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += px[y * 9 + x] < px[y * 9 + x + 1] ? '1' : '0';
+  const ones = bits.replaceAll('0', '').length;
+  return ones < 8 || ones > 56 ? null : bits; // beveik vienspalvės nuotraukos visos panašios
+}
+/** thumb: failo vardas, '' jei nuotraukos perskaityti nepavyko, arba null, jei mažinti nėra kuo. */
 export async function makeThumb(buf) {
-  if (!sharp) return null;
+  if (!sharp) return { thumb: null, phash: null };
   let small;
   try {
     small = await sharp(buf, { limitInputPixels: 50e6 })
@@ -19,9 +27,9 @@ export async function makeThumb(buf) {
       .webp({ quality: 72 })
       .toBuffer();
   } catch {
-    return '';
+    return { thumb: '', phash: null };
   }
-  return saveImage(small, 'webp');
+  return { thumb: await saveImage(small, 'webp'), phash: await hashOf(small) };
 }
 /** Sumažina nuotraukas, įkeltas dar prieš atsirandant šiai galimybei. */
 export async function makeMissingThumbs() {
@@ -31,8 +39,8 @@ export async function makeMissingThumbs() {
     if (!rows.length) return;
     for (const x of rows) {
       const buf = await readFile(path.join(UPLOAD_DIR, path.basename(x.file))).catch(() => null),
-        thumb = buf ? await makeThumb(buf) : '';
-      const { rowCount } = await q('UPDATE listing_images SET thumb=$2 WHERE id=$1 AND thumb IS NULL', [x.id, thumb]);
+        { thumb, phash } = buf ? await makeThumb(buf) : { thumb: '', phash: null };
+      const { rowCount } = await q('UPDATE listing_images SET thumb=$2, phash=$3 WHERE id=$1 AND thumb IS NULL', [x.id, thumb, phash]);
       if (!rowCount && thumb) await removeFiles([thumb]); // nuotrauka tuo metu pašalinta
     }
   }

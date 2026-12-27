@@ -1,6 +1,7 @@
 import { app } from './app.js';
 import { q, pool } from './db.js';
 import { startMailer } from './mail.js';
+import { sealOld } from './secrets.js';
 import { startJobs } from './jobs.js';
 if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN) {
   console.error('Produkcijoje nustatykite PUBLIC_ORIGIN.');
@@ -8,6 +9,12 @@ if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN) {
 }
 if (process.env.NODE_ENV === 'production' && !(process.env.SMTP_URL && process.env.MAIL_FROM)) {
   console.error('Produkcijoje nustatykite SMTP_URL ir MAIL_FROM.');
+  process.exit(1);
+}
+if (process.env.NODE_ENV === 'production' && !process.env.SECRET_KEY) {
+  console.error(
+    'Produkcijoje nustatykite SECRET_KEY, pvz. iš „openssl rand -hex 32“. Pasilikite kopiją atskirai nuo duomenų bazės kopijų.',
+  );
   process.exit(1);
 }
 const port = Number(process.env.PORT) || 4000;
@@ -19,6 +26,7 @@ const server = app.listen(port, process.env.HOST || undefined, e => {
   if (e) throw e;
   console.log(`SKELBORA veikia: http://localhost:${port}`);
 });
+await sealOld().catch(e => console.error('Raktų šifravimas:', e.message));
 const mailer = startMailer(),
   jobs = startJobs();
 let stopping = false;
