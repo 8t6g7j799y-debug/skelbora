@@ -1,0 +1,7 @@
+node_modules
+dist
+uploads
+uploads-private
+package-lock.json
+web/fonts
+*.md

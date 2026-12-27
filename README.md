@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.11
+# SKELBORA 1.0.0-alpha.12
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -25,6 +25,27 @@ Docker nereikia: duomenų bazė įtaisyta. Prisijungimo vardai ir slaptažodis y
 - Atnaujinti: išskleiskite naują ZIP ir paleiskite `PALEISTI.bat` iš jo. Duomenys liks.
 
 Mac ir Linux: `npm ci && npm run local`.
+
+## Darbas su Visual Studio Code
+
+1. Įdiekite [Node.js 22 LTS](https://nodejs.org), [Git](https://git-scm.com) ir [Visual Studio Code](https://code.visualstudio.com).
+2. Pasirinkite *File → Open Folder* ir atidarykite aplanką `skelbora`. Sutikite įdiegti siūlomus plėtinius.
+3. Terminale paleiskite `npm install`.
+4. Paspauskite `F5` ir pasirinkite „SKELBORA (su įtaisyta duomenų baze)“. Docker ir atskiros PostgreSQL nereikia.
+
+| Komanda | Ką daro |
+|---|---|
+| `npm run local` | Paleidžia viską su įtaisyta baze |
+| `npm run test:local` | Visi testai su laikina baze |
+| `npm run lint`, `npm run format` | Kodo tikrinimas ir formatavimas |
+| `npm run build:demo` | `dist/index.html` – demonstracija viename faile |
+| `npm run docs` | Atnaujina `docs/API.md` ir `docs/DUOMENU-BAZE.md` |
+
+Dokumentacija: [architektūra](docs/ARCHITEKTURA.md), [API](docs/API.md), [duomenų bazė](docs/DUOMENU-BAZE.md).
+
+### Įkėlimas į GitHub
+
+Visual Studio Code kairėje atidarykite *Source Control* ir paspauskite *Publish to GitHub*. Jei mygtuko nėra, pirmiausia paspauskite *Initialize Repository*. Rinkitės **privatią** saugyklą. Failas `.env`, nuotraukos ir duomenų bazė į ją nepatenka. Įkėlus testai paleidžiami automatiškai (`.github/workflows/test.yml`).
 
 ## Paleidimas kūrėjams
 
@@ -61,7 +82,9 @@ Windows PowerShell: `$env:TEST_DATABASE_URL="postgres://..."; npm test`.
 | `src/search.js`, `src/jobs.js` | Filtrai; skelbimų galiojimas ir išsaugotų paieškų pranešimai |
 | `deploy/` | Docker, HTTPS ir atsarginių kopijų instrukcija |
 | `web/js/shared.js` | Kategorijos, būsenos ir tikrinimo taisyklės, bendros serveriui ir svetainei |
-| `web/` | Svetainė be kūrimo įrankių: HTML, CSS, JavaScript |
+| `web/` | Svetainė be kūrimo įrankių: HTML, CSS, JavaScript moduliai |
+| `docs/` | Architektūra, API ir duomenų bazės aprašymas |
+| `.vscode/` | Visual Studio Code paleidimas ir užduotys |
 | `scripts/` | Demonstracijos surinkimas (`npm run build:demo`), pavyzdiniai duomenys |
 | `test/` | Integraciniai testai su tikra PostgreSQL |
 

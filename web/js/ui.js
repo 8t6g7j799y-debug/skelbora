@@ -1,0 +1,91 @@
+// Pasikartojančios sąsajos dalys: mygtukai, laukai, kortelės, dialogai, puslapio rėmas.
+import { art, icon } from './art.js';
+import { esc, eur, priceOf } from './format.js';
+import { CONDITIONS, LISTING_STATUS, ORDER_STATUS, isContact, protectionFor } from './shared.js';
+import { DEMO, H, root, state } from './state.js';
+
+export const pic = x => `<div class="pic">${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : art(x.category)}</div>`;
+
+export const go = (p, label, cls = '') => `<a href="${H}${esc(p)}" data-go="${esc(p)}"${cls && ` class="${cls}"`}>${label}</a>`;
+
+export const act = (name, label, cls = 'b', data = '') =>
+  `<button type="button" class="${cls}" data-act="${name}" ${data}>${label}</button>`;
+
+export const field = (label, name, value = '', attrs = '') =>
+  `<label>${label}<input id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
+
+export const tone = (s, unpaid, direct) =>
+  `<span class="tag ${unpaid || ['pending', 'disputed'].includes(s) ? 'hot' : s === 'completed' ? 'ok' : ''}">${unpaid ? 'Laukia apmokėjimo' : direct && s === 'accepted' ? 'Apmokėtas' : ORDER_STATUS[s]}</span>`;
+
+/** Kaina kartu su pirkėjo apsauga arba 0, jei prekė neparduodama per platformą. */
+export const safePrice = l => {
+  const f = state.feat?.fee,
+    cents = l.agreedCents ?? l.priceCents;
+  return f && cents > 0 && l.delivery?.some(d => ['locker', 'courier'].includes(d)) && !isContact(l.category, l.sub)
+    ? cents + protectionFor(cents, f)
+    : 0;
+};
+
+export const TEST = '<span class="tag hot">Bandomasis režimas</span>';
+
+export function toast(m) {
+  document.querySelector('.toast')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div class="toast" role="status">${esc(m)}</div>`);
+  const t = document.body.lastElementChild;
+  setTimeout(() => t.remove(), 4000);
+}
+
+/** Langas su laukais: grąžina įvestas reikšmes arba null. */
+export function ask(title, body, ok, run) {
+  const d = document.createElement('dialog');
+  d.innerHTML = `<form class="stack"><h2>${esc(title)}</h2>${body}<p class="err" role="alert"></p><div class="row"><button class="b">${ok}</button><button type="button" class="b alt" data-close>Uždaryti</button></div></form>`;
+  document.body.append(d);
+  d.showModal();
+  d.addEventListener('close', () => d.remove());
+  d.querySelector('[data-close]').onclick = () => d.close();
+  d.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.submitter ?? d.querySelector('.b');
+    b.disabled = true;
+    try {
+      await run(Object.fromEntries(new FormData(e.target)));
+      d.close();
+    } catch (x) {
+      d.querySelector('.err').textContent = x.message;
+      b.disabled = false;
+    }
+  };
+}
+
+export const area = (label, name, min = 0, max = 1000) =>
+  `<label>${label}<textarea name="${name}" maxlength="${max}"${min ? ` minlength="${min}" required` : ''}></textarea></label>`;
+
+export const favLabel = (t, n) => `Įsiminti: ${esc(t)}${n ? `, įsiminė ${n}` : ''}`;
+
+export const card =
+  l => `<article class="card"><a href="${H}skelbimas/${l.id}" data-go="skelbimas/${l.id}">${pic(l)}<span class="price">${priceOf(l)}</span>${safePrice(l) ? `<span class="small mute">${eur(safePrice(l))} su apsauga</span>` : ''}<span class="t">${esc(l.title)}</span><span class="mute small">${esc(l.city)}${CONDITIONS[l.condition] ? ', ' + CONDITIONS[l.condition].toLowerCase() : ''}</span>${l.status !== 'active' ? `<span><span class="tag">${LISTING_STATUS[l.status]}</span></span>` : ''}</a>
+  <button class="fav" data-act="fav" data-id="${l.id}" data-n="${l.favs ?? 0}" aria-pressed="${l.favorite}" aria-label="${favLabel(l.title, l.favs)}">${icon('heart')}<span class="n">${l.favs || ''}</span></button></article>`;
+
+export const empty = (t, link = '', c = 'knygos') => `<div class="empty">${art(c)}<p>${t}</p>${link}</div>`;
+
+export function shell(html, cls = '') {
+  const n = v => (v ? `<span class="dot">${v > 99 ? '99+' : v}</span>` : ''),
+    cur = p => (state.path.split(/[/?]/)[0] === p ? ' aria-current="page"' : '');
+  const tab = (p, i, t, badge = '', c = '') => `<a href="${H}${p}" data-go="${p}" class="${c}"${cur(p)}>${icon(i)}${t}${badge}</a>`;
+  root.innerHTML = `${DEMO ? DEMO.bar(esc) : ''}<header class="top"><div class="w"><a class="logo" href="${H}" data-go=""><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 5h28v17H15l-8 7v-7H2z" fill="#ff6a13"/><path d="M8 11h16M8 16h10" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/></svg>SKELBORA</a>
+  <nav aria-label="Pagrindinis meniu">${go('paieska', `${icon('search')}<span class="txt">Skelbimai</span>`)}${go('imones', `${icon('shop')}<span class="txt">Parduotuvės</span>`, 'd')}${state.me ? go('krepselis', `${icon('cart')}<span class="txt">Krepšelis</span>${n(state.unread.cart)}`) + go('megstami', `${icon('heart')}<span class="txt">Įsiminti</span>`) + go('pranesimai', `${icon('bell')}<span class="txt">Pranešimai</span>${n(state.unread.notifications)}`) + go('zinutes', `${icon('chat')}<span class="txt">Žinutės</span>${n(state.unread.messages)}`, 'd') + go('paskyra', `${icon('user')}<span class="txt">${esc(state.me.name)}</span>`, 'd') : go('prisijungti', 'Prisijungti')}
+  ${go('ikelti', `${icon('plus')}Įdėti skelbimą`, 'b d')}</nav></div></header>
+  ${state.me && !state.me.emailVerified ? `<div class="note"><div class="w row"><span>Patvirtinkite el. paštą <b>${esc(state.me.email)}</b>. Be to negalėsite skelbti, pirkti ir rašyti.</span>${state.feat?.localMail ? '<a class="b" href="/vietinis-pastas" target="_blank">Atidaryti laiškus</a>' : ''}${act('resend', 'Siųsti laišką dar kartą', 'b alt')}</div></div>` : ''}
+  <main class="${cls}">${html}</main>
+  <footer><div class="w row sp"><span>SKELBORA. Skelbimai Lietuvoje.</span><span class="row">${go('imones', 'Parduotuvės ir ūkininkai')}${go('bandymas', 'Išbandykite ir įvertinkite')}${go('taisykles', 'Taisyklės ir privatumas')}</span></div></footer>
+  <nav class="tabs" aria-label="Apatinis meniu">${tab('', 'home', 'Pradžia')}${tab('uzsakymai', 'box', 'Užsakymai')}${tab('ikelti', 'plus', 'Įdėti', '', 'add')}${tab('zinutes', 'chat', 'Žinutės', n(state.unread.messages))}${tab('paskyra', 'user', 'Paskyra')}</nav>`;
+  for (const a of root.querySelectorAll('.top nav a')) {
+    const l = a.querySelector('.txt');
+    if (l) a.setAttribute('aria-label', [l.textContent, a.querySelector('.dot')?.textContent].filter(Boolean).join(' '));
+  }
+  document.querySelectorAll('main img').forEach(i => i.addEventListener('error', () => i.remove(), { once: true }));
+}
+
+export const page = (html, cls = '') => shell(`<div class="w stack ${cls}">${html}</div>`);
+
+export const logo = s => `<span class="logoimg">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : art(s.field)}</span>`;

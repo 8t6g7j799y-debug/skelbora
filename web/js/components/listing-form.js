@@ -1,0 +1,91 @@
+// Skelbimo forma, kurios laukai priklauso nuo kategorijos.
+import { icon } from '../art.js';
+import { esc, opts } from '../format.js';
+import { CATEGORIES, CONDITIONS, CONFIRM, DELIVERY, MAX_IMAGES, SUBS, attrsFor, isContact } from '../shared.js';
+import { state } from '../state.js';
+import { act, field } from '../ui.js';
+
+export const attrFields = (list, v = {}) =>
+  list
+    .map(a => {
+      const need = typeof a.req === 'function' ? a.req(v) : a.req,
+        lab = need || !a.req ? `${a.label}${a.req ? '' : ' <small>Nebūtina</small>'}` : `${a.label} <small>Nebūtina</small>`,
+        r = need ? ' required' : '';
+      return a.options
+        ? `<label>${lab}<select name="attr_${a.k}" id="f-attr_${a.k}"${r}><option value="">Pasirinkite</option>${a.options.map(o => `<option${o === v[a.k] ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`
+        : field(lab, 'attr_' + a.k, v[a.k], (a.type === 'num' ? 'inputmode="numeric" maxlength="8"' : 'maxlength="60"') + r);
+    })
+    .join('');
+
+/** Formos dalis, kuri priklauso nuo kategorijos. */
+export const dynFields = l => {
+  const c = l.category,
+    contact = isContact(c, l.sub),
+    price =
+      c === 'darbas'
+        ? 'Siūlomas atlyginimas nuo, € (bruto)'
+        : contact
+          ? 'Kaina, € <small>0, jei sutartinė</small>'
+          : `Kaina, €${l.stock > 1 ? ' už vienetą' : ''} <small>0, jei atiduodate</small>`;
+  return `<div class="two">${SUBS[c] ? `<label>Pogrupis<select name="sub" id="f-sub"${c === 'gyvunams' ? ' required' : ''}>${opts(SUBS[c], l.sub, 'Pasirinkite')}</select></label>` : ''}${contact ? '' : `<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, l.condition === 'na' ? 'good' : l.condition)}</select></label>`}
+    ${field(price, 'price', l.price ?? '', 'required inputmode="decimal"')}${contact ? '' : field('Kiekis, vnt.', 'stock', l.stock ?? 1, 'inputmode="numeric" required maxlength="6"')}${attrFields(attrsFor(c, l.sub), l.attrs)}</div>
+    ${c === 'gyvunams' && contact ? '<p class="small mute">Parduodant gyvūną skelbime reikia nurodyti registracijos numerį, amžių ir kilmės šalį, o šuniui, katei ar šeškui – ir mikroschemą.</p>' : c === 'nt' ? '<p class="small mute">Parduodant ar nuomojant pastatą skelbime nurodoma energinio naudingumo klasė iš sertifikato.</p>' : c === 'darbas' ? '<p class="small mute">Darbo skelbime darbdavys privalo nurodyti siūlomą atlyginimą arba jo intervalą. Reikalavimų dėl lyties, amžiaus ar šeimos rašyti negalima.</p>' : ''}
+    ${
+      contact
+        ? ''
+        : `<fieldset><legend>Pristatymas</legend>${Object.entries(DELIVERY)
+            .map(
+              ([k, v]) =>
+                `<label class="ck"><input type="checkbox" name="delivery" value="${k}"${l.delivery?.includes(k) ? ' checked' : ''}>${v}</label>`,
+            )
+            .join(
+              '',
+            )}</fieldset><label class="ck"><input type="checkbox" name="allowOffers"${l.allowOffers !== false ? ' checked' : ''}><span>Pirkėjai gali siūlyti savo kainą</span></label>`
+    }
+    ${CONFIRM[c] ? `<label class="ck"><input type="checkbox" name="confirm" required><span>${CONFIRM[c]}</span></label>` : ''}`;
+};
+
+export const formState = el => {
+  const f = Object.fromEntries(new FormData(el));
+  return {
+    ...f,
+    attrs: Object.fromEntries(
+      Object.entries(f)
+        .filter(([k]) => k.startsWith('attr_'))
+        .map(([k, v]) => [k.slice(5), v]),
+    ),
+    delivery: el.querySelector('[name=delivery]') ? new FormData(el).getAll('delivery') : (state.view.delivery ?? ['pickup']),
+    stock: Number(f.stock) || 1,
+    allowOffers: el.allowOffers ? el.allowOffers.checked : true,
+  };
+};
+
+export const listingForm =
+  l => `<h1>${l.id ? 'Redaguokite skelbimą' : 'Naujas skelbimas'}</h1><form class="stack" data-form="listing"><fieldset><legend>Nuotraukos, iki ${MAX_IMAGES}</legend><div class="thumbs" id="pics"></div></fieldset>
+  <div class="two"><label>Kategorija<select name="category" id="f-category" required>${opts(CATEGORIES, l.category, 'Pasirinkite')}</select></label>${field('Miestas', 'city', l.city, 'required maxlength="60"')}</div>
+  ${field('Pavadinimas', 'title', l.title, 'required minlength="5" maxlength="90" placeholder="Pvz., medinė virtuvės kėdė"')}<label>Aprašymas<textarea name="description" id="f-description" required minlength="10" maxlength="4000" placeholder="Būklė, matmenys, trūkumai">${esc(l.description)}</textarea></label>
+  <div class="stack" id="dyn">${dynFields({ ...l, price: l.priceCents != null ? String(l.priceCents / 100).replace('.', ',') : '' })}</div><p class="err" role="alert"></p><button class="b">${l.id ? 'Išsaugoti' : 'Paskelbti'}</button></form>`;
+
+export function drawPics() {
+  const box = document.getElementById('pics'),
+    n = state.view.images.length + state.view.files.length;
+  const cell = (url, first, main, rm) =>
+    `<div><img src="${esc(url)}" alt="">${first ? '<span class="tag hot">Pagrindinė</span>' : main}${rm}</div>`;
+  box.innerHTML =
+    state.view.images
+      .map((i, k) =>
+        cell(i.url, k === 0, act('main-old', 'Pagrindinė', 'up', `data-id="${i.id}"`), act('rm-old', 'Pašalinti', '', `data-id="${i.id}"`)),
+      )
+      .join('') +
+    state.view.files
+      .map((f, k) =>
+        cell(
+          f.url,
+          k === 0 && !state.view.images.length,
+          state.view.images.length ? '' : act('main-new', 'Pagrindinė', 'up', `data-k="${k}"`),
+          act('rm-new', 'Pašalinti', '', `data-k="${k}"`),
+        ),
+      )
+      .join('') +
+    (n < MAX_IMAGES ? `<label class="addpic">${icon('plus')}Pridėti<input type="file" id="file" accept="image/*" multiple></label>` : '');
+}

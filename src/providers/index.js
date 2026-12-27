@@ -7,17 +7,30 @@
 import * as sandboxPay from './sandbox-payments.js';
 import * as sandboxCourier from './sandbox-courier.js';
 const pick = (env, map) => {
-  const v = process.env[env] || 'off'; if (v === 'off') return null;
+  const v = process.env[env] || 'off';
+  if (v === 'off') return null;
   if (!Object.hasOwn(map, v)) throw new Error(`${env}: nežinoma reikšmė „${v}“.`);
-  if (map[v].test && process.env.NODE_ENV === 'production') throw new Error(`${env}=${v} yra bandomasis režimas, produkcijoje jo naudoti negalima.`);
+  if (map[v].test && process.env.NODE_ENV === 'production')
+    throw new Error(`${env}=${v} yra bandomasis režimas, produkcijoje jo naudoti negalima.`);
   return map[v];
 };
 export const payments = pick('PAYMENTS', { sandbox: sandboxPay });
 export const courier = pick('COURIER', { sandbox: sandboxCourier });
 if (courier && !payments) throw new Error('COURIER veikia tik kartu su PAYMENTS: siuntimą turi apmokėti pirkėjas.');
-if (Number(process.env.FEE_PERCENT || 0)) throw new Error('FEE_PERCENT nebenaudojamas: pardavėjai nemoka. Nustatykite BUYER_FEE_PERCENT ir BUYER_FEE_CENTS.');
+if (Number(process.env.FEE_PERCENT || 0))
+  throw new Error('FEE_PERCENT nebenaudojamas: pardavėjai nemoka. Nustatykite BUYER_FEE_PERCENT ir BUYER_FEE_CENTS.');
 /** Pirkėjo apsaugos mokestis. Taikomas tik platformoje apmokamiems užsakymams. */
-const percent = Number(process.env.BUYER_FEE_PERCENT || 5), cents = Number(process.env.BUYER_FEE_CENTS || 70);
-if (!(percent >= 0 && percent <= 50) || !Number.isInteger(cents) || cents < 0 || cents > 10000) throw new Error('Patikrinkite BUYER_FEE_PERCENT (0–50) ir BUYER_FEE_CENTS (sveikasis skaičius).');
+const percent = Number(process.env.BUYER_FEE_PERCENT || 5),
+  cents = Number(process.env.BUYER_FEE_CENTS || 70);
+if (!(percent >= 0 && percent <= 50) || !Number.isInteger(cents) || cents < 0 || cents > 10000)
+  throw new Error('Patikrinkite BUYER_FEE_PERCENT (0–50) ir BUYER_FEE_CENTS (sveikasis skaičius).');
 export const FEE = payments ? { percent, cents } : null;
-export const features = { fee: FEE, payments: payments && { test: payments.test }, courier: courier && { test: courier.test, carrier: courier.carrier, prices: { locker: courier.price('locker'), courier: courier.price('courier') } } };
+export const features = {
+  fee: FEE,
+  payments: payments && { test: payments.test },
+  courier: courier && {
+    test: courier.test,
+    carrier: courier.carrier,
+    prices: { locker: courier.price('locker'), courier: courier.price('courier') },
+  },
+};

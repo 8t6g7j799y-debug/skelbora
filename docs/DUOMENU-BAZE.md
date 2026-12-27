@@ -1,0 +1,475 @@
+# Duomenų bazė
+
+PostgreSQL. Sugeneruota komanda `npm run docs` pritaikius visas migracijas iš `migrations/`.
+
+Jau pritaikytų migracijų nekeiskite: pakeitimui kurkite naują failą su kitu numeriu.
+
+## appeals
+
+Apeliacijos dėl skelbimų ir paskyrų.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| user_id | uuid | ne | users |
+| listing_id | uuid | taip | listings |
+| body | text | ne |  |
+| status | text | ne |  |
+| resolution | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## audit_log
+
+Administratorių veiksmai, įrašų keisti negalima.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | bigint | ne |  |
+| admin_id | uuid | ne | users |
+| action | text | ne |  |
+| target | text | ne |  |
+| reason | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## blocks
+
+Kas ką užblokavo.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| blocked_id | uuid | ne | users |
+| created_at | timestamp with time zone | ne |  |
+
+## cart_items
+
+Krepšelis.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| listing_id | uuid | ne | listings |
+| quantity | integer | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## conversations
+
+Pokalbiai: vienas pirkėjas ir vienas skelbimas.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| listing_id | uuid | ne | listings |
+| buyer_id | uuid | ne | users |
+| seller_id | uuid | ne | users |
+| buyer_read_at | timestamp with time zone | ne |  |
+| seller_read_at | timestamp with time zone | ne |  |
+| last_at | timestamp with time zone | ne |  |
+
+## email_outbox
+
+Laiškų eilė.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | bigint | ne |  |
+| user_id | uuid | ne | users |
+| to_email | text | ne |  |
+| subject | text | ne |  |
+| body | text | ne |  |
+| attempts | integer | ne |  |
+| next_at | timestamp with time zone | ne |  |
+| sent_at | timestamp with time zone | taip |  |
+| last_error | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## email_tokens
+
+Vienkartinės nuorodos (saugoma tik santrauka).
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| token_hash | text | ne |  |
+| user_id | uuid | ne | users |
+| kind | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| expires_at | timestamp with time zone | ne |  |
+| new_email | text | taip |  |
+
+## favorites
+
+Įsiminti skelbimai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| listing_id | uuid | ne | listings |
+| created_at | timestamp with time zone | ne |  |
+
+## feedback
+
+Bandytojų pastabos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | bigint | ne |  |
+| user_id | uuid | taip | users |
+| task | text | ne |  |
+| body | text | ne |  |
+| page | text | ne |  |
+| device | text | ne |  |
+| done | boolean | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## follows
+
+Sekamos parduotuvės.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| shop_id | uuid | ne | shops |
+| checked_at | timestamp with time zone | ne |  |
+
+## listing_images
+
+Skelbimų nuotraukos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| listing_id | uuid | ne | listings |
+| file | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| position | integer | ne |  |
+
+## listing_prices
+
+Kainų istorija, pildo trigeris.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | bigint | ne |  |
+| listing_id | uuid | ne | listings |
+| price_cents | integer | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## listing_views
+
+Peržiūros pagal dieną.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| listing_id | uuid | ne | listings |
+| day | date | ne |  |
+| views | integer | ne |  |
+
+## listings
+
+Skelbimai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| seller_id | uuid | ne | users |
+| title | text | ne |  |
+| description | text | ne |  |
+| price_cents | integer | ne |  |
+| category | text | ne |  |
+| condition | text | ne |  |
+| city | text | ne |  |
+| delivery | ARRAY | ne |  |
+| status | text | ne |  |
+| views | integer | ne |  |
+| search | text | taip |  |
+| created_at | timestamp with time zone | ne |  |
+| updated_at | timestamp with time zone | ne |  |
+| attrs | jsonb | ne |  |
+| expires_at | timestamp with time zone | ne |  |
+| price_notified_at | timestamp with time zone | taip |  |
+| removal_reason | text | taip |  |
+| sub | text | taip |  |
+| stock | integer | ne |  |
+| multi | boolean | ne |  |
+| allow_offers | boolean | ne |  |
+| away | boolean | ne |  |
+
+## messages
+
+Žinutės.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| conversation_id | uuid | ne | conversations |
+| sender_id | uuid | ne | users |
+| body | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| image | text | taip |  |
+
+## notifications
+
+Pranešimai svetainėje.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | bigint | ne |  |
+| user_id | uuid | ne | users |
+| body | text | ne |  |
+| link | text | ne |  |
+| read | boolean | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## offers
+
+Derybos dėl kainos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| listing_id | uuid | ne | listings |
+| buyer_id | uuid | ne | users |
+| seller_id | uuid | ne | users |
+| amount_cents | integer | ne |  |
+| status | text | ne |  |
+| expires_at | timestamp with time zone | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| updated_at | timestamp with time zone | ne |  |
+
+## order_events
+
+Užsakymo eiga.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | bigint | ne |  |
+| order_id | uuid | ne | orders |
+| actor_id | uuid | taip | users |
+| status | text | ne |  |
+| detail | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## order_items
+
+Užsakymo prekės.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| order_id | uuid | ne | orders |
+| listing_id | uuid | ne | listings |
+| title | text | ne |  |
+| quantity | integer | ne |  |
+| unit_cents | integer | ne |  |
+
+## orders
+
+Užsakymai ir jų terminai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| listing_id | uuid | ne | listings |
+| buyer_id | uuid | ne | users |
+| seller_id | uuid | ne | users |
+| title | text | ne |  |
+| price_cents | integer | ne |  |
+| status | text | ne |  |
+| delivery | text | ne |  |
+| address | text | ne |  |
+| note | text | ne |  |
+| shipping_carrier | text | taip |  |
+| tracking_code | text | taip |  |
+| dispute_reason | text | taip |  |
+| created_at | timestamp with time zone | ne |  |
+| updated_at | timestamp with time zone | ne |  |
+| shipping_cents | integer | ne |  |
+| pay_required | boolean | ne |  |
+| locker_id | text | taip |  |
+| quantity | integer | ne |  |
+| seller_type | text | ne |  |
+| protection_cents | integer | ne |  |
+| pay_by | timestamp with time zone | taip |  |
+| ship_by | timestamp with time zone | taip |  |
+| complete_by | timestamp with time zone | taip |  |
+| ship_reminded | boolean | ne |  |
+| extend_days | integer | taip |  |
+| extend_state | text | taip |  |
+| return_state | text | taip |  |
+| return_tracking | text | ne |  |
+
+## payments
+
+Mokėjimai, pervedimai ir grąžinimai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| order_id | uuid | ne | orders |
+| provider | text | ne |  |
+| provider_ref | text | taip |  |
+| checkout_url | text | taip |  |
+| amount_cents | integer | ne |  |
+| fee_cents | integer | ne |  |
+| payout_cents | integer | ne |  |
+| currency | text | ne |  |
+| status | text | ne |  |
+| attempts | integer | ne |  |
+| next_at | timestamp with time zone | ne |  |
+| last_error | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| updated_at | timestamp with time zone | ne |  |
+
+## recovery_codes
+
+Atsarginiai prisijungimo kodai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| code_hash | text | ne |  |
+
+## reports
+
+Pranešimai apie pažeidimus.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| reporter_id | uuid | ne | users |
+| listing_id | uuid | taip | listings |
+| user_id | uuid | taip | users |
+| reason | text | ne |  |
+| detail | text | ne |  |
+| status | text | ne |  |
+| resolution | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## reviews
+
+Atsiliepimai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| order_id | uuid | ne | orders |
+| seller_id | uuid | ne | users |
+| author_id | uuid | ne | users |
+| rating | smallint | ne |  |
+| body | text | ne |  |
+| reply | text | ne |  |
+| status | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## saved_searches
+
+Išsaugotos paieškos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| user_id | uuid | ne | users |
+| query | text | ne |  |
+| label | text | ne |  |
+| checked_at | timestamp with time zone | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## schema_migrations
+
+Pritaikytos migracijos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| name | text | ne |  |
+| sha256 | text | ne |  |
+| applied_at | timestamp with time zone | ne |  |
+
+## sessions
+
+Prisijungimo sesijos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| token_hash | text | ne |  |
+| user_id | uuid | ne | users |
+| created_at | timestamp with time zone | ne |  |
+| expires_at | timestamp with time zone | ne |  |
+
+## shipments
+
+Siuntos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| order_id | uuid | ne | orders |
+| provider | text | ne |  |
+| provider_ref | text | ne |  |
+| carrier | text | ne |  |
+| tracking | text | ne |  |
+| status | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| updated_at | timestamp with time zone | ne |  |
+
+## shops
+
+Parduotuvės.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| slug | text | ne |  |
+| name | text | ne |  |
+| about | text | ne |  |
+| field | text | ne |  |
+| website | text | ne |  |
+| logo | text | taip |  |
+| created_at | timestamp with time zone | ne |  |
+
+## users
+
+Naudotojai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| email | text | ne |  |
+| password_hash | text | ne |  |
+| name | text | ne |  |
+| city | text | ne |  |
+| phone | text | ne |  |
+| seller_type | text | ne |  |
+| company_name | text | ne |  |
+| company_code | text | ne |  |
+| role | text | ne |  |
+| status | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| email_verified_at | timestamp with time zone | taip |  |
+| email_notify | boolean | ne |  |
+| totp_secret | text | taip |  |
+| totp_enabled | boolean | ne |  |
+| totp_last_step | bigint | ne |  |
+| business_address | text | ne |  |
+| away_since | timestamp with time zone | taip |  |
+
+## webhook_events
+
+Jau apdoroti partnerių pranešimai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| provider | text | ne |  |
+| event_id | text | ne |  |
+| received_at | timestamp with time zone | ne |  |
+
+## withdrawals
+
+Sutarties atsisakymai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| order_id | uuid | ne | orders |
+| full_name | text | ne |  |
+| email | text | ne |  |
+| statement | text | ne |  |
+| status | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| settled_at | timestamp with time zone | taip |  |

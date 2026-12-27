@@ -6,35 +6,62 @@ import { openOffer } from './offers.js';
 import { filters } from '../search.js';
 import { sniff, saveImage, removeFiles } from '../files.js';
 const r = Router();
-r.param('id', uuidParam); r.param('imageId', uuidParam);
-const PER = 24, MAX_COUNT = 10000;
+r.param('id', uuidParam);
+r.param('imageId', uuidParam);
+const PER = 24,
+  MAX_COUNT = 10000;
 export const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, coalesce(l.attrs->>'period', CASE WHEN l.attrs->>'deal'='Nuomojama' THEN 'mėn.' END) AS period, l.stock, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
   (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
   EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1) AS favorite,
   (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs`;
 
 /** Tas pats žmogus per 30 min. skaičiuojamas kartą. Adresai laikomi tik atmintyje. */
-let seen = new Set(); setInterval(() => { seen = new Set(); }, 30 * 60e3).unref();
-const firstView = k => { if (seen.has(k) || seen.size > 200000) return false; seen.add(k); return true; };
+let seen = new Set();
+setInterval(() => {
+  seen = new Set();
+}, 30 * 60e3).unref();
+const firstView = k => {
+  if (seen.has(k) || seen.size > 200000) return false;
+  seen.add(k);
+  return true;
+};
 r.get('/listings', async (req, res) => {
-  const p = req.query, args = [req.user?.id ?? null], where = [];
+  const p = req.query,
+    args = [req.user?.id ?? null],
+    where = [];
   const add = v => `$${args.push(v)}`;
   if (p.mine || p.fav) if (!req.user) throw new HttpError(401, 'Prisijunkite.');
   if (p.mine) where.push(`l.seller_id=$1 AND (l.status<>'removed' OR l.removal_reason IS NOT NULL)`);
   else {
     where.push(`u.status='active'`);
-    if (p.fav) where.push(`l.status IN ('active','reserved','sold') AND EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1)`);
+    if (p.fav)
+      where.push(
+        `l.status IN ('active','reserved','sold') AND EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1)`,
+      );
     else where.push(`l.status='active'`);
-    if (p.seller) { if (!isUuid(p.seller)) bad('Neteisingas pardavėjas.'); where.push(`l.seller_id=${add(p.seller)}`); }
+    if (p.seller) {
+      if (!isUuid(p.seller)) bad('Neteisingas pardavėjas.');
+      where.push(`l.seller_id=${add(p.seller)}`);
+    }
   }
   filters(p, where, add);
-  const SORT = { cheap: 'l.price_cents, l.id', dear: 'l.price_cents DESC, l.id' }, order = Object.hasOwn(SORT, String(p.sort)) ? SORT[p.sort] : 'l.created_at DESC, l.id';
-  const from = `FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`, page = pageOf(p.page);
+  const SORT = { cheap: 'l.price_cents, l.id', dear: 'l.price_cents DESC, l.id' },
+    order = Object.hasOwn(SORT, String(p.sort)) ? SORT[p.sort] : 'l.created_at DESC, l.id';
+  const from = `FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`,
+    page = pageOf(p.page);
   // Pirma randami tik puslapio ID, tada jiems surenkama visa informacija; skaičiuojama iki MAX_COUNT.
   // $1 nurodomas abiejose užklausose, kad parametrų numeracija sutaptų.
-  const [{ rows }, { rows: [{ n }] }] = await Promise.all([
-    q(`WITH pg AS MATERIALIZED (SELECT l.id, row_number() OVER () AS rn FROM (SELECT l.* ${from} AND ($1::uuid IS NULL OR true) ORDER BY ${order} LIMIT ${PER} OFFSET ${(page - 1) * PER}) l)
-      SELECT ${COLS}${p.mine ? `, l.views, l.expires_at AS "expiresAt", l.away` : ''} FROM pg JOIN listings l ON l.id=pg.id ORDER BY pg.rn`, args),
+  const [
+    { rows },
+    {
+      rows: [{ n }],
+    },
+  ] = await Promise.all([
+    q(
+      `WITH pg AS MATERIALIZED (SELECT l.id, row_number() OVER () AS rn FROM (SELECT l.* ${from} AND ($1::uuid IS NULL OR true) ORDER BY ${order} LIMIT ${PER} OFFSET ${(page - 1) * PER}) l)
+      SELECT ${COLS}${p.mine ? `, l.views, l.expires_at AS "expiresAt", l.away` : ''} FROM pg JOIN listings l ON l.id=pg.id ORDER BY pg.rn`,
+      args,
+    ),
     q(`SELECT count(*)::int AS n FROM (SELECT 1 ${from} AND ($1::uuid IS NULL OR true) LIMIT ${MAX_COUNT + 1}) x`, args),
   ]);
   const total = Math.min(n, MAX_COUNT);
@@ -42,61 +69,131 @@ r.get('/listings', async (req, res) => {
 });
 
 r.get('/listings/:id', async (req, res) => {
-  const { rows: [l] } = await q(`SELECT ${COLS}, l.description, l.attrs, l.multi, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
+  const {
+    rows: [l],
+  } = await q(
+    `SELECT ${COLS}, l.description, l.attrs, l.multi, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
     u.company_name AS "companyName", u.company_code AS "companyCode", u.business_address AS "businessAddress", CASE WHEN u.seller_type<>'private' THEN u.email END AS "businessEmail", u.created_at AS "sellerSince", u.phone<>'' AS "hasPhone", u.status AS "userStatus",
     (SELECT round(avg(rating),1)::float FROM reviews WHERE seller_id=u.id AND status='visible') AS rating,
     (SELECT count(*)::int FROM reviews WHERE seller_id=u.id AND status='visible') AS "reviewCount"
-    FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$2`, [req.user?.id ?? null, req.params.id]);
-  const own = l && req.user && l.sellerId === req.user.id, staff = req.user?.role === 'admin';
-  if (!l || (!own && !staff && (['hidden', 'removed'].includes(l.status) || l.userStatus !== 'active'))) notFound('Skelbimas nerastas arba nebeaktyvus.');
-  const { rows: images } = await q(`SELECT id, '/uploads/'||file AS url FROM listing_images WHERE listing_id=$1 ORDER BY position, created_at`, [l.id]);
+    FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$2`,
+    [req.user?.id ?? null, req.params.id],
+  );
+  const own = l && req.user && l.sellerId === req.user.id,
+    staff = req.user?.role === 'admin';
+  if (!l || (!own && !staff && (['hidden', 'removed'].includes(l.status) || l.userStatus !== 'active')))
+    notFound('Skelbimas nerastas arba nebeaktyvus.');
+  const { rows: images } = await q(
+    `SELECT id, '/uploads/'||file AS url FROM listing_images WHERE listing_id=$1 ORDER BY position, created_at`,
+    [l.id],
+  );
   let openOrderId = null;
-  if (req.user && !own) openOrderId = (await q(`SELECT o.id FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.buyer_id=$2 AND o.status IN ('pending','accepted','shipped','disputed')`, [l.id, req.user.id])).rows[0]?.id ?? null;
-  if (!own && firstView(`${req.user?.id ?? req.ip} ${l.id}`)) await q(`WITH v AS (INSERT INTO listing_views (listing_id, day, views) VALUES ($1, current_date, 1) ON CONFLICT (listing_id, day) DO UPDATE SET views=listing_views.views+1) UPDATE listings SET views=views+1 WHERE id=$1`, [l.id]);
+  if (req.user && !own)
+    openOrderId =
+      (
+        await q(
+          `SELECT o.id FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.buyer_id=$2 AND o.status IN ('pending','accepted','shipped','disputed')`,
+          [l.id, req.user.id],
+        )
+      ).rows[0]?.id ?? null;
+  if (!own && firstView(`${req.user?.id ?? req.ip} ${l.id}`))
+    await q(
+      `WITH v AS (INSERT INTO listing_views (listing_id, day, views) VALUES ($1, current_date, 1) ON CONFLICT (listing_id, day) DO UPDATE SET views=listing_views.views+1) UPDATE listings SET views=views+1 WHERE id=$1`,
+      [l.id],
+    );
   if (req.user && !own) l.offer = await openOffer(l.id, req.user.id);
-  if (own) l.appeal = (await q('SELECT status, resolution FROM appeals WHERE listing_id=$1 ORDER BY created_at DESC LIMIT 1', [l.id])).rows[0] ?? null;
-  else if (!staff) { delete l.removalReason; delete l.expiresAt; delete l.views; }
+  if (own)
+    l.appeal =
+      (await q('SELECT status, resolution FROM appeals WHERE listing_id=$1 ORDER BY created_at DESC LIMIT 1', [l.id])).rows[0] ?? null;
+  else if (!staff) {
+    delete l.removalReason;
+    delete l.expiresAt;
+    delete l.views;
+  }
   delete l.userStatus;
   // Mažiausia kaina per 30 dienų iki paskutinio pakeitimo. Rodoma tik tada, kai kaina tikrai sumažinta.
-  const { rows: [h] } = await q(`WITH h AS (SELECT price_cents, created_at, lead(created_at) OVER (ORDER BY id) AS until FROM listing_prices WHERE listing_id=$1), t AS (SELECT max(created_at) AS at FROM h)
-    SELECT min(h.price_cents) AS low FROM h, t WHERE h.until > t.at - interval '30 days' AND t.at > now() - interval '30 days'`, [l.id]);
+  const {
+    rows: [h],
+  } = await q(
+    `WITH h AS (SELECT price_cents, created_at, lead(created_at) OVER (ORDER BY id) AS until FROM listing_prices WHERE listing_id=$1), t AS (SELECT max(created_at) AS at FROM h)
+    SELECT min(h.price_cents) AS low FROM h, t WHERE h.until > t.at - interval '30 days' AND t.at > now() - interval '30 days'`,
+    [l.id],
+  );
   l.lowestBefore = h.low > l.priceCents ? h.low : null;
   res.json({ listing: { ...l, images, own: !!own, openOrderId } });
 });
 r.get('/listings/:id/similar', async (req, res) => {
-  const { rows } = await q(`WITH x AS MATERIALIZED (SELECT id, category, fold_lt(title) AS t, price_cents AS p FROM listings WHERE id=$2),
+  const { rows } = await q(
+    `WITH x AS MATERIALIZED (SELECT id, category, fold_lt(title) AS t, price_cents AS p FROM listings WHERE id=$2),
     c AS MATERIALIZED (SELECT l.id, l.title, l.price_cents FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.category=(SELECT category FROM x) AND l.status='active' AND u.status='active' AND l.id<>$2 ORDER BY l.created_at DESC, l.id LIMIT 300),
     s AS MATERIALIZED (SELECT c.id, row_number() OVER (ORDER BY similarity(fold_lt(c.title), x.t) DESC, abs(c.price_cents - x.p)) AS rn FROM c, x)
-    SELECT ${COLS} FROM s JOIN listings l ON l.id=s.id WHERE s.rn <= 5 ORDER BY s.rn`, [req.user?.id ?? null, req.params.id]);
+    SELECT ${COLS} FROM s JOIN listings l ON l.id=s.id WHERE s.rn <= 5 ORDER BY s.rn`,
+    [req.user?.id ?? null, req.params.id],
+  );
   res.json({ items: rows });
 });
 r.get('/listings/:id/phone', auth, limit(30, 60), async (req, res) => {
-  const { rows: [x] } = await q(`SELECT u.phone FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1 AND l.status IN ('active','reserved') AND u.status='active'`, [req.params.id]);
+  const {
+    rows: [x],
+  } = await q(
+    `SELECT u.phone FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1 AND l.status IN ('active','reserved') AND u.status='active'`,
+    [req.params.id],
+  );
   if (!x?.phone) notFound('Pardavėjas telefono nenurodė.');
   res.json(x);
 });
 
-const vals = l => [l.title, l.description, l.priceCents, l.category, l.condition, l.city, l.delivery, JSON.stringify(l.attrs), l.sub, l.stock, l.stock > 1, l.allowOffers];
+const vals = l => [
+  l.title,
+  l.description,
+  l.priceCents,
+  l.category,
+  l.condition,
+  l.city,
+  l.delivery,
+  JSON.stringify(l.attrs),
+  l.sub,
+  l.stock,
+  l.stock > 1,
+  l.allowOffers,
+];
 r.post('/listings', verified, limit(40, 60), async (req, res) => {
-  const { rows } = await q(`INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, [req.user.id, ...vals(cleanListing(req.body))]);
+  const { rows } = await q(
+    `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    [req.user.id, ...vals(cleanListing(req.body))],
+  );
   res.status(201).json(rows[0]);
 });
 /** Skelbimai iš lentelės: arba įrašomi visi, arba nė vienas. */
 r.post('/listings/import', verified, limit(10, 60), async (req, res) => {
-  if (req.user.seller_type === 'private') throw new HttpError(403, 'Įkelti iš lentelės gali verslininkai ir ūkininkai. Tipą pakeisite paskyros duomenyse.');
+  if (req.user.seller_type === 'private')
+    throw new HttpError(403, 'Įkelti iš lentelės gali verslininkai ir ūkininkai. Tipą pakeisite paskyros duomenyse.');
   const { items, publish } = req.body;
   if (!Array.isArray(items) || !items.length || items.length > IMPORT_MAX) bad(`Vienu kartu galima įkelti nuo 1 iki ${IMPORT_MAX} prekių.`);
-  const clean = items.map((x, i) => { try { return cleanListing(x && typeof x === 'object' ? x : {}); } catch (e) { if (e instanceof Invalid) bad(`${i + 1} prekė: ${e.message}`); throw e; } });
+  const clean = items.map((x, i) => {
+    try {
+      return cleanListing(x && typeof x === 'object' ? x : {});
+    } catch (e) {
+      if (e instanceof Invalid) bad(`${i + 1} prekė: ${e.message}`);
+      throw e;
+    }
+  });
   await tx(async c => {
-    for (const l of clean) await c.query(`INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, status)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [req.user.id, ...vals(l), publish === true ? 'active' : 'hidden']);
+    for (const l of clean)
+      await c.query(
+        `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, status)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [req.user.id, ...vals(l), publish === true ? 'active' : 'hidden'],
+      );
   });
   res.status(201).json({ added: clean.length });
 });
 /** Užrakina savo skelbimą, kad jo nepakeistų lygiagretus užsakymas. */
 async function own(c, id, userId) {
-  const { rows: [l] } = await c.query('SELECT * FROM listings WHERE id=$1 AND seller_id=$2 FOR UPDATE', [id, userId]);
+  const {
+    rows: [l],
+  } = await c.query('SELECT * FROM listings WHERE id=$1 AND seller_id=$2 FOR UPDATE', [id, userId]);
   if (!l || l.status === 'removed') notFound('Skelbimas nerastas.');
   return l;
 }
@@ -105,12 +202,16 @@ r.patch('/listings/:id', auth, async (req, res) => {
   await tx(async c => {
     const l = await own(c, req.params.id, req.user.id);
     if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Rezervuoto ar parduoto skelbimo keisti negalima.');
-    await c.query(`UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, updated_at=now() WHERE id=$1`, [l.id, ...v]);
+    await c.query(
+      `UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, updated_at=now() WHERE id=$1`,
+      [l.id, ...v],
+    );
     // Apie bent 5 % kritusią kainą įsiminusiems pranešama ne dažniau kaip kartą per parą.
-    if (l.status === 'active' && v[2] <= l.price_cents * .95 && !(l.price_notified_at > Date.now() - 864e5)) {
+    if (l.status === 'active' && v[2] <= l.price_cents * 0.95 && !(l.price_notified_at > Date.now() - 864e5)) {
       await c.query('UPDATE listings SET price_notified_at=now() WHERE id=$1', [l.id]);
       const { rows } = await c.query('SELECT user_id FROM favorites WHERE listing_id=$1 LIMIT 500', [l.id]);
-      for (const f of rows) await notify(c, f.user_id, `Sumažėjo kaina: ${v[0]}, dabar ${(v[2] / 100).toFixed(2).replace('.', ',')} €`, `skelbimas/${l.id}`);
+      for (const f of rows)
+        await notify(c, f.user_id, `Sumažėjo kaina: ${v[0]}, dabar ${(v[2] / 100).toFixed(2).replace('.', ',')} €`, `skelbimas/${l.id}`);
     }
   });
   res.json({ id: req.params.id });
@@ -123,26 +224,40 @@ r.post('/listings/:id/status', auth, async (req, res) => {
     if (l.status === 'reserved') throw new HttpError(409, 'Skelbimas rezervuotas. Pirmiausia užbaikite arba atšaukite užsakymą.');
     if (to !== 'removed') {
       if (to === 'active' && l.stock === 0 && l.multi) throw new HttpError(409, 'Prekių nebeliko. Pirmiausia nurodykite naują kiekį.');
-      const { rowCount } = await c.query(`SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.status='completed'`, [l.id]);
+      const { rowCount } = await c.query(
+        `SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.status='completed'`,
+        [l.id],
+      );
       if (rowCount && !l.multi) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
     }
-    await c.query(`UPDATE listings SET status=$2, away=false, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`, [l.id, to]);
+    await c.query(
+      `UPDATE listings SET status=$2, away=false, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`,
+      [l.id, to],
+    );
     if (to !== 'active') await closePending(c, l, req.user.id, 'Pardavėjas nebeparduoda šios prekės');
   });
   res.json({});
 });
 /** Papildo kiekį prekės, kuri parduodama po kelis vienetus. */
 r.post('/listings/:id/stock', auth, async (req, res) => {
-  const n = req.body.stock; if (!Number.isInteger(n) || n < 1 || n > 100000) bad('Kiekis: nuo 1 iki 100 000.');
+  const n = req.body.stock;
+  if (!Number.isInteger(n) || n < 1 || n > 100000) bad('Kiekis: nuo 1 iki 100 000.');
   await tx(async c => {
-    const l = await own(c, req.params.id, req.user.id); if (!l.multi) throw new HttpError(409, 'Šis skelbimas skirtas vienai prekei.');
-    await c.query(`UPDATE listings SET stock=$2, status=CASE WHEN status IN ('sold','reserved') THEN 'active' ELSE status END, expires_at=greatest(expires_at, now() + interval '60 days'), updated_at=now() WHERE id=$1`, [l.id, n]);
+    const l = await own(c, req.params.id, req.user.id);
+    if (!l.multi) throw new HttpError(409, 'Šis skelbimas skirtas vienai prekei.');
+    await c.query(
+      `UPDATE listings SET stock=$2, status=CASE WHEN status IN ('sold','reserved') THEN 'active' ELSE status END, expires_at=greatest(expires_at, now() + interval '60 days'), updated_at=now() WHERE id=$1`,
+      [l.id, n],
+    );
   });
   res.json({});
 });
 /** Atšaukia visas laukiančias užklausas (išskyrus nurodytą) ir praneša pirkėjams. */
 export async function closePending(c, listing, actorId, detail, exceptId = null) {
-  const { rows } = await c.query(`UPDATE orders SET status='cancelled', updated_at=now() WHERE id IN (SELECT order_id FROM order_items WHERE listing_id=$1) AND status='pending' AND id IS DISTINCT FROM $2 RETURNING id, buyer_id`, [listing.id, exceptId]);
+  const { rows } = await c.query(
+    `UPDATE orders SET status='cancelled', updated_at=now() WHERE id IN (SELECT order_id FROM order_items WHERE listing_id=$1) AND status='pending' AND id IS DISTINCT FROM $2 RETURNING id, buyer_id`,
+    [listing.id, exceptId],
+  );
   for (const o of rows) {
     await c.query(`INSERT INTO order_events (order_id, actor_id, status, detail) VALUES ($1,$2,'cancelled',$3)`, [o.id, actorId, detail]);
     await notify(c, o.buyer_id, `Užklausa atšaukta: ${listing.title}`, `uzsakymas/${o.id}`);
@@ -157,17 +272,30 @@ r.post('/listings/:id/images', auth, limit(120, 60), express.raw({ type: 'image/
     const out = await tx(async c => {
       const l = await own(c, req.params.id, req.user.id);
       if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Šio skelbimo keisti negalima.');
-      const { rows: [n] } = await c.query('SELECT count(*)::int AS n FROM listing_images WHERE listing_id=$1', [l.id]);
+      const {
+        rows: [n],
+      } = await c.query('SELECT count(*)::int AS n FROM listing_images WHERE listing_id=$1', [l.id]);
       if (n.n >= MAX_IMAGES) throw new HttpError(409, `Daugiausia ${MAX_IMAGES} nuotraukos.`);
-      return (await c.query(`INSERT INTO listing_images (listing_id, file, position) VALUES ($1,$2,(SELECT coalesce(max(position),0)+1 FROM listing_images WHERE listing_id=$1)) RETURNING id, '/uploads/'||file AS url`, [l.id, file])).rows[0];
+      return (
+        await c.query(
+          `INSERT INTO listing_images (listing_id, file, position) VALUES ($1,$2,(SELECT coalesce(max(position),0)+1 FROM listing_images WHERE listing_id=$1)) RETURNING id, '/uploads/'||file AS url`,
+          [l.id, file],
+        )
+      ).rows[0];
     });
     res.status(201).json(out);
-  } catch (e) { await removeFiles([file]); throw e; }
+  } catch (e) {
+    await removeFiles([file]);
+    throw e;
+  }
 });
 r.put('/listings/:id/images/:imageId/main', auth, async (req, res) => {
   await tx(async c => {
     const l = await own(c, req.params.id, req.user.id);
-    const { rowCount } = await c.query('UPDATE listing_images SET position=(SELECT min(position)-1 FROM listing_images WHERE listing_id=$2) WHERE id=$1 AND listing_id=$2', [req.params.imageId, l.id]);
+    const { rowCount } = await c.query(
+      'UPDATE listing_images SET position=(SELECT min(position)-1 FROM listing_images WHERE listing_id=$2) WHERE id=$1 AND listing_id=$2',
+      [req.params.imageId, l.id],
+    );
     if (!rowCount) notFound();
   });
   res.json({});
@@ -176,16 +304,25 @@ r.delete('/listings/:id/images/:imageId', auth, async (req, res) => {
   const file = await tx(async c => {
     const l = await own(c, req.params.id, req.user.id);
     if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Šio skelbimo keisti negalima.');
-    return (await c.query('DELETE FROM listing_images WHERE id=$1 AND listing_id=$2 RETURNING file', [req.params.imageId, l.id])).rows[0]?.file ?? notFound();
+    return (
+      (await c.query('DELETE FROM listing_images WHERE id=$1 AND listing_id=$2 RETURNING file', [req.params.imageId, l.id])).rows[0]
+        ?.file ?? notFound()
+    );
   });
   await removeFiles([file]);
   res.json({});
 });
 
 r.put('/favorites/:id', auth, async (req, res) => {
-  const { rowCount } = await q(`INSERT INTO favorites (user_id, listing_id) SELECT $1, id FROM listings WHERE id=$2 AND status IN ('active','reserved') ON CONFLICT (user_id, listing_id) DO UPDATE SET created_at=favorites.created_at`, [req.user.id, req.params.id]);
+  const { rowCount } = await q(
+    `INSERT INTO favorites (user_id, listing_id) SELECT $1, id FROM listings WHERE id=$2 AND status IN ('active','reserved') ON CONFLICT (user_id, listing_id) DO UPDATE SET created_at=favorites.created_at`,
+    [req.user.id, req.params.id],
+  );
   if (!rowCount) notFound('Skelbimas nerastas.');
   res.json({});
 });
-r.delete('/favorites/:id', auth, async (req, res) => { await q('DELETE FROM favorites WHERE user_id=$1 AND listing_id=$2', [req.user.id, req.params.id]); res.json({}); });
+r.delete('/favorites/:id', auth, async (req, res) => {
+  await q('DELETE FROM favorites WHERE user_id=$1 AND listing_id=$2', [req.user.id, req.params.id]);
+  res.json({});
+});
 export default r;

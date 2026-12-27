@@ -1,0 +1,132 @@
+// Užsakymai ir bandomasis mokėjimas.
+import { api, features } from '../api.js';
+import { day, esc, eur, stars, when } from '../format.js';
+import { DELIVERY, EVENTS, PAYMENT_STATUS } from '../shared.js';
+import { DEMO, H, state } from '../state.js';
+import { TEST, act, empty, go, page, pic, tone } from '../ui.js';
+
+export default {
+  async uzsakymai(_, sp) {
+    const side = sp.get('side') === 'seller' ? 'seller' : 'buyer',
+      d = await api('GET', '/orders?side=' + side);
+    return () =>
+      page(
+        `<h1>Užsakymai</h1><nav class="seg" aria-label="Užsakymų rūšis"><a href="${H}uzsakymai" data-go="uzsakymai"${side === 'buyer' ? ' aria-current="page"' : ''}>Perku</a><a href="${H}uzsakymai?side=seller" data-go="uzsakymai?side=seller"${side === 'seller' ? ' aria-current="page"' : ''}>Parduodu</a></nav>
+      ${d.items.length ? `<div class="list">${d.items.map(o => `<a class="li" href="${H}uzsakymas/${o.id}" data-go="uzsakymas/${o.id}">${pic(o)}<div><b>${esc(o.title)}</b><div>${eur(o.priceCents)}${o.quantity > 1 ? `, ${o.quantity} vnt.` : ''}</div><div class="mute small">${side === 'buyer' ? 'Pardavėjas' : 'Pirkėjas'}: ${esc(o.otherName)}</div></div>${tone(o.status, o.unpaid, o.payRequired)}</a>`).join('')}</div>` : empty(side === 'buyer' ? 'Pirkimų dar neturite.' : 'Pirkimo užklausų dar negavote.', side === 'buyer' ? go('paieska', 'Naršyti skelbimus', 'b') : go('ikelti', 'Įdėti skelbimą', 'b'), 'elektronika')}`,
+        'narrow',
+      );
+  },
+  async uzsakymas(id) {
+    const [fs, { order: o }] = await Promise.all([features(), api('GET', '/orders/' + id)]),
+      T = {
+        accept: 'Priimti užsakymą',
+        reject: 'Atmesti',
+        ship: 'Pažymėti išsiųstu',
+        cancel: 'Atšaukti užsakymą',
+        confirm: o.payRequired ? 'Viskas gerai' : 'Patvirtinti, kad gavau',
+        dispute: o.payRequired ? 'Turiu problemą' : 'Pateikti pretenziją',
+      };
+    const tip = {
+      'pending-buyer': 'Laukiame, kol pardavėjas atsakys.',
+      'pending-seller': 'Pirkėjas laukia jūsų atsakymo.',
+      'accepted-buyer':
+        o.delivery === 'pickup' ? 'Susitarkite su pardavėju dėl atsiėmimo. Gavę prekę patvirtinkite.' : 'Pardavėjas ruošia siuntą.',
+      'accepted-seller': o.delivery === 'pickup' ? 'Susitarkite su pirkėju dėl atsiėmimo.' : 'Išsiųskite prekę ir įveskite sekimo kodą.',
+      'shipped-buyer': 'Gavę prekę patikrinkite ją ir patvirtinkite gavimą.',
+      'shipped-seller': 'Laukiame, kol pirkėjas patvirtins gavimą.',
+      'disputed-buyer': 'Pretenziją nagrinėja administracija.',
+      'disputed-seller': 'Pretenziją nagrinėja administracija.',
+    }[`${o.status}-${o.side}`];
+    const w = o.withdrawal,
+      wd = w
+        ? `<section class="buy stack"><h2>Sutarties atsisakymas</h2><p>${w.status === 'settled' ? 'Grąžinimas užbaigtas.' : o.side === 'buyer' ? 'Atsisakymą gavome, patvirtinimas išsiųstas jūsų el. paštu. Susitarkite su pardavėju dėl prekės grąžinimo.' : 'Pirkėjas atsisakė sutarties. Gavę prekę atgal, patvirtinkite.'}</p><p class="small mute">Pateikta ${when(w.createdAt)}. ${esc(w.statement)}</p>${w.status === 'declared' && o.side === 'seller' ? `<p class="small">${o.status === 'completed' ? 'Pinigus pirkėjui turite grąžinti patys, tada patvirtinkite.' : 'Patvirtinus, platformoje laikomi pinigai grąžinami pirkėjui.'}</p><div>${act('wd-settle', 'Prekė ir pinigai grąžinti')}</div>` : ''}</section>`
+        : o.canWithdraw?.open
+          ? `<section class="buy stack"><h2>Persigalvojote?</h2><p>Pirkote iš verslininko, todėl sutarties galite atsisakyti be priežasties per 14 dienų nuo prekės gavimo.${o.canWithdraw.until ? ` Paskutinė diena – ${day(new Date(o.canWithdraw.until) - 1000)}` : ''} Kai kurioms prekėms, pvz., greitai gendančioms ar pagamintoms pagal užsakymą, įstatymas numato išimtis.</p><div>${act('withdraw', 'Atsisakyti sutarties čia', 'b alt')}</div></section>`
+          : '';
+    const pay = o.payment,
+      live = o.status === 'accepted',
+      auto = o.autoShip && o.side === 'seller' && live && !o.unpaid;
+    const till = d => day(new Date(d) - 1000),
+      done = o.completeBy && o.status === 'shipped' && !o.withdrawn;
+    const problem =
+      o.payRequired &&
+      o.status === 'disputed' &&
+      (o.returnState === 'sent'
+        ? o.side === 'buyer'
+          ? 'Kai pardavėjas gaus prekę atgal, pinigai bus grąžinti.'
+          : 'Prekė keliauja atgal. Gavę ją patvirtinkite, tada pinigai grįš pirkėjui.'
+        : o.returnState
+          ? o.side === 'buyer'
+            ? 'Pardavėjas prašo grąžinti prekę. Grąžinimo siuntą apmokate jūs. Išsiuntę įveskite sekimo kodą.'
+            : 'Laukiame, kol pirkėjas išsiųs prekę atgal.'
+          : o.side === 'buyer'
+            ? 'Pardavėjas turi pasiūlyti sprendimą. Jei nesutarsite, spręs administracija.'
+            : 'Pirkėjas pranešė apie problemą. Paprašykite grąžinti prekę arba grąžinkite pinigus be prekės. Nesutarus spręs administracija.');
+    const hint = problem
+      ? problem
+      : live && o.payRequired && o.unpaid
+        ? o.side === 'buyer'
+          ? `Prekė rezervuota jums. Apmokėkite${o.payBy ? ` iki ${when(o.payBy)}, kitaip pirkimas bus atšauktas` : ', kad pardavėjas galėtų išsiųsti'}.`
+          : 'Laukiame, kol pirkėjas apmokės. Iki tol prekės nesiųskite.'
+        : done
+          ? o.side === 'buyer'
+            ? `Patikrinkite prekę iki ${when(o.completeBy)}. Jei iki tol nieko nepranešite, pinigai bus pervesti pardavėjui.`
+            : `Pinigus gausite pirkėjui patvirtinus, bet ne vėliau kaip ${when(o.completeBy)}, jei jis nepraneš apie problemą.`
+          : live && o.shipBy && o.side === 'buyer'
+            ? `Apmokėta. Pardavėjas turi išsiųsti iki ${till(o.shipBy)}, kitaip pinigai bus grąžinti.`
+            : auto && !o.shipment
+              ? 'Apmokėta. Sukurkite siuntą ir atsispausdinkite etiketę.'
+              : auto
+                ? 'Priklijuokite etiketę, atiduokite siuntą ir pažymėkite išsiuntę.'
+                : tip;
+    const buttons = [
+      live && o.payRequired && o.unpaid && o.side === 'buyer'
+        ? act('pay', `Apmokėti ${eur(o.priceCents + o.shippingCents + (o.protectionCents ?? 0))}`)
+        : '',
+      auto && !o.shipment ? act('shipment', 'Sukurti siuntą') : '',
+      o.shipment && o.side === 'seller' && !DEMO
+        ? `<a class="b alt" href="/api/orders/${o.id}/label" target="_blank" rel="noopener">Atidaryti etiketę</a>`
+        : '',
+      ...(o.issue ?? []).map(a =>
+        act(
+          'issue',
+          {
+            ask_return: 'Prašyti grąžinti prekę',
+            refund: 'Grąžinti pinigus be prekės',
+            return_sent: 'Išsiunčiau atgal',
+            return_ok: 'Gavau atgal, grąžinti pinigus',
+          }[a],
+          a === 'refund' ? 'b alt' : 'b',
+          `data-action="${a}"`,
+        ),
+      ),
+      live && o.shipBy && !o.shipment && o.side === 'seller' && !o.extendState ? act('extend', 'Prašyti daugiau laiko', 'b alt') : '',
+      ...o.actions
+        .filter(a => !(a === 'ship' && auto && !o.shipment))
+        .map(a => act('order', T[a], ['reject', 'cancel', 'dispute'].includes(a) ? 'b red' : 'b', `data-action="${a}"`)),
+      fs.courier?.test && o.shipment && o.status === 'shipped' && o.shipment.status !== 'delivered'
+        ? act('sim-ship', 'Bandymas: kitas siuntos etapas', 'b alt')
+        : '',
+    ].filter(Boolean);
+    return () => {
+      state.view = { o };
+      page(
+        `<div class="row sp"><h1>${esc(o.title)}</h1>${tone(o.status, o.unpaid, o.payRequired)}</div><div class="buy stack"><span class="big">${eur(o.priceCents)}</span>${o.shippingCents || o.protectionCents ? `<p>${[o.protectionCents && `pirkėjo apsauga ${eur(o.protectionCents)}`, o.shippingCents && `siuntimas ${eur(o.shippingCents)}`].filter(Boolean).join(', ')}${o.side === 'seller' ? ' (moka pirkėjas)' : ''}</p>` : ''}${hint ? `<p><b>${hint}</b></p>` : ''}${live && o.shipBy && o.side === 'seller' ? `<p>Išsiųskite iki ${till(o.shipBy)} Vėluojant užsakymas atšaukiamas, o pinigai grąžinami pirkėjui.</p>` : ''}${live && o.extendState === 'asked' ? (o.side === 'buyer' ? `<div class="stack"><p>Pardavėjas prašo dar ${o.extendDays} darbo dienų.</p><div class="row">${act('extend-answer', 'Sutinku palaukti', 'b', 'data-ok="1"')}${act('extend-answer', 'Nesutinku', 'b alt')}</div></div>` : '<p>Laukiame, ar pirkėjas sutiks palaukti.</p>') : ''}${pay ? `<p>${PAYMENT_STATUS[pay.status]}: ${eur(pay.amountCents)}${pay.payoutCents != null && ['paid', 'release_pending', 'released'].includes(pay.status) ? `. Jums tenka ${eur(pay.payoutCents)}${pay.feeCents ? `` : ''}` : ''}</p>` : ''}${o.payRequired && fs.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}${buttons.length ? `<div class="row">${buttons.join('')}</div>` : ''}</div>
+      <dl><dt>${o.side === 'buyer' ? 'Pardavėjas' : 'Pirkėjas'}</dt><dd>${go('pardavejas/' + o.otherId, esc(o.otherName))}</dd>${o.quantity > 1 ? `<dt>Kiekis</dt><dd>${o.quantity} vnt.</dd>` : ''}${o.otherPhone ? `<dt>Telefonas</dt><dd>${esc(o.otherPhone)}</dd>` : ''}<dt>Pristatymas</dt><dd>${DELIVERY[o.delivery]}</dd>${o.address ? `<dt>Adresas</dt><dd>${esc(o.address)}</dd>` : ''}${o.note ? `<dt>Pastaba</dt><dd class="pre">${esc(o.note)}</dd>` : ''}${o.carrier ? `<dt>Vežėjas</dt><dd>${esc(o.carrier)}</dd><dt>Sekimo kodas</dt><dd>${esc(o.tracking)} ${o.shipment ? '' : '<span class="mute small">(įvedė pardavėjas, netikrinta)</span>'}</dd>` : o.shipment ? `<dt>Sekimo kodas</dt><dd>${esc(o.shipment.tracking)}</dd>` : ''}</dl>
+      ${o.items?.length > 1 ? '' : `<p>${go('skelbimas/' + o.listingId, 'Atidaryti skelbimą')}</p>`}${o.items?.length > 1 ? `<h2>Prekės</h2><div class="list">${o.items.map(i => `<div class="li plain">${go('skelbimas/' + i.listingId, `<b>${esc(i.title)}</b>`)}<span>${i.quantity} × ${eur(i.unitCents)}</span></div>`).join('')}</div>` : ''}${wd}<h2>Eiga</h2><ol class="steps">${o.events.map(e => `<li><b>${EVENTS[e.status]}</b> <span class="mute small">${when(e.createdAt)}, ${esc(e.actor)}</span>${e.detail ? `<p class="pre">${esc(e.detail)}</p>` : ''}</li>`).join('')}</ol>
+      ${o.review ? `<h2>Atsiliepimas</h2><p>${stars(o.review.rating)}</p><p class="pre">${esc(o.review.body)}</p>${o.review.reply ? `<p class="mute pre">Pardavėjo atsakymas: ${esc(o.review.reply)}</p>` : o.side === 'seller' ? `<div>${act('reply', 'Atsakyti', 'b alt', `data-id="${o.review.id}"`)}</div>` : ''}` : o.status === 'completed' && o.side === 'buyer' ? `<h2>Kaip sekėsi?</h2><form class="stack" data-form="review"><fieldset><legend>Įvertinimas</legend><div class="rate">${[1, 2, 3, 4, 5].map(n => `<label>${n}<input type="radio" name="rating" value="${n}" required></label>`).join('')}</div></fieldset><label>Atsiliepimas <small>Nebūtina</small><textarea name="text" maxlength="1000"></textarea></label><p class="err" role="alert"></p><div><button class="b">Paskelbti atsiliepimą</button></div></form>` : ''}`,
+        'narrow',
+      );
+    };
+  },
+  async 'bandomasis-mokejimas'(id) {
+    const p = await api('GET', '/sandbox/payments/' + id);
+    return () => {
+      state.view = { payId: id };
+      page(
+        `<h1>Bandomasis mokėjimas</h1><p>${TEST}</p><p>Čia vėliau atsidarys tikro mokėjimų partnerio langas. Dabar pinigai nejuda, banko ar kortelės duomenų neprašoma.</p><div class="buy stack"><p>${esc(p.title)}</p><span class="big">${eur(p.amountCents)}</span>${p.status === 'created' ? `<div class="row">${act('sim-pay', 'Imituoti sėkmingą', 'b', 'data-ok="1"')}${act('sim-pay', 'Imituoti nesėkmingą', 'b alt')}</div>` : `<p><b>${PAYMENT_STATUS[p.status]}</b></p>`}</div><p>${go('uzsakymas/' + p.orderId, 'Grįžti į užsakymą')}</p>`,
+        'narrow',
+      );
+    };
+  },
+};

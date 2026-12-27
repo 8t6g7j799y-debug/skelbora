@@ -6,3 +6,6 @@ dist/
 backups/
 deploy/.env
 uploads-private/
+node/
+npm-debug.log*
+.DS_Store

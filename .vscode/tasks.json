@@ -1,0 +1,16 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Įdiegti dalis", "type": "npm", "script": "install", "problemMatcher": [] },
+    { "label": "Paleisti SKELBORĄ", "type": "npm", "script": "local", "isBackground": true, "problemMatcher": [] },
+    { "label": "Tikrinti kodą", "type": "npm", "script": "lint", "problemMatcher": ["$eslint-stylish"] },
+    {
+      "label": "Testai (su įtaisyta duomenų baze)",
+      "type": "npm",
+      "script": "test:local",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    { "label": "Surinkti demonstraciją", "type": "npm", "script": "build:demo", "problemMatcher": [] }
+  ]
+}

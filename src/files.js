@@ -18,4 +18,5 @@ export async function saveImage(buf, ext, dir = UPLOAD_DIR) {
   await writeFile(path.join(dir, name), buf, { flag: 'wx' });
   return name;
 }
-export const removeFiles = (names, dir = UPLOAD_DIR) => Promise.all(names.map(n => unlink(path.join(dir, path.basename(n))).catch(() => {})));
+export const removeFiles = (names, dir = UPLOAD_DIR) =>
+  Promise.all(names.map(n => unlink(path.join(dir, path.basename(n))).catch(() => {})));

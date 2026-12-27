@@ -3,31 +3,70 @@ import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { isContact, offerActions, OFFER_STATUS } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, verified, limit, uuidParam, notify, checkBlock } from '../lib.js';
-const r = Router(); r.param('id', uuidParam);
+const r = Router();
+r.param('id', uuidParam);
 const money = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
-const expire = (c, listingId, buyerId) => c.query(`UPDATE offers SET status='expired', updated_at=now() WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at < now()`, [listingId, buyerId]);
+const expire = (c, listingId, buyerId) =>
+  c.query(
+    `UPDATE offers SET status='expired', updated_at=now() WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at < now()`,
+    [listingId, buyerId],
+  );
 /** Galiojanti sutarta kaina arba undefined. */
-export const agreed = async (c, listingId, buyerId) => (await c.query(`SELECT * FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND status='accepted' AND expires_at > now()`, [listingId, buyerId])).rows[0];
-export const openOffer = async (listingId, buyerId) => (await q(`SELECT id, amount_cents AS "amountCents", status, expires_at AS "expiresAt" FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at > now()`, [listingId, buyerId])).rows[0] ?? null;
+export const agreed = async (c, listingId, buyerId) =>
+  (
+    await c.query(`SELECT * FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND status='accepted' AND expires_at > now()`, [
+      listingId,
+      buyerId,
+    ])
+  ).rows[0];
+export const openOffer = async (listingId, buyerId) =>
+  (
+    await q(
+      `SELECT id, amount_cents AS "amountCents", status, expires_at AS "expiresAt" FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at > now()`,
+      [listingId, buyerId],
+    )
+  ).rows[0] ?? null;
 
 r.get('/offers', auth, async (req, res) => {
   const side = req.query.side === 'seller' ? 'seller' : 'buyer';
-  const { rows } = await q(`SELECT o.id, o.listing_id AS "listingId", o.amount_cents AS "amountCents", CASE WHEN o.status IN ('pending','countered','accepted') AND o.expires_at < now() THEN 'expired' ELSE o.status END AS status, o.expires_at AS "expiresAt",
+  const { rows } = await q(
+    `SELECT o.id, o.listing_id AS "listingId", o.amount_cents AS "amountCents", CASE WHEN o.status IN ('pending','countered','accepted') AND o.expires_at < now() THEN 'expired' ELSE o.status END AS status, o.expires_at AS "expiresAt",
     l.title, l.category, l.price_cents AS "priceCents", p.name AS "otherName", p.id AS "otherId", (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
-    FROM offers o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id=o.${side === 'seller' ? 'buyer' : 'seller'}_id WHERE o.${side}_id=$1 ORDER BY o.updated_at DESC LIMIT 100`, [req.user.id]);
+    FROM offers o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id=o.${side === 'seller' ? 'buyer' : 'seller'}_id WHERE o.${side}_id=$1 ORDER BY o.updated_at DESC LIMIT 100`,
+    [req.user.id],
+  );
   res.json({ items: rows.map(o => ({ ...o, actions: offerActions(o.status, side) })) });
 });
 r.post('/listings/:id/offers', verified, limit(40, 60), async (req, res) => {
-  const amount = req.body.amountCents; if (!Number.isInteger(amount) || amount < 1) bad('Įveskite siūlomą sumą.');
+  const amount = req.body.amountCents;
+  if (!Number.isInteger(amount) || amount < 1) bad('Įveskite siūlomą sumą.');
   const id = await tx(async c => {
-    const { rows: [l] } = await c.query(`SELECT l.*, u.status AS us FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1 FOR UPDATE OF l`, [req.params.id]);
+    const {
+      rows: [l],
+    } = await c.query(`SELECT l.*, u.status AS us FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1 FOR UPDATE OF l`, [
+      req.params.id,
+    ]);
     if (!l || l.status !== 'active' || l.us !== 'active') throw new HttpError(409, 'Skelbimas nebeaktyvus.');
     if (l.seller_id === req.user.id) bad('Tai jūsų skelbimas.');
     if (!l.allow_offers || isContact(l.category, l.sub)) throw new HttpError(409, 'Pardavėjas dėl kainos nesidera.');
     if (amount >= l.price_cents) bad(`Siūlykite mažiau nei ${money(l.price_cents)} arba pirkite už skelbimo kainą.`);
-    await checkBlock(c, req.user.id, l.seller_id); await expire(c, l.id, req.user.id);
-    if ((await c.query(`SELECT count(*)::int AS n FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND created_at > now() - interval '7 days'`, [l.id, req.user.id])).rows[0].n >= 3) throw new HttpError(429, 'Šiai prekei jau siūlėte 3 kartus per savaitę.');
-    const { rows: [o] } = await c.query(`INSERT INTO offers (listing_id, buyer_id, seller_id, amount_cents, expires_at) VALUES ($1,$2,$3,$4, now() + interval '72 hours') ON CONFLICT DO NOTHING RETURNING id`, [l.id, req.user.id, l.seller_id, amount]);
+    await checkBlock(c, req.user.id, l.seller_id);
+    await expire(c, l.id, req.user.id);
+    if (
+      (
+        await c.query(
+          `SELECT count(*)::int AS n FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND created_at > now() - interval '7 days'`,
+          [l.id, req.user.id],
+        )
+      ).rows[0].n >= 3
+    )
+      throw new HttpError(429, 'Šiai prekei jau siūlėte 3 kartus per savaitę.');
+    const {
+      rows: [o],
+    } = await c.query(
+      `INSERT INTO offers (listing_id, buyer_id, seller_id, amount_cents, expires_at) VALUES ($1,$2,$3,$4, now() + interval '72 hours') ON CONFLICT DO NOTHING RETURNING id`,
+      [l.id, req.user.id, l.seller_id, amount],
+    );
     if (!o) throw new HttpError(409, 'Jau turite aktyvų pasiūlymą šiai prekei.');
     await notify(c, l.seller_id, `Siūloma kaina ${money(amount)}: ${l.title}`, 'pasiulymai?side=seller');
     return o.id;
@@ -37,16 +76,42 @@ r.post('/listings/:id/offers', verified, limit(40, 60), async (req, res) => {
 r.post('/offers/:id/actions', auth, async (req, res) => {
   const { action } = req.body;
   await tx(async c => {
-    const { rows: [k] } = await c.query('SELECT listing_id FROM offers WHERE id=$1 AND $2 IN (buyer_id, seller_id)', [req.params.id, req.user.id]);
+    const {
+      rows: [k],
+    } = await c.query('SELECT listing_id FROM offers WHERE id=$1 AND $2 IN (buyer_id, seller_id)', [req.params.id, req.user.id]);
     if (!k) notFound('Pasiūlymas nerastas.');
-    const { rows: [l] } = await c.query('SELECT * FROM listings WHERE id=$1 FOR UPDATE', [k.listing_id]), { rows: [o] } = await c.query('SELECT *, expires_at < now() AS old FROM offers WHERE id=$1 FOR UPDATE', [req.params.id]);
+    const {
+        rows: [l],
+      } = await c.query('SELECT * FROM listings WHERE id=$1 FOR UPDATE', [k.listing_id]),
+      {
+        rows: [o],
+      } = await c.query('SELECT *, expires_at < now() AS old FROM offers WHERE id=$1 FOR UPDATE', [req.params.id]);
     const side = o.buyer_id === req.user.id ? 'buyer' : 'seller';
-    if (o.old || !offerActions(o.status, side).includes(action)) throw new HttpError(409, `Šio pasiūlymo keisti nebegalima (${o.old ? 'baigėsi laikas' : OFFER_STATUS[o.status].toLowerCase()}).`);
-    let amount = o.amount_cents, status = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn', counter: 'countered' }[action];
+    if (o.old || !offerActions(o.status, side).includes(action))
+      throw new HttpError(409, `Šio pasiūlymo keisti nebegalima (${o.old ? 'baigėsi laikas' : OFFER_STATUS[o.status].toLowerCase()}).`);
+    let amount = o.amount_cents,
+      status = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn', counter: 'countered' }[action];
     if (['accept', 'counter'].includes(action) && l.status !== 'active') throw new HttpError(409, 'Skelbimas nebeaktyvus.');
-    if (action === 'counter') { amount = req.body.amountCents; if (!Number.isInteger(amount) || amount <= o.amount_cents || amount >= l.price_cents) bad(`Jūsų kaina turi būti tarp ${money(o.amount_cents)} ir ${money(l.price_cents)}.`); }
-    await c.query(`UPDATE offers SET status=$2, amount_cents=$3, updated_at=now(), expires_at=CASE WHEN $2 IN ('accepted','countered') THEN now() + interval '48 hours' ELSE expires_at END WHERE id=$1`, [o.id, status, amount]);
-    await notify(c, side === 'buyer' ? o.seller_id : o.buyer_id, { accept: `Sutarta kaina ${money(amount)}, galioja 48 val.: ${l.title}`, decline: `Pasiūlymas atmestas: ${l.title}`, withdraw: `Pasiūlymas atsiimtas: ${l.title}`, counter: `Pardavėjas siūlo ${money(amount)}: ${l.title}` }[action], side === 'seller' ? `skelbimas/${l.id}` : 'pasiulymai?side=seller');
+    if (action === 'counter') {
+      amount = req.body.amountCents;
+      if (!Number.isInteger(amount) || amount <= o.amount_cents || amount >= l.price_cents)
+        bad(`Jūsų kaina turi būti tarp ${money(o.amount_cents)} ir ${money(l.price_cents)}.`);
+    }
+    await c.query(
+      `UPDATE offers SET status=$2, amount_cents=$3, updated_at=now(), expires_at=CASE WHEN $2 IN ('accepted','countered') THEN now() + interval '48 hours' ELSE expires_at END WHERE id=$1`,
+      [o.id, status, amount],
+    );
+    await notify(
+      c,
+      side === 'buyer' ? o.seller_id : o.buyer_id,
+      {
+        accept: `Sutarta kaina ${money(amount)}, galioja 48 val.: ${l.title}`,
+        decline: `Pasiūlymas atmestas: ${l.title}`,
+        withdraw: `Pasiūlymas atsiimtas: ${l.title}`,
+        counter: `Pardavėjas siūlo ${money(amount)}: ${l.title}`,
+      }[action],
+      side === 'seller' ? `skelbimas/${l.id}` : 'pasiulymai?side=seller',
+    );
   });
   res.json({});
 });

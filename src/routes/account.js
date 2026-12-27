@@ -1,7 +1,20 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { text, oneOf, SELLER_TYPES } from '../../web/js/shared.js';
-import { HttpError, bad, notFound, hashPassword, checkPassword, DUMMY_HASH, startSession, endSession, auth, limit, uuidParam, sha } from '../lib.js';
+import {
+  HttpError,
+  bad,
+  notFound,
+  hashPassword,
+  checkPassword,
+  DUMMY_HASH,
+  startSession,
+  endSession,
+  auth,
+  limit,
+  uuidParam,
+  sha,
+} from '../lib.js';
 import { checkCode } from '../totp.js';
 import { sendLink, useToken } from '../mail.js';
 import { removeFiles, PRIVATE_DIR } from '../files.js';
@@ -9,25 +22,54 @@ const r = Router();
 r.param('id', uuidParam);
 
 const codeLimit = limit(10, 15, req => req.codeUser);
-const mine = u => ({ id: u.id, email: u.email, name: u.name, city: u.city, phone: u.phone, sellerType: u.seller_type,
-  companyName: u.company_name, companyCode: u.company_code, businessAddress: u.business_address, role: u.role, emailVerified: !!u.email_verified_at, emailNotify: u.email_notify, twoFactor: u.totp_enabled, awaySince: u.away_since, createdAt: u.created_at });
+const mine = u => ({
+  id: u.id,
+  email: u.email,
+  name: u.name,
+  city: u.city,
+  phone: u.phone,
+  sellerType: u.seller_type,
+  companyName: u.company_name,
+  companyCode: u.company_code,
+  businessAddress: u.business_address,
+  role: u.role,
+  emailVerified: !!u.email_verified_at,
+  emailNotify: u.email_notify,
+  twoFactor: u.totp_enabled,
+  awaySince: u.away_since,
+  createdAt: u.created_at,
+});
 const password = p => (typeof p === 'string' && p.length >= 10 && p.length <= 200 ? p : bad('Slaptažodis: nuo 10 iki 200 simbolių.'));
 function profile(b) {
-  const sellerType = oneOf(b.sellerType ?? 'private', SELLER_TYPES, 'pardavėjo tipas'), company = sellerType === 'company';
+  const sellerType = oneOf(b.sellerType ?? 'private', SELLER_TYPES, 'pardavėjo tipas'),
+    company = sellerType === 'company';
   const phone = text(b.phone ?? '', 'Telefonas', 0, 20);
   if (phone && !/^\+?[\d ()-]{6,20}$/.test(phone)) bad('Patikrinkite telefono numerį.');
-  return [text(b.name, 'Vardas', 2, 60), text(b.city ?? '', 'Miestas', 0, 60), phone, sellerType,
-    company ? text(b.companyName, 'įmonės pavadinimas', 1, 120) : '', company ? text(b.companyCode, 'Įmonės kodas', 7, 12) : '', sellerType === 'private' ? '' : text(b.businessAddress, 'Veiklos adresas', 5, 200)];
+  return [
+    text(b.name, 'Vardas', 2, 60),
+    text(b.city ?? '', 'Miestas', 0, 60),
+    phone,
+    sellerType,
+    company ? text(b.companyName, 'įmonės pavadinimas', 1, 120) : '',
+    company ? text(b.companyCode, 'Įmonės kodas', 7, 12) : '',
+    sellerType === 'private' ? '' : text(b.businessAddress, 'Veiklos adresas', 5, 200),
+  ];
 }
 
 r.post('/auth/register', limit(10, 60), async (req, res) => {
   const email = text(req.body.email, 'el. paštas', 1, 200).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad('Patikrinkite el. pašto adresą.');
   if (req.body.agree !== true) bad('Reikia sutikti su taisyklėmis.');
-  const p = profile(req.body), hash = await hashPassword(password(req.body.password));
+  const p = profile(req.body),
+    hash = await hashPassword(password(req.body.password));
   const user = await tx(async c => {
-    const { rows: [u] } = await c.query(`INSERT INTO users (email, password_hash, name, city, phone, seller_type, company_name, company_code, business_address)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING *`, [email, hash, ...p]);
+    const {
+      rows: [u],
+    } = await c.query(
+      `INSERT INTO users (email, password_hash, name, city, phone, seller_type, company_name, company_code, business_address)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING *`,
+      [email, hash, ...p],
+    );
     if (!u) throw new HttpError(409, 'Šiuo el. paštu paskyra jau sukurta. Prisijunkite.');
     await sendLink(c, u, 'verify');
     return u;
@@ -45,11 +87,14 @@ r.post('/auth/verify', limit(30, 10), async (req, res) => {
 });
 r.post('/auth/verify/resend', auth, limit(10, 60), async (req, res) => {
   if (req.user.email_verified_at) return res.json({});
-  if (!await tx(c => sendLink(c, req.user, 'verify'))) throw new HttpError(429, 'Laišką jau siuntėme kelis kartus. Patikrinkite ir šlamšto aplanką arba bandykite po valandos.');
+  if (!(await tx(c => sendLink(c, req.user, 'verify'))))
+    throw new HttpError(429, 'Laišką jau siuntėme kelis kartus. Patikrinkite ir šlamšto aplanką arba bandykite po valandos.');
   res.json({});
 });
 r.post('/auth/forgot', limit(10, 60), async (req, res) => {
-  const { rows: [u] } = await q(`SELECT * FROM users WHERE lower(email)=lower($1) AND status='active'`, [String(req.body.email ?? '').trim()]);
+  const {
+    rows: [u],
+  } = await q(`SELECT * FROM users WHERE lower(email)=lower($1) AND status='active'`, [String(req.body.email ?? '').trim()]);
   if (u) await tx(c => sendLink(c, u, 'reset'));
   res.json({}); // atsakymas visada vienodas, kad nebūtų galima tikrinti, kas čia registruotas
 });
@@ -65,36 +110,54 @@ r.post('/auth/reset', limit(20, 10), async (req, res) => {
   res.json({});
 });
 r.post('/auth/login', limit(20, 10), async (req, res) => {
-  const { rows: [u] } = await q('SELECT * FROM users WHERE lower(email)=lower($1)', [String(req.body.email ?? '').trim()]);
-  const ok = await checkPassword(String(req.body.password ?? '').slice(0, 200), u?.status === 'closed' || !u ? DUMMY_HASH : u.password_hash);
+  const {
+    rows: [u],
+  } = await q('SELECT * FROM users WHERE lower(email)=lower($1)', [String(req.body.email ?? '').trim()]);
+  const ok = await checkPassword(
+    String(req.body.password ?? '').slice(0, 200),
+    u?.status === 'closed' || !u ? DUMMY_HASH : u.password_hash,
+  );
   if (!u || !ok) throw new HttpError(401, 'Neteisingas el. paštas arba slaptažodis.');
   if (u.status === 'suspended') return res.status(403).json({ error: 'Paskyra apribota. Galite pateikti apeliaciją.', suspended: true });
   if (u.totp_enabled) {
     if (!req.body.code) return res.status(401).json({ error: 'Įveskite kodą iš autentifikavimo programėlės.', needCode: true });
     await new Promise((ok, no) => codeLimit({ codeUser: u.id }, null, e => (e ? no(e) : ok()))); // spėlioti kodo negalima net žinant slaptažodį
-    if (!await checkCode({ query: q }, u, req.body.code)) return res.status(401).json({ error: 'Kodas netinka arba jau panaudotas.', needCode: true });
+    if (!(await checkCode({ query: q }, u, req.body.code)))
+      return res.status(401).json({ error: 'Kodas netinka arba jau panaudotas.', needCode: true });
   }
   await startSession(res, u.id);
   res.json({ user: mine(u) });
 });
-r.post('/auth/logout', async (req, res) => { await endSession(req, res); res.json({}); });
+r.post('/auth/logout', async (req, res) => {
+  await endSession(req, res);
+  res.json({});
+});
 
 r.get('/me', async (req, res) => {
   if (!req.user) return res.json({ user: null });
-  const { rows: [c] } = await q(`SELECT
+  const {
+    rows: [c],
+  } = await q(
+    `SELECT
     (SELECT count(*)::int FROM notifications WHERE user_id=$1 AND NOT read) AS notifications,
     (SELECT count(*)::int FROM conversations c WHERE $1 IN (buyer_id, seller_id) AND EXISTS (SELECT 1 FROM messages m
        WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.created_at > CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END)) AS messages,
-    (SELECT count(*)::int FROM cart_items WHERE user_id=$1) AS cart`, [req.user.id]);
+    (SELECT count(*)::int FROM cart_items WHERE user_id=$1) AS cart`,
+    [req.user.id],
+  );
   res.json({ user: mine(req.user), unread: c });
 });
 r.patch('/me', auth, async (req, res) => {
-  const { rows } = await q(`UPDATE users SET name=$2, city=$3, phone=$4, seller_type=$5, company_name=$6, company_code=$7, business_address=$8, email_notify=$9
-    WHERE id=$1 RETURNING *`, [req.user.id, ...profile(req.body), req.body.emailNotify !== false]);
+  const { rows } = await q(
+    `UPDATE users SET name=$2, city=$3, phone=$4, seller_type=$5, company_name=$6, company_code=$7, business_address=$8, email_notify=$9
+    WHERE id=$1 RETURNING *`,
+    [req.user.id, ...profile(req.body), req.body.emailNotify !== false],
+  );
   res.json({ user: mine(rows[0]) });
 });
 r.post('/me/password', auth, limit(10, 10), async (req, res) => {
-  if (!await checkPassword(String(req.body.current ?? '').slice(0, 200), req.user.password_hash)) bad('Dabartinis slaptažodis neteisingas.');
+  if (!(await checkPassword(String(req.body.current ?? '').slice(0, 200), req.user.password_hash)))
+    bad('Dabartinis slaptažodis neteisingas.');
   const hash = await hashPassword(password(req.body.password));
   await tx(async c => {
     await c.query('UPDATE users SET password_hash=$2 WHERE id=$1', [req.user.id, hash]);
@@ -108,66 +171,112 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
   res.attachment('skelbora-mano-duomenys.json').json({
     profile: mine(req.user),
     listings: await all('SELECT id, title, description, price_cents, status, created_at FROM listings WHERE seller_id=$1'),
-    orders: await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at,
+    orders:
+      await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at,
       CASE WHEN buyer_id=$1 OR status IN ('accepted','shipped','disputed','completed') THEN address ELSE '' END AS address FROM orders WHERE $1 IN (buyer_id, seller_id)`),
     messagesSent: await all('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1'),
     reviewsWritten: await all('SELECT rating, body, created_at FROM reviews WHERE author_id=$1'),
     favorites: await all('SELECT listing_id, created_at FROM favorites WHERE user_id=$1'),
     savedSearches: await all('SELECT label, query, created_at FROM saved_searches WHERE user_id=$1'),
     appeals: await all('SELECT body, status, resolution, created_at FROM appeals WHERE user_id=$1'),
-    withdrawals: await all('SELECT w.order_id, w.full_name, w.statement, w.status, w.created_at FROM withdrawals w JOIN orders o ON o.id=w.order_id WHERE o.buyer_id=$1'),
+    withdrawals: await all(
+      'SELECT w.order_id, w.full_name, w.statement, w.status, w.created_at FROM withdrawals w JOIN orders o ON o.id=w.order_id WHERE o.buyer_id=$1',
+    ),
     orderItems: await all('SELECT i.* FROM order_items i JOIN orders o ON o.id=i.order_id WHERE $1 IN (o.buyer_id, o.seller_id)'),
     offers: await all('SELECT listing_id, amount_cents, status, created_at FROM offers WHERE buyer_id=$1'),
     shop: await all('SELECT slug, name, about, website FROM shops WHERE user_id=$1'),
-    payments: await all('SELECT p.amount_cents, p.currency, p.status, p.created_at FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.buyer_id=$1'),
+    payments: await all(
+      'SELECT p.amount_cents, p.currency, p.status, p.created_at FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.buyer_id=$1',
+    ),
     feedback: await all('SELECT task, body, created_at FROM feedback WHERE user_id=$1'),
     reports: await all('SELECT reason, detail, status, created_at FROM reports WHERE reporter_id=$1'),
   });
 });
 r.delete('/me', auth, limit(10, 10), async (req, res) => {
-  if (!await checkPassword(String(req.body?.password ?? '').slice(0, 200), req.user.password_hash)) bad('Slaptažodis neteisingas.');
+  if (!(await checkPassword(String(req.body?.password ?? '').slice(0, 200), req.user.password_hash))) bad('Slaptažodis neteisingas.');
   const id = req.user.id;
-  let shots = [], logo = [];
+  let shots = [],
+    logo = [];
   const files = await tx(async c => {
     await c.query('SELECT 1 FROM users WHERE id=$1 FOR NO KEY UPDATE', [id]);
     await c.query('SELECT 1 FROM listings WHERE seller_id=$1 ORDER BY id FOR UPDATE', [id]); // kol tikriname, naujų užsakymų atsirasti negali
-    const { rowCount } = await c.query(`SELECT 1 FROM orders WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','accepted','shipped','disputed') LIMIT 1`, [id]);
+    const { rowCount } = await c.query(
+      `SELECT 1 FROM orders WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','accepted','shipped','disputed') LIMIT 1`,
+      [id],
+    );
     if (rowCount) throw new HttpError(409, 'Pirmiausia užbaikite arba atšaukite aktyvius užsakymus.');
-    const imgs = await c.query('DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file', [id]);
+    const imgs = await c.query(
+      'DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file',
+      [id],
+    );
     await c.query(`UPDATE listings SET status='removed' WHERE seller_id=$1 AND status<>'sold'`, [id]);
     await c.query('DELETE FROM sessions WHERE user_id=$1', [id]);
-    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks', 'cart_items', 'follows', 'feedback']) await c.query(`DELETE FROM ${t} WHERE user_id=$1`, [id]);
-    await c.query(`UPDATE offers SET status='withdrawn' WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','countered','accepted')`, [id]);
-    const { rows: [shop] } = await c.query('DELETE FROM shops WHERE user_id=$1 RETURNING logo', [id]); if (shop?.logo) logo = [shop.logo];
-    shots = (await c.query('WITH o AS (SELECT id, image FROM messages WHERE sender_id=$1 AND image IS NOT NULL) UPDATE messages m SET image=NULL FROM o WHERE m.id=o.id RETURNING o.image', [id])).rows.map(x => x.image);
+    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks', 'cart_items', 'follows', 'feedback'])
+      await c.query(`DELETE FROM ${t} WHERE user_id=$1`, [id]);
+    await c.query(
+      `UPDATE offers SET status='withdrawn' WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','countered','accepted')`,
+      [id],
+    );
+    const {
+      rows: [shop],
+    } = await c.query('DELETE FROM shops WHERE user_id=$1 RETURNING logo', [id]);
+    if (shop?.logo) logo = [shop.logo];
+    shots = (
+      await c.query(
+        'WITH o AS (SELECT id, image FROM messages WHERE sender_id=$1 AND image IS NOT NULL) UPDATE messages m SET image=NULL FROM o WHERE m.id=o.id RETURNING o.image',
+        [id],
+      )
+    ).rows.map(x => x.image);
     await c.query('UPDATE users SET totp_enabled=false, totp_secret=NULL WHERE id=$1', [id]);
     await c.query('DELETE FROM email_outbox WHERE user_id=$1', [id]);
     await c.query('DELETE FROM favorites WHERE user_id=$1', [id]);
     await c.query('DELETE FROM notifications WHERE user_id=$1', [id]);
     await c.query(`UPDATE orders SET address='', note='' WHERE buyer_id=$1`, [id]);
-    await c.query(`UPDATE users SET email='closed-'||id||'@invalid', password_hash='closed', name='Uždaryta paskyra', city='', phone='',
-      company_name='', company_code='', business_address='', role='user', status='closed' WHERE id=$1`, [id]);
+    await c.query(
+      `UPDATE users SET email='closed-'||id||'@invalid', password_hash='closed', name='Uždaryta paskyra', city='', phone='',
+      company_name='', company_code='', business_address='', role='user', status='closed' WHERE id=$1`,
+      [id],
+    );
     return imgs.rows.map(x => x.file);
   });
-  await removeFiles([...files, ...logo]); await removeFiles(shots, PRIVATE_DIR);
+  await removeFiles([...files, ...logo]);
+  await removeFiles(shots, PRIVATE_DIR);
   await endSession(req, res);
   res.json({});
 });
 
 r.get('/users/:id', async (req, res) => {
-  const { rows: [u] } = await q(`SELECT id, name, city, seller_type AS "sellerType", company_name AS "companyName", company_code AS "companyCode",
-    created_at AS "createdAt", away_since IS NOT NULL AS away FROM users WHERE id=$1 AND status='active'`, [req.params.id]);
+  const {
+    rows: [u],
+  } = await q(
+    `SELECT id, name, city, seller_type AS "sellerType", company_name AS "companyName", company_code AS "companyCode",
+    created_at AS "createdAt", away_since IS NOT NULL AS away FROM users WHERE id=$1 AND status='active'`,
+    [req.params.id],
+  );
   if (!u) notFound('Naudotojas nerastas.');
-  const { rows: reviews } = await q(`SELECT r.id, r.rating, r.body, r.reply, r.created_at AS "createdAt", a.name AS author
-    FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.seller_id=$1 AND r.status='visible' ORDER BY r.created_at DESC LIMIT 50`, [u.id]);
-  const { rows: [s] } = await q(`SELECT round(avg(rating),1)::float AS rating, count(*)::int AS count FROM reviews WHERE seller_id=$1 AND status='visible'`, [u.id]);
+  const { rows: reviews } = await q(
+    `SELECT r.id, r.rating, r.body, r.reply, r.created_at AS "createdAt", a.name AS author
+    FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.seller_id=$1 AND r.status='visible' ORDER BY r.created_at DESC LIMIT 50`,
+    [u.id],
+  );
+  const {
+    rows: [s],
+  } = await q(`SELECT round(avg(rating),1)::float AS rating, count(*)::int AS count FROM reviews WHERE seller_id=$1 AND status='visible'`, [
+    u.id,
+  ]);
   const blocked = !!req.user && (await q('SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2', [req.user.id, u.id])).rowCount > 0;
   res.json({ user: { ...u, rating: s.rating, reviewCount: s.count, blocked }, reviews });
 });
 
 r.get('/notifications', auth, async (req, res) => {
-  const { rows } = await q('SELECT id, body, link, read, created_at AS "createdAt" FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 50', [req.user.id]);
+  const { rows } = await q(
+    'SELECT id, body, link, read, created_at AS "createdAt" FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 50',
+    [req.user.id],
+  );
   res.json({ items: rows });
 });
-r.post('/notifications/read', auth, async (req, res) => { await q('UPDATE notifications SET read=true WHERE user_id=$1 AND NOT read', [req.user.id]); res.json({}); });
+r.post('/notifications/read', auth, async (req, res) => {
+  await q('UPDATE notifications SET read=true WHERE user_id=$1 AND NOT read', [req.user.id]);
+  res.json({});
+});
 export default r;

@@ -1,145 +1,1328 @@
 // Demo puslapio „serveris“ naršyklės atmintyje. Tikroje svetainėje nenaudojamas.
+import { USERS, LISTINGS, SHOPS } from './demo-data.js';
+import {
+  CATEGORIES,
+  OFFER_STATUS,
+  OPEN,
+  ORDER_STATUS,
+  addWorkDays,
+  allowedActions,
+  attrsFor,
+  cleanListing,
+  cleanShipping,
+  fold,
+  issueActions,
+  nextStatus,
+  noCard,
+  offerActions,
+  protectionFor,
+  text,
+} from '../web/js/shared.js';
+
 globalThis.SKELBORA_DEMO = (() => {
-  let seq = 0; const uid = () => 'd' + (++seq), now = () => new Date().toISOString(), ago = h => new Date(Date.now() - h * 36e5).toISOString();
-  const users = USERS.map(u => ({ id: u.key, status: 'active', role: 'user', emailVerified: true, emailNotify: true, companyName: '', companyCode: '', createdAt: ago(2400), ...u }));
-  const listings = LISTINGS.map((l, i) => ({ id: uid(), multi: l.stock > 1, allowOffers: true, ...l, sellerId: l.seller, status: 'active', images: [], favs: new Set(), views: 7 + i * 3, expiresAt: ago(-1000), createdAt: ago(3 + i * 7) }));
-  const orders = [], convs = [], reviews = [], reports = [], searches = [], blocks = [], appeals = [], offers = [], carts = {}, shops = SHOPS.map(s => ({ ...s, id: s.key, followers: new Set() })), notes = [], log = []; let cur = 'ruta';
-  const U = id => users.find(u => u.id === id), Li = id => listings.find(l => l.id === id) ?? err('Skelbimas nerastas.'), Or = id => orders.find(o => o.id === id) ?? err('Užsakymas nerastas.');
-  const err = m => { throw new Error(m); }, note = (userId, body, link = '') => notes.unshift({ id: uid(), userId, body, link, read: false, createdAt: now() });
-  const ev = (o, status, detail = '', by = cur) => { o.status = status; o.updatedAt = now(); o.events.push({ status, detail, by, createdAt: now() }); };
-  const mini = l => ({ id: l.id, title: l.title, priceCents: l.priceCents, category: l.category, sub: l.sub, period: l.attrs.period ?? (l.attrs.deal === 'Nuomojama' ? 'mėn.' : null), stock: l.stock, condition: l.condition, city: l.city, delivery: l.delivery, status: l.status, createdAt: l.createdAt, image: l.images[0]?.url, favorite: l.favs.has(cur), favs: l.favs.size });
-  const rate = id => { const r = reviews.filter(x => x.sellerId === id && !x.hidden); return { rating: r.length ? Math.round(r.reduce((a, x) => a + x.rating, 0) / r.length * 10) / 10 : null, reviewCount: r.length }; };
-  const closeP = (l, detail, except) => orders.filter(o => o.items.some(i => i.listingId === l.id) && o.status === 'pending' && o !== except).forEach(o => { ev(o, 'cancelled', detail); note(o.buyerId, `Užklausa atšaukta: ${l.title}`, 'uzsakymas/' + o.id); });
-  const F = { fee: { percent: 5, cents: 70 }, payments: { test: true }, courier: { test: true, carrier: 'Bandomasis kurjeris', prices: { locker: 250, courier: 450 } } };
-  const LOCK = ['Vilnius', 'Kaunas', 'Klaipėda'].flatMap((city, i) => [1, 2].map(n => ({ id: `T${i}${n}`, city, name: `${city}, bandomasis paštomatas Nr. ${n}` })));
-  const settle = (o, to) => { const p = o.payment; if (!p) return; if (to === 'completed' && p.status === 'paid') { p.status = 'released'; sys(o, 'released'); } if (['cancelled', 'resolved_buyer'].includes(to)) { if (p.status === 'paid') { p.status = 'refunded'; sys(o, 'refunded'); note(o.buyerId, `Pinigai grąžinti: ${o.title}`, 'uzsakymas/' + o.id); } else if (p.status === 'created') p.status = 'failed'; } };
-  const sys = (o, status, by = '') => o.events.push({ status, detail: '', by, createdAt: now() }), unpaid = o => o.status === 'accepted' && !!o.payRequired && !['paid', 'released'].includes(o.payment?.status);
+  let seq = 0;
+  const uid = () => 'd' + ++seq,
+    now = () => new Date().toISOString(),
+    ago = h => new Date(Date.now() - h * 36e5).toISOString();
+  const users = USERS.map(u => ({
+    id: u.key,
+    status: 'active',
+    role: 'user',
+    emailVerified: true,
+    emailNotify: true,
+    companyName: '',
+    companyCode: '',
+    createdAt: ago(2400),
+    ...u,
+  }));
+  const listings = LISTINGS.map((l, i) => ({
+    id: uid(),
+    multi: l.stock > 1,
+    allowOffers: true,
+    ...l,
+    sellerId: l.seller,
+    status: 'active',
+    images: [],
+    favs: new Set(),
+    views: 7 + i * 3,
+    expiresAt: ago(-1000),
+    createdAt: ago(3 + i * 7),
+  }));
+  const orders = [],
+    convs = [],
+    reviews = [],
+    reports = [],
+    searches = [],
+    blocks = [],
+    appeals = [],
+    offers = [],
+    carts = {},
+    shops = SHOPS.map(s => ({ ...s, id: s.key, followers: new Set() })),
+    notes = [],
+    log = [];
+  let cur = 'ruta';
+  const U = id => users.find(u => u.id === id),
+    Li = id => listings.find(l => l.id === id) ?? err('Skelbimas nerastas.'),
+    Or = id => orders.find(o => o.id === id) ?? err('Užsakymas nerastas.');
+  const err = m => {
+      throw new Error(m);
+    },
+    note = (userId, body, link = '') => notes.unshift({ id: uid(), userId, body, link, read: false, createdAt: now() });
+  const ev = (o, status, detail = '', by = cur) => {
+    o.status = status;
+    o.updatedAt = now();
+    o.events.push({ status, detail, by, createdAt: now() });
+  };
+  const mini = l => ({
+    id: l.id,
+    title: l.title,
+    priceCents: l.priceCents,
+    category: l.category,
+    sub: l.sub,
+    period: l.attrs.period ?? (l.attrs.deal === 'Nuomojama' ? 'mėn.' : null),
+    stock: l.stock,
+    condition: l.condition,
+    city: l.city,
+    delivery: l.delivery,
+    status: l.status,
+    createdAt: l.createdAt,
+    image: l.images[0]?.url,
+    favorite: l.favs.has(cur),
+    favs: l.favs.size,
+  });
+  const rate = id => {
+    const r = reviews.filter(x => x.sellerId === id && !x.hidden);
+    return { rating: r.length ? Math.round((r.reduce((a, x) => a + x.rating, 0) / r.length) * 10) / 10 : null, reviewCount: r.length };
+  };
+  const closeP = (l, detail, except) =>
+    orders
+      .filter(o => o.items.some(i => i.listingId === l.id) && o.status === 'pending' && o !== except)
+      .forEach(o => {
+        ev(o, 'cancelled', detail);
+        note(o.buyerId, `Užklausa atšaukta: ${l.title}`, 'uzsakymas/' + o.id);
+      });
+  const F = {
+    fee: { percent: 5, cents: 70 },
+    payments: { test: true },
+    courier: { test: true, carrier: 'Bandomasis kurjeris', prices: { locker: 250, courier: 450 } },
+  };
+  const LOCK = ['Vilnius', 'Kaunas', 'Klaipėda'].flatMap((city, i) =>
+    [1, 2].map(n => ({ id: `T${i}${n}`, city, name: `${city}, bandomasis paštomatas Nr. ${n}` })),
+  );
+  const settle = (o, to) => {
+    const p = o.payment;
+    if (!p) return;
+    if (to === 'completed' && p.status === 'paid') {
+      p.status = 'released';
+      sys(o, 'released');
+    }
+    if (['cancelled', 'resolved_buyer'].includes(to)) {
+      if (p.status === 'paid') {
+        p.status = 'refunded';
+        sys(o, 'refunded');
+        note(o.buyerId, `Pinigai grąžinti: ${o.title}`, 'uzsakymas/' + o.id);
+      } else if (p.status === 'created') p.status = 'failed';
+    }
+  };
+  const sys = (o, status, by = '') => o.events.push({ status, detail: '', by, createdAt: now() }),
+    unpaid = o => o.status === 'accepted' && !!o.payRequired && !['paid', 'released'].includes(o.payment?.status);
   const shipBy = n => new Date(Date.parse(addWorkDays(now().slice(0, 10), n) + 'T00:00:00Z') + 24 * 36e5).toISOString();
-  const take = its => { for (const { l, n } of its) { if (l.status !== 'active') err(`Jau rezervuota arba neaktyvu: ${l.title}.`); if (l.stock < n) err(`Liko tik ${l.stock} vnt.: ${l.title}.`); } for (const { l, n } of its) { l.stock -= n; if (!l.stock) l.status = 'reserved'; } };
-  const oView = o => { const side = o.buyerId === cur ? 'buyer' : 'seller', other = U(side === 'buyer' ? o.sellerId : o.buyerId), l = Li(o.listingId); return { ...o, side, otherId: other.id, otherName: other.name, category: l.category, image: l.images[0]?.url }; };
-  const audit = (action, target, reason) => { text(reason, 'Sprendimo motyvas', 5, 500); log.unshift({ action, target, reason, admin: U(cur).name, createdAt: now() }); };
+  const take = its => {
+    for (const { l, n } of its) {
+      if (l.status !== 'active') err(`Jau rezervuota arba neaktyvu: ${l.title}.`);
+      if (l.stock < n) err(`Liko tik ${l.stock} vnt.: ${l.title}.`);
+    }
+    for (const { l, n } of its) {
+      l.stock -= n;
+      if (!l.stock) l.status = 'reserved';
+    }
+  };
+  const oView = o => {
+    const side = o.buyerId === cur ? 'buyer' : 'seller',
+      other = U(side === 'buyer' ? o.sellerId : o.buyerId),
+      l = Li(o.listingId);
+    return { ...o, side, otherId: other.id, otherName: other.name, category: l.category, image: l.images[0]?.url };
+  };
+  const audit = (action, target, reason) => {
+    text(reason, 'Sprendimo motyvas', 5, 500);
+    log.unshift({ action, target, reason, admin: U(cur).name, createdAt: now() });
+  };
   function order(b, buyer) {
     const items = (b.items ?? [b]).map(x => {
-      const l = Li(x.listingId), quantity = Number(x.quantity ?? 1), bad = m => { throw Object.assign(new Error(m), { listingId: l.id }); }; if (l.status !== 'active') bad('Šis skelbimas nebeaktyvus.'); if (l.sellerId === buyer) bad('Savo prekės užsisakyti negalima.');
-      if (orders.some(o => o.items.some(i => i.listingId === l.id) && o.buyerId === buyer && OPEN.includes(o.status))) bad('Šiai prekei jau turite aktyvią užklausą.'); if (quantity > l.stock) bad(`Pardavėjas turi tik ${l.stock} vnt.`);
-      const ag = quantity === 1 ? offers.find(o => o.listingId === l.id && o.buyerId === buyer && o.status === 'accepted') : null; return { listingId: l.id, title: l.title, quantity, unitCents: ag?.amountCents ?? l.priceCents, ag };
-    }), l = Li(items[0].listingId), title = l.title + (items.length > 1 ? ` ir dar ${items.length - 1}` : '');
-    const sc = F.courier.prices[b.delivery] ?? 0, lk = LOCK.find(x => x.id === b.lockerId); if (b.delivery === 'locker' && !b.old && !lk) err('Pasirinkite paštomatą.');
-    const o = { id: uid(), items: items.map(({ ag, ...x }) => x), sellerType: U(l.sellerId).sellerType, shippingCents: b.old ? 0 : sc, payRequired: !b.old && b.delivery !== 'pickup', payBy: ago(-1), listingId: l.id, buyerId: buyer, sellerId: l.sellerId, title, quantity: items.reduce((n, x) => n + x.quantity, 0), priceCents: items.reduce((n, x) => n + x.unitCents * x.quantity, 0), delivery: b.delivery, address: b.delivery === 'pickup' ? '' : lk ? lk.name : text(b.address, 'Pristatymo adresas', 5, 200), note: b.note ?? '', createdAt: now(), events: [] };
-    items.forEach(x => { if (x.ag) x.ag.status = 'used'; }); orders.unshift(o);
-    if (o.payRequired) { o.protectionCents = protectionFor(o.priceCents, F.fee); take(o.items.map(i => ({ l: Li(i.listingId), n: i.quantity }))); ev(o, 'accepted', '', buyer); o.events[0].status = 'ordered'; return o; }
-    ev(o, 'pending', '', buyer); note(l.sellerId, `Nauja pirkimo užklausa: ${title}`, 'uzsakymas/' + o.id); return o;
+        const l = Li(x.listingId),
+          quantity = Number(x.quantity ?? 1),
+          bad = m => {
+            throw Object.assign(new Error(m), { listingId: l.id });
+          };
+        if (l.status !== 'active') bad('Šis skelbimas nebeaktyvus.');
+        if (l.sellerId === buyer) bad('Savo prekės užsisakyti negalima.');
+        if (orders.some(o => o.items.some(i => i.listingId === l.id) && o.buyerId === buyer && OPEN.includes(o.status)))
+          bad('Šiai prekei jau turite aktyvią užklausą.');
+        if (quantity > l.stock) bad(`Pardavėjas turi tik ${l.stock} vnt.`);
+        const ag = quantity === 1 ? offers.find(o => o.listingId === l.id && o.buyerId === buyer && o.status === 'accepted') : null;
+        return { listingId: l.id, title: l.title, quantity, unitCents: ag?.amountCents ?? l.priceCents, ag };
+      }),
+      l = Li(items[0].listingId),
+      title = l.title + (items.length > 1 ? ` ir dar ${items.length - 1}` : '');
+    const sc = F.courier.prices[b.delivery] ?? 0,
+      lk = LOCK.find(x => x.id === b.lockerId);
+    if (b.delivery === 'locker' && !b.old && !lk) err('Pasirinkite paštomatą.');
+    const o = {
+      id: uid(),
+      items: items.map(({ ag: _ag, ...x }) => x),
+      sellerType: U(l.sellerId).sellerType,
+      shippingCents: b.old ? 0 : sc,
+      payRequired: !b.old && b.delivery !== 'pickup',
+      payBy: ago(-1),
+      listingId: l.id,
+      buyerId: buyer,
+      sellerId: l.sellerId,
+      title,
+      quantity: items.reduce((n, x) => n + x.quantity, 0),
+      priceCents: items.reduce((n, x) => n + x.unitCents * x.quantity, 0),
+      delivery: b.delivery,
+      address: b.delivery === 'pickup' ? '' : lk ? lk.name : text(b.address, 'Pristatymo adresas', 5, 200),
+      note: b.note ?? '',
+      createdAt: now(),
+      events: [],
+    };
+    items.forEach(x => {
+      if (x.ag) x.ag.status = 'used';
+    });
+    orders.unshift(o);
+    if (o.payRequired) {
+      o.protectionCents = protectionFor(o.priceCents, F.fee);
+      take(o.items.map(i => ({ l: Li(i.listingId), n: i.quantity })));
+      ev(o, 'accepted', '', buyer);
+      o.events[0].status = 'ordered';
+      return o;
+    }
+    ev(o, 'pending', '', buyer);
+    note(l.sellerId, `Nauja pirkimo užklausa: ${title}`, 'uzsakymas/' + o.id);
+    return o;
   }
   function transition(o, b) {
-    const side = o.buyerId === cur ? 'buyer' : 'seller', its = o.items.map(i => ({ l: Li(i.listingId), n: i.quantity })), a = b.action; let detail = ''; o.unpaid = unpaid(o); o.withdrawn = o.withdrawal?.status === 'declared'; if (!allowedActions(o, side).includes(a)) err('Dabar šio veiksmo atlikti negalima.');
+    const side = o.buyerId === cur ? 'buyer' : 'seller',
+      its = o.items.map(i => ({ l: Li(i.listingId), n: i.quantity })),
+      a = b.action;
+    let detail = '';
+    o.unpaid = unpaid(o);
+    o.withdrawn = o.withdrawal?.status === 'declared';
+    if (!allowedActions(o, side).includes(a)) err('Dabar šio veiksmo atlikti negalima.');
     if (a === 'accept') take(its);
-    if (a === 'ship') { const s = o.shipment ? { carrier: o.shipment.carrier, tracking: o.shipment.tracking } : cleanShipping(b); Object.assign(o, s); detail = `${s.carrier}, ${s.tracking}`; }
+    if (a === 'ship') {
+      const s = o.shipment ? { carrier: o.shipment.carrier, tracking: o.shipment.tracking } : cleanShipping(b);
+      Object.assign(o, s);
+      detail = `${s.carrier}, ${s.tracking}`;
+    }
     if (a === 'dispute') detail = o.disputeReason = text(b.reason, 'Pretenzija', 10, 1000);
-    if (a === 'cancel' && o.status === 'accepted') for (const { l, n } of its) { l.stock += n; if (l.status === 'reserved') l.status = 'active'; }
-    if (a === 'confirm') for (const { l } of its) if (!l.stock && !orders.some(x => x !== o && x.items.some(i => i.listingId === l.id) && ['accepted', 'shipped', 'disputed'].includes(x.status))) { l.status = 'sold'; closeP(l, `Parduota kitam pirkėjui: ${l.title}`, o); }
-    ev(o, nextStatus(a), detail); settle(o, o.status); note(side === 'buyer' ? o.sellerId : o.buyerId, `${ORDER_STATUS[o.status]}: ${o.title}`, 'uzsakymas/' + o.id);
+    if (a === 'cancel' && o.status === 'accepted')
+      for (const { l, n } of its) {
+        l.stock += n;
+        if (l.status === 'reserved') l.status = 'active';
+      }
+    if (a === 'confirm')
+      for (const { l } of its)
+        if (
+          !l.stock &&
+          !orders.some(x => x !== o && x.items.some(i => i.listingId === l.id) && ['accepted', 'shipped', 'disputed'].includes(x.status))
+        ) {
+          l.status = 'sold';
+          closeP(l, `Parduota kitam pirkėjui: ${l.title}`, o);
+        }
+    ev(o, nextStatus(a), detail);
+    settle(o, o.status);
+    note(side === 'buyer' ? o.sellerId : o.buyerId, `${ORDER_STATUS[o.status]}: ${o.title}`, 'uzsakymas/' + o.id);
   }
-  const say = (listingId, buyerId, from, body, h = 0) => { const seller = Li(listingId).sellerId; if (blocks.some(b => b.includes(buyerId) && b.includes(seller))) err('Su šiuo naudotoju bendrauti negalima.'); let c = convs.find(x => x.listingId === listingId && x.buyerId === buyerId); if (!c) convs.push(c = { id: uid(), listingId, buyerId, sellerId: Li(listingId).sellerId, messages: [], read: {} }); c.messages.push({ id: uid(), from, body, createdAt: ago(h) }); c.lastAt = ago(h); c.read[from] = c.messages.length; return c; };
+  const say = (listingId, buyerId, from, body, h = 0) => {
+    const seller = Li(listingId).sellerId;
+    if (blocks.some(b => b.includes(buyerId) && b.includes(seller))) err('Su šiuo naudotoju bendrauti negalima.');
+    let c = convs.find(x => x.listingId === listingId && x.buyerId === buyerId);
+    if (!c) convs.push((c = { id: uid(), listingId, buyerId, sellerId: Li(listingId).sellerId, messages: [], read: {} }));
+    c.messages.push({ id: uid(), from, body, createdAt: ago(h) });
+    c.lastAt = ago(h);
+    c.read[from] = c.messages.length;
+    return c;
+  };
   // Pradinė būsena: keli jau vykstantys procesai, kad būtų ką pamatyti.
   const by = t => listings.find(l => l.title.startsWith(t)).id;
-  say(by('Miesto dviratis'), 'ruta', 'ruta', 'Labas! Ar dviratis dar parduodamas?', 5); say(by('Miesto dviratis'), 'ruta', 'jonas', 'Taip, galite atvažiuoti apžiūrėti šeštadienį.', 4);
-  { const o = order({ listingId: by('Belaidės'), delivery: 'locker', lockerId: 'T11', note: 'Ar yra visi antgaliai?' }, 'jonas'); o.events[0].createdAt = ago(2); o.payment = { status: 'paid', amountCents: o.priceCents + o.shippingCents + o.protectionCents }; sys(o, 'paid', 'jonas'); o.shipBy = shipBy(5); note(o.sellerId, `Jūsų prekę nupirko ir apmokėjo. Išsiųskite per 5 darbo dienas: ${o.title}`, 'uzsakymas/' + o.id); }
-  { cur = 'dirbtuve'; const o = order({ old: true, listingId: by('Medinių'), delivery: 'locker', address: 'Vilnius, paštomatas Antakalnyje' }, 'ruta'); transition(o, { action: 'accept' }); transition(o, { action: 'ship', carrier: 'Pavyzdinis vežėjas', tracking: 'DEMO-0001' }); cur = 'ruta'; }
-  reports.push({ id: uid(), listingId: by('Reguliuojami'), reason: 'Klaidinanti informacija', detail: 'Nuotraukos neatitinka aprašymo.', by: 'ruta', createdAt: ago(9), status: 'open' });
+  say(by('Miesto dviratis'), 'ruta', 'ruta', 'Labas! Ar dviratis dar parduodamas?', 5);
+  say(by('Miesto dviratis'), 'ruta', 'jonas', 'Taip, galite atvažiuoti apžiūrėti šeštadienį.', 4);
+  {
+    const o = order({ listingId: by('Belaidės'), delivery: 'locker', lockerId: 'T11', note: 'Ar yra visi antgaliai?' }, 'jonas');
+    o.events[0].createdAt = ago(2);
+    o.payment = { status: 'paid', amountCents: o.priceCents + o.shippingCents + o.protectionCents };
+    sys(o, 'paid', 'jonas');
+    o.shipBy = shipBy(5);
+    note(o.sellerId, `Jūsų prekę nupirko ir apmokėjo. Išsiųskite per 5 darbo dienas: ${o.title}`, 'uzsakymas/' + o.id);
+  }
+  {
+    cur = 'dirbtuve';
+    const o = order({ old: true, listingId: by('Medinių'), delivery: 'locker', address: 'Vilnius, paštomatas Antakalnyje' }, 'ruta');
+    transition(o, { action: 'accept' });
+    transition(o, { action: 'ship', carrier: 'Pavyzdinis vežėjas', tracking: 'DEMO-0001' });
+    cur = 'ruta';
+  }
+  reports.push({
+    id: uid(),
+    listingId: by('Reguliuojami'),
+    reason: 'Klaidinanti informacija',
+    detail: 'Nuotraukos neatitinka aprašymo.',
+    by: 'ruta',
+    createdAt: ago(9),
+    status: 'open',
+  });
 
-  const sView = s => ({ ...s, followers: s.followers.size, city: U(s.id).city, sellerType: U(s.id).sellerType, listings: listings.filter(l => l.sellerId === s.id && l.status === 'active').length, rating: rate(s.id).rating });
+  const sView = s => ({
+    ...s,
+    followers: s.followers.size,
+    city: U(s.id).city,
+    sellerType: U(s.id).sellerType,
+    listings: listings.filter(l => l.sellerId === s.id && l.status === 'active').length,
+    rating: rate(s.id).rating,
+  });
   const R = [
-    ['GET', /^\/me$/, () => ({ user: { ...U(cur) }, unread: { notifications: notes.filter(n => n.userId === cur && !n.read).length, messages: convs.filter(c => [c.buyerId, c.sellerId].includes(cur) && c.messages.length > (c.read[cur] ?? 0) && c.messages.at(-1).from !== cur).length, cart: Object.keys(carts[cur] ?? {}).length } })],
-    ['PATCH', /^\/me$/, (_, b) => { const { name, city, phone, sellerType, companyName, companyCode, businessAddress, emailNotify } = b; if (sellerType !== 'private') text(businessAddress, 'Veiklos adresas', 5, 200); Object.assign(U(cur), { name: text(name, 'Vardas', 2, 60), city, phone, sellerType, companyName, companyCode, businessAddress, emailNotify }); return {}; }],
-    ['POST', /^\/me\/away$/, (_, b) => { const u = U(cur), ls = listings.filter(l => l.sellerId === cur), act = ls.filter(l => l.status === 'active'), wait = l => orders.some(o => o.status === 'pending' && o.items.some(i => i.listingId === l.id)); if (b.on) { u.awaySince ??= now(); const h = act.filter(l => !wait(l)); h.forEach(l => { l.status = 'hidden'; l.away = true; }); return { changed: h.length, kept: act.length - h.length }; } const back = ls.filter(l => l.away && l.status === 'hidden' && l.stock > 0); back.forEach(l => { l.status = 'active'; }); ls.forEach(l => { l.away = false; }); u.awaySince = null; return { changed: back.length, kept: 0 }; }],
-    ['GET', /^\/balance$/, () => { const x = orders.filter(o => o.sellerId === cur && ['paid', 'released', 'refunded'].includes(o.payment?.status)), sum = s => x.filter(o => o.payment.status === s).reduce((a, o) => a + o.priceCents, 0); return { held: sum('paid'), released: sum('released'), items: x.map(o => ({ id: o.id, title: o.title, status: o.payment.status, payoutCents: o.priceCents, updatedAt: o.updatedAt })) }; }],
-    ['GET', /^\/for-me$/, () => { const cats = new Set(listings.filter(l => l.favs.has(cur)).map(l => l.category)), fol = new Set(shops.filter(s => s.followers.has(cur)).map(s => s.id)); return { items: listings.filter(l => l.status === 'active' && l.sellerId !== cur && !l.favs.has(cur) && (cats.has(l.category) || fol.has(l.sellerId))).slice(0, 8).map(mini) }; }],
-    ['GET', /^\/listings$/, (_, b, p) => {
-      let x = listings.filter(l => p.get('mine') ? l.sellerId === cur && (l.status !== 'removed' || l.removalReason) : p.get('fav') ? l.favs.has(cur) && !['hidden', 'removed'].includes(l.status) : l.status === 'active' && U(l.sellerId).status === 'active');
-      const words = fold(p.get('q') ?? '').split(/\s+/).filter(Boolean); x = x.filter(l => words.every(w => fold(l.title + ' ' + l.description).includes(w)));
-      for (const k of ['category', 'sub', 'condition']) if (p.get(k)) x = x.filter(l => l[k] === p.get(k)); if (p.get('seller')) x = x.filter(l => l.sellerId === p.get('seller')); if (p.get('city')) x = x.filter(l => fold(l.city).startsWith(fold(p.get('city'))));
-      if (p.get('delivery')) x = x.filter(l => l.delivery.includes(p.get('delivery')));
-      for (const a of attrsFor(p.get('category'), p.get('sub'))) { const v = p.get('a_' + a.k), lo = p.get(`a_${a.k}_min`), hi = p.get(`a_${a.k}_max`); if (v) x = x.filter(l => fold(l.attrs[a.k] ?? '').includes(fold(v))); if (lo) x = x.filter(l => l.attrs[a.k] >= +lo); if (hi) x = x.filter(l => l.attrs[a.k] <= +hi); }
-      if (p.get('min')) x = x.filter(l => l.priceCents >= p.get('min') * 100); if (p.get('max')) x = x.filter(l => l.priceCents <= p.get('max') * 100);
-      x.sort((a, c) => p.get('sort') === 'cheap' ? a.priceCents - c.priceCents : p.get('sort') === 'dear' ? c.priceCents - a.priceCents : c.createdAt.localeCompare(a.createdAt));
-      return { items: x.map(l => ({ ...mini(l), views: l.views, away: l.away })), total: x.length, page: 1, pages: 1 };
-    }],
-    ['POST', /^\/listings$/, (_, b) => { const l = { id: uid(), ...cleanListing(b), multi: b.stock > 1, sellerId: cur, status: 'active', images: [], favs: new Set(), views: 0, expiresAt: ago(-1440), createdAt: now() }; listings.unshift(l); return { id: l.id }; }],
-    ['GET', /^\/listings\/(\w+)$/, id => { const l = Li(id), s = U(l.sellerId), own = s.id === cur; if (!own && U(cur).role !== 'admin' && ['hidden', 'removed'].includes(l.status)) err('Skelbimas nerastas arba nebeaktyvus.'); return { listing: { ...mini(l), description: l.description, attrs: l.attrs, lowestBefore: l.lowestBefore ?? null, multi: l.multi, allowOffers: l.allowOffers, shopSlug: shops.find(s => s.id === l.sellerId)?.slug, offer: offers.find(o => o.listingId === id && o.buyerId === cur && ['pending', 'countered', 'accepted'].includes(o.status)) ?? null, views: l.views, expiresAt: l.expiresAt, removalReason: l.removalReason, appeal: appeals.findLast(a => a.listingId === id), images: [...l.images], own, sellerId: s.id, sellerName: s.name, sellerType: s.sellerType, companyName: s.companyName, companyCode: s.companyCode, businessAddress: s.businessAddress, businessEmail: s.sellerType === 'private' ? null : s.email, hasPhone: !!s.phone, ...rate(s.id), openOrderId: orders.find(o => o.items.some(i => i.listingId === id) && o.buyerId === cur && OPEN.includes(o.status))?.id } }; }],
-    ['PATCH', /^\/listings\/(\w+)$/, (id, b) => { const l = Li(id), was = Math.min(l.priceCents, l.lowestBefore ?? Infinity); Object.assign(l, cleanListing(b)); l.lowestBefore = was > l.priceCents ? was : null; return { id }; }],
-    ['POST', /^\/listings\/import$/, (_, b) => { b.items.map(cleanListing).forEach(x => listings.unshift({ id: uid(), ...x, multi: x.stock > 1, sellerId: cur, status: b.publish ? 'active' : 'hidden', images: [], favs: new Set(), views: 0, expiresAt: ago(-1440), createdAt: now() })); return { added: b.items.length }; }],
+    [
+      'GET',
+      /^\/me$/,
+      () => ({
+        user: { ...U(cur) },
+        unread: {
+          notifications: notes.filter(n => n.userId === cur && !n.read).length,
+          messages: convs.filter(
+            c => [c.buyerId, c.sellerId].includes(cur) && c.messages.length > (c.read[cur] ?? 0) && c.messages.at(-1).from !== cur,
+          ).length,
+          cart: Object.keys(carts[cur] ?? {}).length,
+        },
+      }),
+    ],
+    [
+      'PATCH',
+      /^\/me$/,
+      (_, b) => {
+        const { name, city, phone, sellerType, companyName, companyCode, businessAddress, emailNotify } = b;
+        if (sellerType !== 'private') text(businessAddress, 'Veiklos adresas', 5, 200);
+        Object.assign(U(cur), {
+          name: text(name, 'Vardas', 2, 60),
+          city,
+          phone,
+          sellerType,
+          companyName,
+          companyCode,
+          businessAddress,
+          emailNotify,
+        });
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/me\/away$/,
+      (_, b) => {
+        const u = U(cur),
+          ls = listings.filter(l => l.sellerId === cur),
+          act = ls.filter(l => l.status === 'active'),
+          wait = l => orders.some(o => o.status === 'pending' && o.items.some(i => i.listingId === l.id));
+        if (b.on) {
+          u.awaySince ??= now();
+          const h = act.filter(l => !wait(l));
+          h.forEach(l => {
+            l.status = 'hidden';
+            l.away = true;
+          });
+          return { changed: h.length, kept: act.length - h.length };
+        }
+        const back = ls.filter(l => l.away && l.status === 'hidden' && l.stock > 0);
+        back.forEach(l => {
+          l.status = 'active';
+        });
+        ls.forEach(l => {
+          l.away = false;
+        });
+        u.awaySince = null;
+        return { changed: back.length, kept: 0 };
+      },
+    ],
+    [
+      'GET',
+      /^\/balance$/,
+      () => {
+        const x = orders.filter(o => o.sellerId === cur && ['paid', 'released', 'refunded'].includes(o.payment?.status)),
+          sum = s => x.filter(o => o.payment.status === s).reduce((a, o) => a + o.priceCents, 0);
+        return {
+          held: sum('paid'),
+          released: sum('released'),
+          items: x.map(o => ({ id: o.id, title: o.title, status: o.payment.status, payoutCents: o.priceCents, updatedAt: o.updatedAt })),
+        };
+      },
+    ],
+    [
+      'GET',
+      /^\/for-me$/,
+      () => {
+        const cats = new Set(listings.filter(l => l.favs.has(cur)).map(l => l.category)),
+          fol = new Set(shops.filter(s => s.followers.has(cur)).map(s => s.id));
+        return {
+          items: listings
+            .filter(l => l.status === 'active' && l.sellerId !== cur && !l.favs.has(cur) && (cats.has(l.category) || fol.has(l.sellerId)))
+            .slice(0, 8)
+            .map(mini),
+        };
+      },
+    ],
+    [
+      'GET',
+      /^\/listings$/,
+      (_, b, p) => {
+        let x = listings.filter(l =>
+          p.get('mine')
+            ? l.sellerId === cur && (l.status !== 'removed' || l.removalReason)
+            : p.get('fav')
+              ? l.favs.has(cur) && !['hidden', 'removed'].includes(l.status)
+              : l.status === 'active' && U(l.sellerId).status === 'active',
+        );
+        const words = fold(p.get('q') ?? '')
+          .split(/\s+/)
+          .filter(Boolean);
+        x = x.filter(l => words.every(w => fold(l.title + ' ' + l.description).includes(w)));
+        for (const k of ['category', 'sub', 'condition']) if (p.get(k)) x = x.filter(l => l[k] === p.get(k));
+        if (p.get('seller')) x = x.filter(l => l.sellerId === p.get('seller'));
+        if (p.get('city')) x = x.filter(l => fold(l.city).startsWith(fold(p.get('city'))));
+        if (p.get('delivery')) x = x.filter(l => l.delivery.includes(p.get('delivery')));
+        for (const a of attrsFor(p.get('category'), p.get('sub'))) {
+          const v = p.get('a_' + a.k),
+            lo = p.get(`a_${a.k}_min`),
+            hi = p.get(`a_${a.k}_max`);
+          if (v) x = x.filter(l => fold(l.attrs[a.k] ?? '').includes(fold(v)));
+          if (lo) x = x.filter(l => l.attrs[a.k] >= +lo);
+          if (hi) x = x.filter(l => l.attrs[a.k] <= +hi);
+        }
+        if (p.get('min')) x = x.filter(l => l.priceCents >= p.get('min') * 100);
+        if (p.get('max')) x = x.filter(l => l.priceCents <= p.get('max') * 100);
+        x.sort((a, c) =>
+          p.get('sort') === 'cheap'
+            ? a.priceCents - c.priceCents
+            : p.get('sort') === 'dear'
+              ? c.priceCents - a.priceCents
+              : c.createdAt.localeCompare(a.createdAt),
+        );
+        return { items: x.map(l => ({ ...mini(l), views: l.views, away: l.away })), total: x.length, page: 1, pages: 1 };
+      },
+    ],
+    [
+      'POST',
+      /^\/listings$/,
+      (_, b) => {
+        const l = {
+          id: uid(),
+          ...cleanListing(b),
+          multi: b.stock > 1,
+          sellerId: cur,
+          status: 'active',
+          images: [],
+          favs: new Set(),
+          views: 0,
+          expiresAt: ago(-1440),
+          createdAt: now(),
+        };
+        listings.unshift(l);
+        return { id: l.id };
+      },
+    ],
+    [
+      'GET',
+      /^\/listings\/(\w+)$/,
+      id => {
+        const l = Li(id),
+          s = U(l.sellerId),
+          own = s.id === cur;
+        if (!own && U(cur).role !== 'admin' && ['hidden', 'removed'].includes(l.status)) err('Skelbimas nerastas arba nebeaktyvus.');
+        return {
+          listing: {
+            ...mini(l),
+            description: l.description,
+            attrs: l.attrs,
+            lowestBefore: l.lowestBefore ?? null,
+            multi: l.multi,
+            allowOffers: l.allowOffers,
+            shopSlug: shops.find(s => s.id === l.sellerId)?.slug,
+            offer:
+              offers.find(o => o.listingId === id && o.buyerId === cur && ['pending', 'countered', 'accepted'].includes(o.status)) ?? null,
+            views: l.views,
+            expiresAt: l.expiresAt,
+            removalReason: l.removalReason,
+            appeal: appeals.findLast(a => a.listingId === id),
+            images: [...l.images],
+            own,
+            sellerId: s.id,
+            sellerName: s.name,
+            sellerType: s.sellerType,
+            companyName: s.companyName,
+            companyCode: s.companyCode,
+            businessAddress: s.businessAddress,
+            businessEmail: s.sellerType === 'private' ? null : s.email,
+            hasPhone: !!s.phone,
+            ...rate(s.id),
+            openOrderId: orders.find(o => o.items.some(i => i.listingId === id) && o.buyerId === cur && OPEN.includes(o.status))?.id,
+          },
+        };
+      },
+    ],
+    [
+      'PATCH',
+      /^\/listings\/(\w+)$/,
+      (id, b) => {
+        const l = Li(id),
+          was = Math.min(l.priceCents, l.lowestBefore ?? Infinity);
+        Object.assign(l, cleanListing(b));
+        l.lowestBefore = was > l.priceCents ? was : null;
+        return { id };
+      },
+    ],
+    [
+      'POST',
+      /^\/listings\/import$/,
+      (_, b) => {
+        b.items.map(cleanListing).forEach(x =>
+          listings.unshift({
+            id: uid(),
+            ...x,
+            multi: x.stock > 1,
+            sellerId: cur,
+            status: b.publish ? 'active' : 'hidden',
+            images: [],
+            favs: new Set(),
+            views: 0,
+            expiresAt: ago(-1440),
+            createdAt: now(),
+          }),
+        );
+        return { added: b.items.length };
+      },
+    ],
     ['GET', /^\/listings\/(\w+)\/phone$/, id => ({ phone: U(Li(id).sellerId).phone })],
-    ['POST', /^\/listings\/(\w+)\/status$/, (id, b) => { const l = Li(id); l.away = false; if (orders.some(o => o.items.some(i => i.listingId === id) && o.status === 'completed') && b.status !== 'removed' && !l.multi) err('Prekė jau parduota per SKELBORĄ.'); l.status = b.status; if (b.status === 'active') l.expiresAt = ago(-1440); if (b.status !== 'active') closeP(l, 'Pardavėjas nebeparduoda šios prekės'); return {}; }],
-    ['POST', /^\/listings\/(\w+)\/images$/, (id, blob) => { const i = { id: uid(), url: URL.createObjectURL(blob) }; Li(id).images.push(i); return i; }],
-    ['DELETE', /^\/listings\/(\w+)\/images\/(\w+)$/, (id, b, p, k) => { const l = Li(id); l.images = l.images.filter(i => i.id !== k); return {}; }],
-    ['PUT', /^\/favorites\/(\w+)$/, id => { Li(id).favs.add(cur); return {}; }], ['DELETE', /^\/favorites\/(\w+)$/, id => { Li(id).favs.delete(cur); return {}; }],
-    ['GET', /^\/listings\/(\w+)\/similar$/, id => ({ items: listings.filter(l => l.id !== id && l.category === Li(id).category && l.status === 'active').slice(0, 5).map(mini) })],
-    ['PUT', /^\/listings\/(\w+)\/images\/(\w+)\/main$/, (id, b, p, k) => { const m = Li(id).images; m.unshift(...m.splice(m.findIndex(i => i.id === k), 1)); return {}; }],
-    ['POST', /^\/listings\/(\w+)\/appeal$/, (id, b) => { appeals.push({ id: uid(), by: cur, listingId: id, body: text(b.text, 'Apeliacija', 10, 2000), status: 'open', createdAt: now() }); return {}; }],
-    ['POST', /^\/admin\/appeals\/(\w+)$/, (id, b) => { const a = appeals.find(x => x.id === id), l = Li(a.listingId); audit(b.accepted ? 'Apeliacija patenkinta' : 'Apeliacija atmesta', U(a.by).name, b.reason); a.status = b.accepted ? 'accepted' : 'rejected'; a.resolution = b.reason; if (b.accepted) { l.status = 'active'; l.removalReason = ''; } note(a.by, `Apeliacija ${b.accepted ? 'patenkinta' : 'atmesta'}. Motyvas: ${b.reason}`, 'skelbimas/' + l.id); return {}; }],
-    ['POST', /^\/listings\/(\w+)\/stock$/, (id, b) => { const l = Li(id); l.stock = b.stock; if (['sold', 'reserved'].includes(l.status)) l.status = 'active'; return {}; }],
-    ['GET', /^\/offers$/, (_, b, p) => { const side = p.get('side'); return { items: offers.filter(o => o[side + 'Id'] === cur).map(o => { const l = Li(o.listingId), u = U(side === 'buyer' ? o.sellerId : o.buyerId); return { ...o, title: l.title, category: l.category, priceCents: l.priceCents, image: l.images[0]?.url, otherName: u.name, actions: offerActions(o.status, side) }; }) }; }],
-    ['POST', /^\/listings\/(\w+)\/offers$/, (id, b) => { const l = Li(id); if (b.amountCents >= l.priceCents) err('Siūlykite mažiau nei skelbimo kaina.'); offers.unshift({ id: uid(), listingId: id, buyerId: cur, sellerId: l.sellerId, amountCents: b.amountCents, status: 'pending', expiresAt: ago(-72) }); note(l.sellerId, `Siūloma kaina ${(b.amountCents / 100).toFixed(2).replace('.', ',')} €: ${l.title}`, 'pasiulymai?side=seller'); return {}; }],
-    ['POST', /^\/offers\/(\w+)\/actions$/, (id, b) => { const o = offers.find(x => x.id === id), l = Li(o.listingId), seller = o.sellerId === cur; if (b.action === 'counter') { if (!(b.amountCents > o.amountCents && b.amountCents < l.priceCents)) err('Jūsų kaina turi būti tarp pasiūlytos ir skelbimo kainos.'); o.amountCents = b.amountCents; } o.status = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn', counter: 'countered' }[b.action]; o.expiresAt = ago(-48); note(seller ? o.buyerId : o.sellerId, `${OFFER_STATUS[o.status]}: ${l.title}`, seller ? 'skelbimas/' + l.id : 'pasiulymai?side=seller'); return {}; }],
-    ['GET', /^\/cart$/, () => ({ items: Object.entries(carts[cur] ?? {}).map(([id, quantity]) => { const l = Li(id); return { ...mini(l), multi: l.multi, quantity, sellerId: l.sellerId, sellerName: U(l.sellerId).name, available: l.status === 'active' && l.stock >= quantity, agreedCents: offers.find(o => o.listingId === id && o.buyerId === cur && o.status === 'accepted')?.amountCents }; }) })],
-    ['PUT', /^\/cart\/(\w+)$/, (id, b) => { (carts[cur] ??= {})[id] = b.quantity; return {}; }], ['DELETE', /^\/cart\/(\w+)$/, id => { delete carts[cur]?.[id]; return {}; }],
-    ['POST', /^\/cart\/checkout$/, (_, b) => {
-      const results = [], groups = new Map(); for (const x of b.items) { const k = `${Li(x.listingId).sellerId} ${x.delivery}`; groups.set(k, [...(groups.get(k) ?? []), x]); }
-      for (let g of groups.values()) while (g.length) try { const made = order({ ...g[0], items: g }, cur), orderId = made.id; g.forEach(x => { delete carts[cur][x.listingId]; results.push({ listingId: x.listingId, orderId, pay: made.payRequired }); }); break; } catch (e) { const out = e.listingId ? g.filter(x => x.listingId === e.listingId) : g; out.forEach(x => results.push({ listingId: x.listingId, error: e.message })); g = g.filter(x => !out.includes(x)); }
-      return { results };
-    }],
-    ['GET', /^\/shops$/, (_, b, p) => { const x = shops.map(sView).filter(s => fold(s.name + ' ' + s.about).includes(fold(p.get('q') ?? '')) && fold(s.city).startsWith(fold(p.get('city') ?? '')) && (!p.get('field') || s.field === p.get('field')) && (!p.get('type') || s.sellerType === p.get('type'))); return { items: x, total: x.length, page: 1, pages: 1 }; }],
-    ['GET', /^\/shops\/([\w-]+)$/, slug => { const s = shops.find(x => x.slug === slug) ?? err('Parduotuvė nerasta.'); return { shop: { ...sView(s), companyName: U(s.id).companyName, companyCode: U(s.id).companyCode, following: s.followers.has(cur), own: s.id === cur } }; }],
+    [
+      'POST',
+      /^\/listings\/(\w+)\/status$/,
+      (id, b) => {
+        const l = Li(id);
+        l.away = false;
+        if (orders.some(o => o.items.some(i => i.listingId === id) && o.status === 'completed') && b.status !== 'removed' && !l.multi)
+          err('Prekė jau parduota per SKELBORĄ.');
+        l.status = b.status;
+        if (b.status === 'active') l.expiresAt = ago(-1440);
+        if (b.status !== 'active') closeP(l, 'Pardavėjas nebeparduoda šios prekės');
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/listings\/(\w+)\/images$/,
+      (id, blob) => {
+        const i = { id: uid(), url: URL.createObjectURL(blob) };
+        Li(id).images.push(i);
+        return i;
+      },
+    ],
+    [
+      'DELETE',
+      /^\/listings\/(\w+)\/images\/(\w+)$/,
+      (id, b, p, k) => {
+        const l = Li(id);
+        l.images = l.images.filter(i => i.id !== k);
+        return {};
+      },
+    ],
+    [
+      'PUT',
+      /^\/favorites\/(\w+)$/,
+      id => {
+        Li(id).favs.add(cur);
+        return {};
+      },
+    ],
+    [
+      'DELETE',
+      /^\/favorites\/(\w+)$/,
+      id => {
+        Li(id).favs.delete(cur);
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/listings\/(\w+)\/similar$/,
+      id => ({
+        items: listings
+          .filter(l => l.id !== id && l.category === Li(id).category && l.status === 'active')
+          .slice(0, 5)
+          .map(mini),
+      }),
+    ],
+    [
+      'PUT',
+      /^\/listings\/(\w+)\/images\/(\w+)\/main$/,
+      (id, b, p, k) => {
+        const m = Li(id).images;
+        m.unshift(
+          ...m.splice(
+            m.findIndex(i => i.id === k),
+            1,
+          ),
+        );
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/listings\/(\w+)\/appeal$/,
+      (id, b) => {
+        appeals.push({ id: uid(), by: cur, listingId: id, body: text(b.text, 'Apeliacija', 10, 2000), status: 'open', createdAt: now() });
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/admin\/appeals\/(\w+)$/,
+      (id, b) => {
+        const a = appeals.find(x => x.id === id),
+          l = Li(a.listingId);
+        audit(b.accepted ? 'Apeliacija patenkinta' : 'Apeliacija atmesta', U(a.by).name, b.reason);
+        a.status = b.accepted ? 'accepted' : 'rejected';
+        a.resolution = b.reason;
+        if (b.accepted) {
+          l.status = 'active';
+          l.removalReason = '';
+        }
+        note(a.by, `Apeliacija ${b.accepted ? 'patenkinta' : 'atmesta'}. Motyvas: ${b.reason}`, 'skelbimas/' + l.id);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/listings\/(\w+)\/stock$/,
+      (id, b) => {
+        const l = Li(id);
+        l.stock = b.stock;
+        if (['sold', 'reserved'].includes(l.status)) l.status = 'active';
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/offers$/,
+      (_, b, p) => {
+        const side = p.get('side');
+        return {
+          items: offers
+            .filter(o => o[side + 'Id'] === cur)
+            .map(o => {
+              const l = Li(o.listingId),
+                u = U(side === 'buyer' ? o.sellerId : o.buyerId);
+              return {
+                ...o,
+                title: l.title,
+                category: l.category,
+                priceCents: l.priceCents,
+                image: l.images[0]?.url,
+                otherName: u.name,
+                actions: offerActions(o.status, side),
+              };
+            }),
+        };
+      },
+    ],
+    [
+      'POST',
+      /^\/listings\/(\w+)\/offers$/,
+      (id, b) => {
+        const l = Li(id);
+        if (b.amountCents >= l.priceCents) err('Siūlykite mažiau nei skelbimo kaina.');
+        offers.unshift({
+          id: uid(),
+          listingId: id,
+          buyerId: cur,
+          sellerId: l.sellerId,
+          amountCents: b.amountCents,
+          status: 'pending',
+          expiresAt: ago(-72),
+        });
+        note(l.sellerId, `Siūloma kaina ${(b.amountCents / 100).toFixed(2).replace('.', ',')} €: ${l.title}`, 'pasiulymai?side=seller');
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/offers\/(\w+)\/actions$/,
+      (id, b) => {
+        const o = offers.find(x => x.id === id),
+          l = Li(o.listingId),
+          seller = o.sellerId === cur;
+        if (b.action === 'counter') {
+          if (!(b.amountCents > o.amountCents && b.amountCents < l.priceCents))
+            err('Jūsų kaina turi būti tarp pasiūlytos ir skelbimo kainos.');
+          o.amountCents = b.amountCents;
+        }
+        o.status = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn', counter: 'countered' }[b.action];
+        o.expiresAt = ago(-48);
+        note(
+          seller ? o.buyerId : o.sellerId,
+          `${OFFER_STATUS[o.status]}: ${l.title}`,
+          seller ? 'skelbimas/' + l.id : 'pasiulymai?side=seller',
+        );
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/cart$/,
+      () => ({
+        items: Object.entries(carts[cur] ?? {}).map(([id, quantity]) => {
+          const l = Li(id);
+          return {
+            ...mini(l),
+            multi: l.multi,
+            quantity,
+            sellerId: l.sellerId,
+            sellerName: U(l.sellerId).name,
+            available: l.status === 'active' && l.stock >= quantity,
+            agreedCents: offers.find(o => o.listingId === id && o.buyerId === cur && o.status === 'accepted')?.amountCents,
+          };
+        }),
+      }),
+    ],
+    [
+      'PUT',
+      /^\/cart\/(\w+)$/,
+      (id, b) => {
+        (carts[cur] ??= {})[id] = b.quantity;
+        return {};
+      },
+    ],
+    [
+      'DELETE',
+      /^\/cart\/(\w+)$/,
+      id => {
+        delete carts[cur]?.[id];
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/cart\/checkout$/,
+      (_, b) => {
+        const results = [],
+          groups = new Map();
+        for (const x of b.items) {
+          const k = `${Li(x.listingId).sellerId} ${x.delivery}`;
+          groups.set(k, [...(groups.get(k) ?? []), x]);
+        }
+        for (let g of groups.values())
+          while (g.length)
+            try {
+              const made = order({ ...g[0], items: g }, cur),
+                orderId = made.id;
+              g.forEach(x => {
+                delete carts[cur][x.listingId];
+                results.push({ listingId: x.listingId, orderId, pay: made.payRequired });
+              });
+              break;
+            } catch (e) {
+              const out = e.listingId ? g.filter(x => x.listingId === e.listingId) : g;
+              out.forEach(x => results.push({ listingId: x.listingId, error: e.message }));
+              g = g.filter(x => !out.includes(x));
+            }
+        return { results };
+      },
+    ],
+    [
+      'GET',
+      /^\/shops$/,
+      (_, b, p) => {
+        const x = shops
+          .map(sView)
+          .filter(
+            s =>
+              fold(s.name + ' ' + s.about).includes(fold(p.get('q') ?? '')) &&
+              fold(s.city).startsWith(fold(p.get('city') ?? '')) &&
+              (!p.get('field') || s.field === p.get('field')) &&
+              (!p.get('type') || s.sellerType === p.get('type')),
+          );
+        return { items: x, total: x.length, page: 1, pages: 1 };
+      },
+    ],
+    [
+      'GET',
+      /^\/shops\/([\w-]+)$/,
+      slug => {
+        const s = shops.find(x => x.slug === slug) ?? err('Parduotuvė nerasta.');
+        return {
+          shop: {
+            ...sView(s),
+            companyName: U(s.id).companyName,
+            companyCode: U(s.id).companyCode,
+            following: s.followers.has(cur),
+            own: s.id === cur,
+          },
+        };
+      },
+    ],
     ['GET', /^\/me\/shop$/, () => ({ shop: shops.find(s => s.id === cur) ?? null })],
-    ['PUT', /^\/me\/shop$/, (_, b) => { let s = shops.find(x => x.id === cur); const v = { name: text(b.name, 'Pavadinimas', 2, 60), about: text(b.about, 'Aprašymas', 20, 2000), field: b.field, website: b.website ? 'https://' + b.website.replace(/^https?:\/\//, '') : '' }; if (s) Object.assign(s, v); else shops.push(s = { id: cur, slug: fold(v.name).replace(/[^a-z0-9]+/g, '-'), followers: new Set(), ...v }); return { slug: s.slug }; }],
-    ['POST', /^\/me\/shop\/logo$/, (_, blob) => { shops.find(s => s.id === cur).logo = URL.createObjectURL(blob); return {}; }],
-    ['PUT', /^\/follows\/(\w+)$/, id => { shops.find(s => s.id === id).followers.add(cur); return {}; }], ['DELETE', /^\/follows\/(\w+)$/, id => { shops.find(s => s.id === id).followers.delete(cur); return {}; }],
-    ['GET', /^\/searches$/, () => ({ items: searches.filter(s => s.by === cur) })], ['DELETE', /^\/searches\/(\w+)$/, id => { searches.splice(searches.findIndex(s => s.id === id), 1); return {}; }],
-    ['POST', /^\/searches$/, (_, b) => { const p = new URLSearchParams(b.query); searches.unshift({ id: uid(), by: cur, query: b.query, label: [p.get('q'), CATEGORIES[p.get('category')], p.get('city')].filter(Boolean).join(', ') || 'Filtruoti skelbimai' }); return {}; }],
-    ['GET', /^\/blocks$/, () => ({ items: blocks.filter(b => b[0] === cur).map(b => U(b[1])) })], ['PUT', /^\/blocks\/(\w+)$/, id => { blocks.push([cur, id]); return {}; }], ['DELETE', /^\/blocks\/(\w+)$/, id => { blocks.splice(blocks.findIndex(b => b[0] === cur && b[1] === id), 1); return {}; }],
-    ['GET', /^\/users\/(\w+)$/, id => ({ user: { ...U(id), away: !!U(id).awaySince, ...rate(id), blocked: blocks.some(b => b[0] === cur && b[1] === id) }, reviews: reviews.filter(r => r.sellerId === id && !r.hidden).map(r => ({ ...r, author: U(r.by).name })) })],
-    ['GET', /^\/conversations$/, () => ({ items: convs.filter(c => [c.buyerId, c.sellerId].includes(cur)).sort((a, b) => b.lastAt.localeCompare(a.lastAt)).map(c => { const l = Li(c.listingId), m = c.messages.at(-1); return { id: c.id, title: l.title, category: l.category, image: l.images[0]?.url, lastAt: c.lastAt, otherName: U(c.buyerId === cur ? c.sellerId : c.buyerId).name, last: m.body, lastMine: m.from === cur, unread: m.from !== cur && c.messages.length > (c.read[cur] ?? 0) }; }) })],
+    [
+      'PUT',
+      /^\/me\/shop$/,
+      (_, b) => {
+        let s = shops.find(x => x.id === cur);
+        const v = {
+          name: text(b.name, 'Pavadinimas', 2, 60),
+          about: text(b.about, 'Aprašymas', 20, 2000),
+          field: b.field,
+          website: b.website ? 'https://' + b.website.replace(/^https?:\/\//, '') : '',
+        };
+        if (s) Object.assign(s, v);
+        else shops.push((s = { id: cur, slug: fold(v.name).replace(/[^a-z0-9]+/g, '-'), followers: new Set(), ...v }));
+        return { slug: s.slug };
+      },
+    ],
+    [
+      'POST',
+      /^\/me\/shop\/logo$/,
+      (_, blob) => {
+        shops.find(s => s.id === cur).logo = URL.createObjectURL(blob);
+        return {};
+      },
+    ],
+    [
+      'PUT',
+      /^\/follows\/(\w+)$/,
+      id => {
+        shops.find(s => s.id === id).followers.add(cur);
+        return {};
+      },
+    ],
+    [
+      'DELETE',
+      /^\/follows\/(\w+)$/,
+      id => {
+        shops.find(s => s.id === id).followers.delete(cur);
+        return {};
+      },
+    ],
+    ['GET', /^\/searches$/, () => ({ items: searches.filter(s => s.by === cur) })],
+    [
+      'DELETE',
+      /^\/searches\/(\w+)$/,
+      id => {
+        searches.splice(
+          searches.findIndex(s => s.id === id),
+          1,
+        );
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/searches$/,
+      (_, b) => {
+        const p = new URLSearchParams(b.query);
+        searches.unshift({
+          id: uid(),
+          by: cur,
+          query: b.query,
+          label: [p.get('q'), CATEGORIES[p.get('category')], p.get('city')].filter(Boolean).join(', ') || 'Filtruoti skelbimai',
+        });
+        return {};
+      },
+    ],
+    ['GET', /^\/blocks$/, () => ({ items: blocks.filter(b => b[0] === cur).map(b => U(b[1])) })],
+    [
+      'PUT',
+      /^\/blocks\/(\w+)$/,
+      id => {
+        blocks.push([cur, id]);
+        return {};
+      },
+    ],
+    [
+      'DELETE',
+      /^\/blocks\/(\w+)$/,
+      id => {
+        blocks.splice(
+          blocks.findIndex(b => b[0] === cur && b[1] === id),
+          1,
+        );
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/users\/(\w+)$/,
+      id => ({
+        user: { ...U(id), away: !!U(id).awaySince, ...rate(id), blocked: blocks.some(b => b[0] === cur && b[1] === id) },
+        reviews: reviews.filter(r => r.sellerId === id && !r.hidden).map(r => ({ ...r, author: U(r.by).name })),
+      }),
+    ],
+    [
+      'GET',
+      /^\/conversations$/,
+      () => ({
+        items: convs
+          .filter(c => [c.buyerId, c.sellerId].includes(cur))
+          .sort((a, b) => b.lastAt.localeCompare(a.lastAt))
+          .map(c => {
+            const l = Li(c.listingId),
+              m = c.messages.at(-1);
+            return {
+              id: c.id,
+              title: l.title,
+              category: l.category,
+              image: l.images[0]?.url,
+              lastAt: c.lastAt,
+              otherName: U(c.buyerId === cur ? c.sellerId : c.buyerId).name,
+              last: m.body,
+              lastMine: m.from === cur,
+              unread: m.from !== cur && c.messages.length > (c.read[cur] ?? 0),
+            };
+          }),
+      }),
+    ],
     ['POST', /^\/conversations$/, (_, b) => ({ id: say(b.listingId, cur, cur, noCard(text(b.text, 'žinutė', 1, 2000))).id })],
-    ['GET', /^\/conversations\/(\w+)$/, id => { const c = convs.find(x => x.id === id && [x.buyerId, x.sellerId].includes(cur)) ?? err('Pokalbis nerastas.'), l = Li(c.listingId), u = U(c.buyerId === cur ? c.sellerId : c.buyerId); c.read[cur] = c.messages.length; return { id, listing: l, other: u, messages: c.messages.map(m => ({ ...m, image: !!m.url, mine: m.from === cur })) }; }],
-    ['POST', /^\/conversations\/(\w+)\/messages$/, (id, b) => { const c = convs.find(x => x.id === id); say(c.listingId, c.buyerId, cur, noCard(text(b.text, 'žinutė', 1, 2000))); return {}; }],
-    ['POST', /^\/conversations\/(\w+)\/image$/, (id, blob) => { const c = convs.find(x => x.id === id); say(c.listingId, c.buyerId, cur, 'Nuotrauka').messages.at(-1).url = URL.createObjectURL(blob); return {}; }],
-    ['GET', /^\/features$/, () => F], ['GET', /^\/lockers$/, () => ({ items: LOCK })],
-    ['POST', /^\/orders\/(\w+)\/pay$/, id => { const o = Or(id); if (!o.payment || o.payment.status === 'failed') o.payment = { status: 'created', amountCents: o.priceCents + o.shippingCents + o.protectionCents }; return { url: '/bandomasis-mokejimas/' + id }; }],
-    ['GET', /^\/sandbox\/payments\/(\w+)$/, id => { const o = Or(id); return { ...o.payment, title: o.title, orderId: id }; }],
-    ['POST', /^\/sandbox\/payments\/(\w+)$/, (id, b) => { const o = Or(id); o.payment.status = b.ok ? 'paid' : 'failed'; if (b.ok) { sys(o, 'paid', o.buyerId); o.shipBy = shipBy(5); note(o.sellerId, `Jūsų prekę nupirko ir apmokėjo. Išsiųskite per 5 darbo dienas: ${o.title}`, 'uzsakymas/' + id); } return { orderId: id }; }],
-    ['POST', /^\/orders\/(\w+)\/shipment$/, id => { Or(id).shipment = { status: 'created', carrier: F.courier.carrier, tracking: 'TEST' + String(1000 + ++seq) }; return {}; }],
-    ['POST', /^\/sandbox\/shipments\/(\w+)$/, id => { const o = Or(id), s = o.shipment; s.status = s.status === 'created' ? 'in_transit' : 'delivered'; sys(o, s.status); if (s.status === 'delivered') o.completeBy = ago(o.sellerType === 'private' ? -48 : -14 * 24), note(o.buyerId, `Siunta pristatyta: ${o.title}`, 'uzsakymas/' + id); return {}; }],
-    ['GET', /^\/stats$/, () => { const ls = listings.filter(l => l.sellerId === cur && l.status !== 'removed'), views = ls.reduce((a, l) => a + l.views, 0), os = orders.filter(o => o.sellerId === cur), done = os.filter(o => o.status === 'completed'), w = Array.from({ length: 30 }, (_, i) => 1 + (i * 7 % 5) + (i % 7 > 4 ? 3 : 0)), tot = w.reduce((a, x) => a + x, 0); let left = views;
-      const days = w.map((x, i) => { const v = i === 29 ? left : Math.min(left, Math.round(views * x / tot)); left -= v; return { day: new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10), views: v }; });
-      return { totals: { active: ls.filter(l => l.status === 'active').length, views, chats: convs.filter(c => c.sellerId === cur).length, orders: os.length, sold: done.length, soldCents: done.reduce((a, o) => a + o.priceCents, 0) }, days, top: ls.sort((a, b) => b.views - a.views).slice(0, 10).map(l => ({ id: l.id, title: l.title, views: l.views, favs: l.favs.size, orders: os.filter(o => o.items.some(i => i.listingId === l.id)).length })) }; }],
-    ['GET', /^\/orders$/, (_, b, p) => ({ items: orders.filter(o => o[p.get('side') + 'Id'] === cur).map(o => ({ ...oView(o), unpaid: o.status === 'accepted' && unpaid(o) })) })], ['POST', /^\/orders$/, (_, b) => { const o = order(b, cur); return { id: o.id, pay: o.payRequired }; }],
-    ['GET', /^\/orders\/(\w+)$/, id => { const o = Or(id); if (![o.buyerId, o.sellerId].includes(cur)) err('Šis užsakymas priklauso kitam naudotojui.'); const v = oView(o), deal = ['accepted', 'shipped', 'disputed', 'completed'].includes(o.status) && !unpaid(o); o.unpaid = unpaid(o); o.withdrawn = o.withdrawal?.status === 'declared'; v.withdrawn = o.withdrawn; const got = o.events.find(e => ['delivered', 'completed'].includes(e.status)); return { order: { ...v, withdrawal: o.withdrawal ?? null, canWithdraw: v.side === 'buyer' && !o.withdrawal && o.sellerType !== 'private' && ['shipped', 'completed'].includes(o.status) ? { open: true, until: got ? new Date(Date.parse(got.createdAt) + 15 * 864e5).toISOString() : null } : null, unpaid: o.unpaid, autoShip: !!o.payRequired, shippingCents: o.shippingCents, issue: issueActions(o, v.side), payment: o.payment && { status: o.payment.status, amountCents: o.payment.amountCents, ...(v.side === 'seller' && { feeCents: 0, payoutCents: o.priceCents }) }, address: v.side === 'seller' && !deal ? '' : o.address, otherPhone: deal ? U(v.otherId).phone : '', actions: allowedActions(o, v.side), events: o.events.map(e => ({ ...e, actor: e.by === cur ? 'Jūs' : e.by === v.otherId ? v.otherName : 'SKELBORA' })), review: reviews.find(r => r.orderId === id) } }; }],
-    ['POST', /^\/orders\/(\w+)\/actions$/, (id, b) => { transition(Or(id), b); return {}; }],
-    ['POST', /^\/orders\/(\w+)\/issue$/, (id, b) => {
-      const o = Or(id), side = o.buyerId === cur ? 'buyer' : 'seller', a = b.action, other = side === 'buyer' ? o.sellerId : o.buyerId; if (!issueActions(o, side).includes(a)) err('Dabar šio veiksmo atlikti negalima.');
-      if (a === 'ask_return') { o.returnState = 'requested'; sys(o, 'return_requested', cur); note(other, `Pardavėjas prašo grąžinti prekę: ${o.title}`, 'uzsakymas/' + id); return {}; }
-      if (a === 'return_sent') { const s = cleanShipping(b); o.returnState = 'sent'; sys(o, 'return_sent', cur); o.events.at(-1).detail = `${s.carrier}, ${s.tracking}`; note(other, `Prekė išsiųsta atgal: ${o.title}`, 'uzsakymas/' + id); return {}; }
-      for (const i of o.items) { const l = Li(i.listingId); if (l.stock) continue; l.status = a === 'return_ok' ? 'hidden' : 'sold'; if (a === 'return_ok') l.stock = i.quantity; }
-      ev(o, 'resolved_buyer', a === 'return_ok' ? 'Pardavėjas gavo prekę atgal' : 'Pardavėjas sutiko grąžinti pinigus'); settle(o, o.status); return {};
-    }],
-    ['POST', /^\/orders\/(\w+)\/extend$/, (id, b) => { const o = Or(id); if (o.sellerId === cur) { o.extendState = 'asked'; o.extendDays = b.days; note(o.buyerId, `Pardavėjas prašo ${o.title} išsiųsti ${b.days} darbo dienomis vėliau.`, 'uzsakymas/' + id); } else { o.extendState = b.ok ? 'yes' : 'no'; if (b.ok) { o.shipBy = shipBy(5 + o.extendDays); sys(o, 'extended', cur); } } return {}; }],
-    ['POST', /^\/orders\/(\w+)\/withdraw$/, (id, b) => { const o = Or(id), t = now(); o.withdrawal = { status: 'declared', createdAt: t, statement: `Aš, ${text(b.name, 'Vardas ir pavardė', 3, 120)}, pranešu, kad atsisakau sutarties dėl šių prekių: ${o.items.map(i => `${i.title} (${i.quantity} vnt.)`).join('; ')}.` }; sys(o, 'withdrawn', cur); note(o.sellerId, `Pirkėjas atsisakė sutarties: ${o.title}`, 'uzsakymas/' + id); return {}; }],
-    ['POST', /^\/orders\/(\w+)\/withdraw\/settle$/, id => { const o = Or(id); o.withdrawal.status = 'settled'; if (o.status === 'shipped') { ev(o, 'resolved_buyer'); settle(o, o.status); } sys(o, 'withdrawal_settled', cur); note(o.buyerId, `Grąžinimas užbaigtas: ${o.title}`, 'uzsakymas/' + id); return {}; }],
-    ['POST', /^\/orders\/(\w+)\/review$/, (id, b) => { const o = Or(id); reviews.unshift({ id: uid(), orderId: id, sellerId: o.sellerId, by: cur, rating: b.rating, body: b.text, reply: '', createdAt: now() }); note(o.sellerId, `Naujas atsiliepimas: ${o.title}`, 'uzsakymas/' + id); return {}; }],
-    ['POST', /^\/reviews\/(\w+)\/reply$/, (id, b) => { reviews.find(r => r.id === id).reply = b.text; return {}; }],
-    ['POST', /^\/reports$/, (_, b) => { reports.push({ id: uid(), ...b, by: cur, createdAt: now(), status: 'open' }); return {}; }],
-    ['GET', /^\/notifications$/, () => ({ items: notes.filter(n => n.userId === cur).map(n => ({ ...n })) })], ['POST', /^\/notifications\/read$/, () => { notes.forEach(n => { if (n.userId === cur) n.read = true; }); return {}; }],
-    ['GET', /^\/admin\/overview$/, () => { if (U(cur).role !== 'admin') err('Reikia administratoriaus teisių. Viršuje pasirinkite „Administracija“.'); const rs = reports.filter(r => r.status === 'open'), ds = orders.filter(o => o.status === 'disputed'); const pm = {}; for (const o of orders) if (o.payment) { const x = pm[o.payment.status] ??= { status: o.payment.status, n: 0, sum: 0, fees: 0 }; x.n++; x.sum += o.payment.amountCents; x.fees += o.protectionCents ?? 0; } return { feedback: [], stale: [], money: { rows: Object.values(pm), stuck: [], test: true }, counts: { users: users.filter(u => u.status === 'active').length, listings: listings.filter(l => l.status === 'active').length, completed: orders.filter(o => o.status === 'completed').length, reports: rs.length, disputes: ds.length, appeals: appeals.filter(a => a.status === 'open').length }, appeals: appeals.filter(a => a.status === 'open').map(a => ({ ...a, author: U(a.by).name, title: Li(a.listingId).title, removalReason: Li(a.listingId).removalReason })), reports: rs.map(r => ({ ...r, target: r.listingId ? Li(r.listingId).title : U(r.userId).name, reporter: U(r.by).name })), disputes: ds.map(o => ({ ...o, reason: o.disputeReason, buyer: U(o.buyerId).name, seller: U(o.sellerId).name })), log }; }],
+    [
+      'GET',
+      /^\/conversations\/(\w+)$/,
+      id => {
+        const c = convs.find(x => x.id === id && [x.buyerId, x.sellerId].includes(cur)) ?? err('Pokalbis nerastas.'),
+          l = Li(c.listingId),
+          u = U(c.buyerId === cur ? c.sellerId : c.buyerId);
+        c.read[cur] = c.messages.length;
+        return { id, listing: l, other: u, messages: c.messages.map(m => ({ ...m, image: !!m.url, mine: m.from === cur })) };
+      },
+    ],
+    [
+      'POST',
+      /^\/conversations\/(\w+)\/messages$/,
+      (id, b) => {
+        const c = convs.find(x => x.id === id);
+        say(c.listingId, c.buyerId, cur, noCard(text(b.text, 'žinutė', 1, 2000)));
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/conversations\/(\w+)\/image$/,
+      (id, blob) => {
+        const c = convs.find(x => x.id === id);
+        say(c.listingId, c.buyerId, cur, 'Nuotrauka').messages.at(-1).url = URL.createObjectURL(blob);
+        return {};
+      },
+    ],
+    ['GET', /^\/features$/, () => F],
+    ['GET', /^\/lockers$/, () => ({ items: LOCK })],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/pay$/,
+      id => {
+        const o = Or(id);
+        if (!o.payment || o.payment.status === 'failed')
+          o.payment = { status: 'created', amountCents: o.priceCents + o.shippingCents + o.protectionCents };
+        return { url: '/bandomasis-mokejimas/' + id };
+      },
+    ],
+    [
+      'GET',
+      /^\/sandbox\/payments\/(\w+)$/,
+      id => {
+        const o = Or(id);
+        return { ...o.payment, title: o.title, orderId: id };
+      },
+    ],
+    [
+      'POST',
+      /^\/sandbox\/payments\/(\w+)$/,
+      (id, b) => {
+        const o = Or(id);
+        o.payment.status = b.ok ? 'paid' : 'failed';
+        if (b.ok) {
+          sys(o, 'paid', o.buyerId);
+          o.shipBy = shipBy(5);
+          note(o.sellerId, `Jūsų prekę nupirko ir apmokėjo. Išsiųskite per 5 darbo dienas: ${o.title}`, 'uzsakymas/' + id);
+        }
+        return { orderId: id };
+      },
+    ],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/shipment$/,
+      id => {
+        Or(id).shipment = { status: 'created', carrier: F.courier.carrier, tracking: 'TEST' + String(1000 + ++seq) };
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/sandbox\/shipments\/(\w+)$/,
+      id => {
+        const o = Or(id),
+          s = o.shipment;
+        s.status = s.status === 'created' ? 'in_transit' : 'delivered';
+        sys(o, s.status);
+        if (s.status === 'delivered')
+          ((o.completeBy = ago(o.sellerType === 'private' ? -48 : -14 * 24)),
+            note(o.buyerId, `Siunta pristatyta: ${o.title}`, 'uzsakymas/' + id));
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/stats$/,
+      () => {
+        const ls = listings.filter(l => l.sellerId === cur && l.status !== 'removed'),
+          views = ls.reduce((a, l) => a + l.views, 0),
+          os = orders.filter(o => o.sellerId === cur),
+          done = os.filter(o => o.status === 'completed'),
+          w = Array.from({ length: 30 }, (_, i) => 1 + ((i * 7) % 5) + (i % 7 > 4 ? 3 : 0)),
+          tot = w.reduce((a, x) => a + x, 0);
+        let left = views;
+        const days = w.map((x, i) => {
+          const v = i === 29 ? left : Math.min(left, Math.round((views * x) / tot));
+          left -= v;
+          return { day: new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10), views: v };
+        });
+        return {
+          totals: {
+            active: ls.filter(l => l.status === 'active').length,
+            views,
+            chats: convs.filter(c => c.sellerId === cur).length,
+            orders: os.length,
+            sold: done.length,
+            soldCents: done.reduce((a, o) => a + o.priceCents, 0),
+          },
+          days,
+          top: ls
+            .sort((a, b) => b.views - a.views)
+            .slice(0, 10)
+            .map(l => ({
+              id: l.id,
+              title: l.title,
+              views: l.views,
+              favs: l.favs.size,
+              orders: os.filter(o => o.items.some(i => i.listingId === l.id)).length,
+            })),
+        };
+      },
+    ],
+    [
+      'GET',
+      /^\/orders$/,
+      (_, b, p) => ({
+        items: orders
+          .filter(o => o[p.get('side') + 'Id'] === cur)
+          .map(o => ({ ...oView(o), unpaid: o.status === 'accepted' && unpaid(o) })),
+      }),
+    ],
+    [
+      'POST',
+      /^\/orders$/,
+      (_, b) => {
+        const o = order(b, cur);
+        return { id: o.id, pay: o.payRequired };
+      },
+    ],
+    [
+      'GET',
+      /^\/orders\/(\w+)$/,
+      id => {
+        const o = Or(id);
+        if (![o.buyerId, o.sellerId].includes(cur)) err('Šis užsakymas priklauso kitam naudotojui.');
+        const v = oView(o),
+          deal = ['accepted', 'shipped', 'disputed', 'completed'].includes(o.status) && !unpaid(o);
+        o.unpaid = unpaid(o);
+        o.withdrawn = o.withdrawal?.status === 'declared';
+        v.withdrawn = o.withdrawn;
+        const got = o.events.find(e => ['delivered', 'completed'].includes(e.status));
+        return {
+          order: {
+            ...v,
+            withdrawal: o.withdrawal ?? null,
+            canWithdraw:
+              v.side === 'buyer' && !o.withdrawal && o.sellerType !== 'private' && ['shipped', 'completed'].includes(o.status)
+                ? { open: true, until: got ? new Date(Date.parse(got.createdAt) + 15 * 864e5).toISOString() : null }
+                : null,
+            unpaid: o.unpaid,
+            autoShip: !!o.payRequired,
+            shippingCents: o.shippingCents,
+            issue: issueActions(o, v.side),
+            payment: o.payment && {
+              status: o.payment.status,
+              amountCents: o.payment.amountCents,
+              ...(v.side === 'seller' && { feeCents: 0, payoutCents: o.priceCents }),
+            },
+            address: v.side === 'seller' && !deal ? '' : o.address,
+            otherPhone: deal ? U(v.otherId).phone : '',
+            actions: allowedActions(o, v.side),
+            events: o.events.map(e => ({ ...e, actor: e.by === cur ? 'Jūs' : e.by === v.otherId ? v.otherName : 'SKELBORA' })),
+            review: reviews.find(r => r.orderId === id),
+          },
+        };
+      },
+    ],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/actions$/,
+      (id, b) => {
+        transition(Or(id), b);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/issue$/,
+      (id, b) => {
+        const o = Or(id),
+          side = o.buyerId === cur ? 'buyer' : 'seller',
+          a = b.action,
+          other = side === 'buyer' ? o.sellerId : o.buyerId;
+        if (!issueActions(o, side).includes(a)) err('Dabar šio veiksmo atlikti negalima.');
+        if (a === 'ask_return') {
+          o.returnState = 'requested';
+          sys(o, 'return_requested', cur);
+          note(other, `Pardavėjas prašo grąžinti prekę: ${o.title}`, 'uzsakymas/' + id);
+          return {};
+        }
+        if (a === 'return_sent') {
+          const s = cleanShipping(b);
+          o.returnState = 'sent';
+          sys(o, 'return_sent', cur);
+          o.events.at(-1).detail = `${s.carrier}, ${s.tracking}`;
+          note(other, `Prekė išsiųsta atgal: ${o.title}`, 'uzsakymas/' + id);
+          return {};
+        }
+        for (const i of o.items) {
+          const l = Li(i.listingId);
+          if (l.stock) continue;
+          l.status = a === 'return_ok' ? 'hidden' : 'sold';
+          if (a === 'return_ok') l.stock = i.quantity;
+        }
+        ev(o, 'resolved_buyer', a === 'return_ok' ? 'Pardavėjas gavo prekę atgal' : 'Pardavėjas sutiko grąžinti pinigus');
+        settle(o, o.status);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/extend$/,
+      (id, b) => {
+        const o = Or(id);
+        if (o.sellerId === cur) {
+          o.extendState = 'asked';
+          o.extendDays = b.days;
+          note(o.buyerId, `Pardavėjas prašo ${o.title} išsiųsti ${b.days} darbo dienomis vėliau.`, 'uzsakymas/' + id);
+        } else {
+          o.extendState = b.ok ? 'yes' : 'no';
+          if (b.ok) {
+            o.shipBy = shipBy(5 + o.extendDays);
+            sys(o, 'extended', cur);
+          }
+        }
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/withdraw$/,
+      (id, b) => {
+        const o = Or(id),
+          t = now();
+        o.withdrawal = {
+          status: 'declared',
+          createdAt: t,
+          statement: `Aš, ${text(b.name, 'Vardas ir pavardė', 3, 120)}, pranešu, kad atsisakau sutarties dėl šių prekių: ${o.items.map(i => `${i.title} (${i.quantity} vnt.)`).join('; ')}.`,
+        };
+        sys(o, 'withdrawn', cur);
+        note(o.sellerId, `Pirkėjas atsisakė sutarties: ${o.title}`, 'uzsakymas/' + id);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/withdraw\/settle$/,
+      id => {
+        const o = Or(id);
+        o.withdrawal.status = 'settled';
+        if (o.status === 'shipped') {
+          ev(o, 'resolved_buyer');
+          settle(o, o.status);
+        }
+        sys(o, 'withdrawal_settled', cur);
+        note(o.buyerId, `Grąžinimas užbaigtas: ${o.title}`, 'uzsakymas/' + id);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/review$/,
+      (id, b) => {
+        const o = Or(id);
+        reviews.unshift({
+          id: uid(),
+          orderId: id,
+          sellerId: o.sellerId,
+          by: cur,
+          rating: b.rating,
+          body: b.text,
+          reply: '',
+          createdAt: now(),
+        });
+        note(o.sellerId, `Naujas atsiliepimas: ${o.title}`, 'uzsakymas/' + id);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/reviews\/(\w+)\/reply$/,
+      (id, b) => {
+        reviews.find(r => r.id === id).reply = b.text;
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/reports$/,
+      (_, b) => {
+        reports.push({ id: uid(), ...b, by: cur, createdAt: now(), status: 'open' });
+        return {};
+      },
+    ],
+    ['GET', /^\/notifications$/, () => ({ items: notes.filter(n => n.userId === cur).map(n => ({ ...n })) })],
+    [
+      'POST',
+      /^\/notifications\/read$/,
+      () => {
+        notes.forEach(n => {
+          if (n.userId === cur) n.read = true;
+        });
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/admin\/overview$/,
+      () => {
+        if (U(cur).role !== 'admin') err('Reikia administratoriaus teisių. Viršuje pasirinkite „Administracija“.');
+        const rs = reports.filter(r => r.status === 'open'),
+          ds = orders.filter(o => o.status === 'disputed');
+        const pm = {};
+        for (const o of orders)
+          if (o.payment) {
+            const x = (pm[o.payment.status] ??= { status: o.payment.status, n: 0, sum: 0, fees: 0 });
+            x.n++;
+            x.sum += o.payment.amountCents;
+            x.fees += o.protectionCents ?? 0;
+          }
+        return {
+          feedback: [],
+          stale: [],
+          money: { rows: Object.values(pm), stuck: [], test: true },
+          counts: {
+            users: users.filter(u => u.status === 'active').length,
+            listings: listings.filter(l => l.status === 'active').length,
+            completed: orders.filter(o => o.status === 'completed').length,
+            reports: rs.length,
+            disputes: ds.length,
+            appeals: appeals.filter(a => a.status === 'open').length,
+          },
+          appeals: appeals
+            .filter(a => a.status === 'open')
+            .map(a => ({ ...a, author: U(a.by).name, title: Li(a.listingId).title, removalReason: Li(a.listingId).removalReason })),
+          reports: rs.map(r => ({ ...r, target: r.listingId ? Li(r.listingId).title : U(r.userId).name, reporter: U(r.by).name })),
+          disputes: ds.map(o => ({ ...o, reason: o.disputeReason, buyer: U(o.buyerId).name, seller: U(o.sellerId).name })),
+          log,
+        };
+      },
+    ],
     ['GET', /^\/admin\/users$/, (_, b, p) => ({ items: users.filter(u => fold(u.name + ' ' + u.email).includes(fold(p.get('q') ?? ''))) })],
-    ['POST', /^\/admin\/users\/(\w+)\/status$/, (id, b) => { audit(b.status === 'active' ? 'Paskyra atkurta' : 'Paskyra apribota', U(id).name, b.reason); U(id).status = b.status; return {}; }],
-    ['POST', /^\/admin\/listings\/(\w+)\/remove$/, (id, b) => { const l = Li(id); audit('Skelbimas pašalintas', l.title, b.reason); l.status = 'removed'; l.removalReason = b.reason; closeP(l, 'Skelbimą pašalino administracija'); note(l.sellerId, `Skelbimas „${l.title}“ pašalintas. Motyvas: ${b.reason}`, 'skelbimas/' + l.id); return {}; }],
-    ['POST', /^\/admin\/reports\/(\w+)$/, (id, b) => { const r = reports.find(x => x.id === id), l = r.listingId && Li(r.listingId); audit(b.upheld ? 'Pranešimas patvirtintas' : 'Pranešimas atmestas', r.reason, b.reason); r.status = 'done'; if (b.upheld && l) { l.status = 'removed'; l.removalReason = b.reason; closeP(l, 'Skelbimą pašalino administracija'); note(l.sellerId, `Skelbimas „${l.title}“ pašalintas. Motyvas: ${b.reason}`, 'skelbimas/' + l.id); } note(r.by, b.upheld ? 'Jūsų pranešimas patvirtintas, ėmėmės veiksmų.' : `Jūsų pranešimas atmestas. Motyvas: ${b.reason}`); return {}; }],
-    ['POST', /^\/admin\/orders\/(\w+)\/resolve$/, (id, b) => { const o = Or(id); audit(b.winner === 'buyer' ? 'Ginčas: pirkėjo naudai' : 'Ginčas: pardavėjo naudai', o.title, b.reason); ev(o, b.winner === 'buyer' ? 'resolved_buyer' : 'completed', b.reason); settle(o, o.status); for (const i of o.items) { const l = Li(i.listingId); if (!l.stock) { l.status = b.winner === 'buyer' ? 'hidden' : 'sold'; if (b.winner === 'buyer') l.stock = i.quantity; } } [o.buyerId, o.sellerId].forEach(u => note(u, `Ginčas išspręstas: ${o.title}`, 'uzsakymas/' + id)); return {}; }],
-    ['POST', /^\/admin\/reviews\/(\w+)\/hide$/, (id, b) => { audit('Atsiliepimas paslėptas', id, b.reason); reviews.find(r => r.id === id).hidden = true; return {}; }],
+    [
+      'POST',
+      /^\/admin\/users\/(\w+)\/status$/,
+      (id, b) => {
+        audit(b.status === 'active' ? 'Paskyra atkurta' : 'Paskyra apribota', U(id).name, b.reason);
+        U(id).status = b.status;
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/admin\/listings\/(\w+)\/remove$/,
+      (id, b) => {
+        const l = Li(id);
+        audit('Skelbimas pašalintas', l.title, b.reason);
+        l.status = 'removed';
+        l.removalReason = b.reason;
+        closeP(l, 'Skelbimą pašalino administracija');
+        note(l.sellerId, `Skelbimas „${l.title}“ pašalintas. Motyvas: ${b.reason}`, 'skelbimas/' + l.id);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/admin\/reports\/(\w+)$/,
+      (id, b) => {
+        const r = reports.find(x => x.id === id),
+          l = r.listingId && Li(r.listingId);
+        audit(b.upheld ? 'Pranešimas patvirtintas' : 'Pranešimas atmestas', r.reason, b.reason);
+        r.status = 'done';
+        if (b.upheld && l) {
+          l.status = 'removed';
+          l.removalReason = b.reason;
+          closeP(l, 'Skelbimą pašalino administracija');
+          note(l.sellerId, `Skelbimas „${l.title}“ pašalintas. Motyvas: ${b.reason}`, 'skelbimas/' + l.id);
+        }
+        note(r.by, b.upheld ? 'Jūsų pranešimas patvirtintas, ėmėmės veiksmų.' : `Jūsų pranešimas atmestas. Motyvas: ${b.reason}`);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/admin\/orders\/(\w+)\/resolve$/,
+      (id, b) => {
+        const o = Or(id);
+        audit(b.winner === 'buyer' ? 'Ginčas: pirkėjo naudai' : 'Ginčas: pardavėjo naudai', o.title, b.reason);
+        ev(o, b.winner === 'buyer' ? 'resolved_buyer' : 'completed', b.reason);
+        settle(o, o.status);
+        for (const i of o.items) {
+          const l = Li(i.listingId);
+          if (!l.stock) {
+            l.status = b.winner === 'buyer' ? 'hidden' : 'sold';
+            if (b.winner === 'buyer') l.stock = i.quantity;
+          }
+        }
+        [o.buyerId, o.sellerId].forEach(u => note(u, `Ginčas išspręstas: ${o.title}`, 'uzsakymas/' + id));
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/admin\/reviews\/(\w+)\/hide$/,
+      (id, b) => {
+        audit('Atsiliepimas paslėptas', id, b.reason);
+        reviews.find(r => r.id === id).hidden = true;
+        return {};
+      },
+    ],
   ];
   return {
-    async call(method, url, body) { const [p, qs] = url.split('?'); for (const [m, re, fn] of R) { const k = m === method && re.exec(p); if (k) return fn(k[1], body, new URLSearchParams(qs), k[2]); } err('Demonstracijoje šio veiksmo nėra.'); },
-    become(k) { cur = k; },
-    bar: esc => `<div class="demo"><div class="w"><label for="demo-user">Demonstracija. Žiūrite kaip <select id="demo-user">${users.map(u => `<option value="${u.id}"${u.id === cur ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><span>Skelbimai išgalvoti, perkrovus puslapį pakeitimai dingsta.</span></div></div>`,
+    async call(method, url, body) {
+      const [p, qs] = url.split('?');
+      for (const [m, re, fn] of R) {
+        const k = m === method && re.exec(p);
+        if (k) return fn(k[1], body, new URLSearchParams(qs), k[2]);
+      }
+      err('Demonstracijoje šio veiksmo nėra.');
+    },
+    become(k) {
+      cur = k;
+    },
+    bar: esc =>
+      `<div class="demo"><div class="w"><label for="demo-user">Demonstracija. Žiūrite kaip <select id="demo-user">${users.map(u => `<option value="${u.id}"${u.id === cur ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><span>Skelbimai išgalvoti, perkrovus puslapį pakeitimai dingsta.</span></div></div>`,
   };
 })();

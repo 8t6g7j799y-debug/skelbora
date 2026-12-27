@@ -1,0 +1,129 @@
+// Skelbimų valdymas, atostogos, įkėlimas iš lentelės.
+import { api } from '../api.js';
+import { drawPics } from '../components/listing-form.js';
+import { nav, render } from '../router.js';
+import { IMPORT_COLS } from '../shared.js';
+import { DEMO, state } from '../state.js';
+import { area, ask, toast } from '../ui.js';
+
+export default {
+  away(b) {
+    const on = !!b.dataset.on,
+      run = async () => {
+        const r = await api('POST', '/me/away', { on });
+        toast(
+          on
+            ? `Paslėpta skelbimų: ${r.changed}.${r.kept ? ` Liko matomi: ${r.kept}, juos užsakė ir laukia atsakymo.` : ''}`
+            : `Vėl matomi skelbimai: ${r.changed}.`,
+        );
+        render(true);
+      };
+    return on
+      ? ask(
+          'Išvykstate?',
+          '<p>Aktyvūs skelbimai bus paslėpti. Matomi liks tik tie, kurių pirkėjai laukia jūsų atsakymo. Jau priimtus užsakymus vis tiek reikia įvykdyti.</p>',
+          'Paslėpti skelbimus',
+          run,
+        )
+      : run();
+  },
+  'imp-sample'() {
+    const q = v => (/[";\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v),
+      rows = [
+        [...IMPORT_COLS, 'Medžiaga'],
+        [
+          'Ąžuolinė pjaustymo lentelė',
+          'Rankų darbo, alyvuota. Matmenys 40 × 25 cm.',
+          '24,90',
+          'Baldai ir namai',
+          'Namai ir buitis',
+          'Nauja',
+          state.me.city || 'Vilnius',
+          '12',
+          'Paštomatas, Kurjeris',
+          'Ąžuolas',
+        ],
+        [
+          'Medinė taburetė',
+          'Tvirta, tinka virtuvei ir dirbtuvėms.',
+          '45',
+          'Baldai ir namai',
+          'Baldai',
+          'Nauja',
+          state.me.city || 'Vilnius',
+          '3',
+          'Atsiėmimas vietoje',
+          'Beržas',
+        ],
+      ];
+    const csv = rows.map(r => r.map(q).join(';')).join('\r\n');
+    if (DEMO) {
+      document.getElementById('imp-text').value = csv;
+      return toast('Pavyzdys įrašytas. Paspauskite „Patikrinti“.');
+    }
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+    Object.assign(document.createElement('a'), { href: url, download: 'SKELBORA-prekes.csv' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  async 'imp-go'() {
+    const publish = document.getElementById('imp-pub').checked,
+      { added } = await api('POST', '/listings/import', { items: state.view.rows.map(r => r.item), publish });
+    toast(`Įkelta skelbimų: ${added}.`);
+    nav('mano');
+  },
+  stock() {
+    ask(
+      'Prekių kiekis',
+      `<label>Kiek turite dabar?<input name="n" type="number" min="1" max="100000" value="${state.view.l.stock || 1}" required></label>`,
+      'Išsaugoti',
+      async v => {
+        await api('POST', `/listings/${state.view.l.id}/stock`, { stock: Number(v.n) });
+        toast('Kiekis pakeistas.');
+        render(true);
+      },
+    );
+  },
+  st(b) {
+    const to = b.dataset.to,
+      run = async () => {
+        await api('POST', `/listings/${state.view.l.id}/status`, { status: to });
+        toast('Išsaugota.');
+        to === 'removed' ? nav('mano') : render(true);
+      };
+    return to === 'active'
+      ? run()
+      : ask(
+          { hidden: 'Paslėpti skelbimą?', sold: 'Pažymėti parduotu?', removed: 'Pašalinti skelbimą?' }[to],
+          `<p>Laukiančios pirkimo užklausos bus atšauktos.${to === 'removed' ? ' Pašalinto skelbimo atkurti negalėsite.' : ''}</p>`,
+          'Patvirtinti',
+          run,
+        );
+  },
+  'rm-new'(b) {
+    URL.revokeObjectURL(state.view.files[b.dataset.k].url);
+    state.view.files.splice(b.dataset.k, 1);
+    drawPics();
+  },
+  async 'rm-old'(b) {
+    await api('DELETE', `/listings/${state.view.id}/images/${b.dataset.id}`);
+    state.view.images = state.view.images.filter(i => i.id !== b.dataset.id);
+    drawPics();
+  },
+  appeal() {
+    ask('Apeliacija', area('Kodėl nesutinkate? <small>Bent 10 simbolių</small>', 'text', 10, 2000), 'Pateikti', async f => {
+      await api('POST', `/listings/${state.view.l.id}/appeal`, f);
+      toast('Apeliacija pateikta.');
+      render(true);
+    });
+  },
+  async 'main-old'(b) {
+    await api('PUT', `/listings/${state.view.id}/images/${b.dataset.id}/main`);
+    const i = state.view.images.findIndex(x => x.id === b.dataset.id);
+    state.view.images.unshift(...state.view.images.splice(i, 1));
+    drawPics();
+  },
+  'main-new'(b) {
+    state.view.files.unshift(...state.view.files.splice(b.dataset.k, 1));
+    drawPics();
+  },
+};

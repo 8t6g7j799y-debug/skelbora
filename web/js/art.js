@@ -1,5 +1,9 @@
 // Originalios kategorijų iliustracijos. Rodomos kategorijose ir skelbimuose be nuotraukų.
-const n = '#12386f', o = '#ff6a13', w = '#ffffff', s = '#9dbbe6', d = '#0b2550';
+const n = '#12386f',
+  o = '#ff6a13',
+  w = '#ffffff',
+  s = '#9dbbe6',
+  d = '#0b2550';
 const ART = {
   transportas: `<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"><circle cx="32" cy="60" r="17" stroke="${n}"/><circle cx="90" cy="60" r="17" stroke="${n}"/><path d="M32 60 46 32H76L58 60H32L46 32M58 60 46 32M90 60 74 24h9" stroke="${o}"/><path d="M39 25h13M83 24h6" stroke="${d}"/></g><circle cx="58" cy="60" r="5" fill="${d}"/>`,
   elektronika: `<rect x="26" y="16" width="68" height="46" rx="5" fill="${n}"/><rect x="31" y="21" width="58" height="36" rx="2" fill="${s}"/><path d="M31 57 58 21h20L51 57z" fill="${w}" opacity=".35"/><path d="M16 64h88l-5 9H21z" fill="${d}"/><rect x="50" y="64" width="20" height="3" rx="1.5" fill="${o}"/>`,
@@ -28,8 +32,17 @@ Object.assign(ART, {
 });
 export const art = c => `<svg viewBox="0 0 120 90" aria-hidden="true" focusable="false">${ART[c] || ART.namai}</svg>`;
 const I = {
-  search: '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 5 5"/>', home: '<path d="m4 11 8-7 8 7v9h-5v-6H9v6H4z"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
-  heart: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>', back: '<path d="m14 5-7 7 7 7"/>', shop: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM10 20v-5h4v5"/>', cart: '<path d="M3 4h3l2.500 11h9L20 7H7"/><circle cx="9.500" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>', photo: '<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.800"/><path d="m4 18 5-5 4 4 3-3 5 5"/>', box: '<path d="m4 8 8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>',
+  search: '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 5 5"/>',
+  home: '<path d="m4 11 8-7 8 7v9h-5v-6H9v6H4z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+  heart: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>',
+  back: '<path d="m14 5-7 7 7 7"/>',
+  shop: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM10 20v-5h4v5"/>',
+  cart: '<path d="M3 4h3l2.500 11h9L20 7H7"/><circle cx="9.500" cy="19" r="1.500"/><circle cx="16.500" cy="19" r="1.500"/>',
+  photo: '<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.800"/><path d="m4 18 5-5 4 4 3-3 5 5"/>',
+  box: '<path d="m4 8 8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>',
 };
 export const icon = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;

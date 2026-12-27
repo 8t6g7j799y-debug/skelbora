@@ -4,25 +4,47 @@ import { notify } from './lib.js';
 import { processPayments, currentPayment, PAID } from './payments.js';
 import { lockOrder, autoFinish } from './routes/orders.js';
 import { filters } from './search.js';
-export const expireListings = () => tx(async c => {
-  const { rows } = await c.query(`UPDATE listings SET status='hidden', updated_at=now() WHERE id IN (SELECT id FROM listings l WHERE status='active' AND expires_at < now()
+export const expireListings = () =>
+  tx(async c => {
+    const { rows } =
+      await c.query(`UPDATE listings SET status='hidden', updated_at=now() WHERE id IN (SELECT id FROM listings l WHERE status='active' AND expires_at < now()
     AND NOT EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=l.id AND o.status='pending') LIMIT 200 FOR UPDATE SKIP LOCKED) RETURNING id, seller_id, title`);
-  for (const l of rows) await notify(c, l.seller_id, `Skelbimas nebegalioja: ${l.title}. Jei dar parduodate, aktyvinkite jį iš naujo.`, `skelbimas/${l.id}`);
-  return rows.length;
-});
+    for (const l of rows)
+      await notify(c, l.seller_id, `Skelbimas nebegalioja: ${l.title}. Jei dar parduodate, aktyvinkite jį iš naujo.`, `skelbimas/${l.id}`);
+    return rows.length;
+  });
 export async function checkSearches() {
   let sent = 0;
   for (;;) {
     const more = await tx(async c => {
-      const { rows: [s] } = await c.query(`SELECT * FROM saved_searches WHERE checked_at < now() - interval '15 minutes' ORDER BY checked_at LIMIT 1 FOR UPDATE SKIP LOCKED`);
+      const {
+        rows: [s],
+      } = await c.query(
+        `SELECT * FROM saved_searches WHERE checked_at < now() - interval '15 minutes' ORDER BY checked_at LIMIT 1 FOR UPDATE SKIP LOCKED`,
+      );
       if (!s) return false;
-      const args = [s.user_id, s.id], where = [`l.status='active'`, `u.status='active'`, 'l.seller_id<>$1', 'l.created_at > (SELECT checked_at FROM saved_searches WHERE id=$2)', 'l.created_at <= now()'];
+      const args = [s.user_id, s.id],
+        where = [
+          `l.status='active'`,
+          `u.status='active'`,
+          'l.seller_id<>$1',
+          'l.created_at > (SELECT checked_at FROM saved_searches WHERE id=$2)',
+          'l.created_at <= now()',
+        ];
       filters(Object.fromEntries(new URLSearchParams(s.query)), where, v => `$${args.push(v)}`);
       let n = { n: 0 };
       await c.query('SAVEPOINT s'); // viena sugadinta paieška negali sustabdyti visų kitų
-      try { n = (await c.query(`SELECT count(*)::int AS n FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`, args)).rows[0]; }
-      catch (e) { console.error(`Išsaugota paieška ${s.id}:`, e.message); await c.query('ROLLBACK TO SAVEPOINT s'); }
-      if (n.n) { await notify(c, s.user_id, `Nauji skelbimai pagal paiešką „${s.label}“: ${n.n}`, `paieska?${s.query}`); sent++; }
+      try {
+        n = (await c.query(`SELECT count(*)::int AS n FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`, args))
+          .rows[0];
+      } catch (e) {
+        console.error(`Išsaugota paieška ${s.id}:`, e.message);
+        await c.query('ROLLBACK TO SAVEPOINT s');
+      }
+      if (n.n) {
+        await notify(c, s.user_id, `Nauji skelbimai pagal paiešką „${s.label}“: ${n.n}`, `paieska?${s.query}`);
+        sent++;
+      }
       await c.query('UPDATE saved_searches SET checked_at=now() WHERE id=$1', [s.id]);
       return true;
     });
@@ -31,35 +53,94 @@ export async function checkSearches() {
 }
 /** Sekamų parduotuvių naujienos, ne dažniau kaip kartą per valandą. */
 export async function checkFollows() {
-  while (await tx(async c => {
-    const { rows: [f] } = await c.query(`SELECT * FROM follows WHERE checked_at < now() - interval '1 hour' ORDER BY checked_at LIMIT 1 FOR UPDATE SKIP LOCKED`); if (!f) return false;
-    const { rows: [n] } = await c.query(`SELECT s.name, s.slug, (SELECT count(*)::int FROM listings l WHERE l.seller_id=s.user_id AND l.status='active' AND l.created_at > (SELECT checked_at FROM follows WHERE user_id=$1 AND shop_id=$2)) AS n FROM shops s JOIN users u ON u.id=s.user_id AND u.status='active' WHERE s.user_id=$2`, [f.user_id, f.shop_id]);
-    if (n?.n) await notify(c, f.user_id, `Naujos prekės parduotuvėje „${n.name}“: ${n.n}`, `parduotuve/${n.slug}`);
-    await c.query('UPDATE follows SET checked_at=now() WHERE user_id=$1 AND shop_id=$2', [f.user_id, f.shop_id]); return true;
-  }));
+  while (
+    await tx(async c => {
+      const {
+        rows: [f],
+      } = await c.query(
+        `SELECT * FROM follows WHERE checked_at < now() - interval '1 hour' ORDER BY checked_at LIMIT 1 FOR UPDATE SKIP LOCKED`,
+      );
+      if (!f) return false;
+      const {
+        rows: [n],
+      } = await c.query(
+        `SELECT s.name, s.slug, (SELECT count(*)::int FROM listings l WHERE l.seller_id=s.user_id AND l.status='active' AND l.created_at > (SELECT checked_at FROM follows WHERE user_id=$1 AND shop_id=$2)) AS n FROM shops s JOIN users u ON u.id=s.user_id AND u.status='active' WHERE s.user_id=$2`,
+        [f.user_id, f.shop_id],
+      );
+      if (n?.n) await notify(c, f.user_id, `Naujos prekės parduotuvėje „${n.name}“: ${n.n}`, `parduotuve/${n.slug}`);
+      await c.query('UPDATE follows SET checked_at=now() WHERE user_id=$1 AND shop_id=$2', [f.user_id, f.shop_id]);
+      return true;
+    })
+  );
 }
 /** Terminai: neapmokėta per valandą ir neišsiųsta laiku – atšaukiama, po pristatymo nieko nepranešta – pinigai pardavėjui. */
 export async function checkDeadlines() {
-  const { rows } = await q(`SELECT id FROM orders o WHERE (status='accepted' AND least(ship_by, CASE WHEN ship_by IS NULL THEN pay_by END) < now())
+  const { rows } =
+    await q(`SELECT id FROM orders o WHERE (status='accepted' AND least(ship_by, CASE WHEN ship_by IS NULL THEN pay_by END) < now())
     OR (status='shipped' AND complete_by < now() AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared')) ORDER BY updated_at LIMIT 500`);
-  for (const { id } of rows) try {
-    await tx(async c => { // užrakinus tikrinama iš naujo: pirkėjas ar pardavėjas galėjo spėti pirmas
-      const { items, order: o } = await lockOrder(c, id), past = d => d && d < new Date();
-      if (o.status === 'accepted') {
-        const paid = PAID.includes((await currentPayment(c, id))?.status);
-        if (!paid && past(o.pay_by)) await autoFinish(c, items, o, 'cancelled', 'Neapmokėta laiku');
-        else if (paid && past(o.ship_by)) await autoFinish(c, items, o, 'cancelled', 'Pardavėjas neišsiuntė laiku, pinigai grąžinami');
-      } else if (o.status === 'shipped' && past(o.complete_by) && !(await c.query(`SELECT 1 FROM withdrawals WHERE order_id=$1 AND status='declared'`, [id])).rowCount) await autoFinish(c, items, o, 'completed', 'Pirkėjas per nustatytą laiką problemų nepranešė');
-    });
-  } catch (e) { console.error(`Užsakymo ${id} terminas:`, e.message); }
-  await tx(async c => { const { rows: late } = await c.query(`UPDATE orders SET ship_reminded=true WHERE status='accepted' AND NOT ship_reminded AND ship_by < now() + interval '36 hours' AND ship_by > now() RETURNING id, seller_id, title`); for (const o of late) await notify(c, o.seller_id, `Netrukus baigsis išsiuntimo terminas: ${o.title}`, `uzsakymas/${o.id}`); });
+  for (const { id } of rows)
+    try {
+      await tx(async c => {
+        // užrakinus tikrinama iš naujo: pirkėjas ar pardavėjas galėjo spėti pirmas
+        const { items, order: o } = await lockOrder(c, id),
+          past = d => d && d < new Date();
+        if (o.status === 'accepted') {
+          const paid = PAID.includes((await currentPayment(c, id))?.status);
+          if (!paid && past(o.pay_by)) await autoFinish(c, items, o, 'cancelled', 'Neapmokėta laiku');
+          else if (paid && past(o.ship_by)) await autoFinish(c, items, o, 'cancelled', 'Pardavėjas neišsiuntė laiku, pinigai grąžinami');
+        } else if (
+          o.status === 'shipped' &&
+          past(o.complete_by) &&
+          !(await c.query(`SELECT 1 FROM withdrawals WHERE order_id=$1 AND status='declared'`, [id])).rowCount
+        )
+          await autoFinish(c, items, o, 'completed', 'Pirkėjas per nustatytą laiką problemų nepranešė');
+      });
+    } catch (e) {
+      console.error(`Užsakymo ${id} terminas:`, e.message);
+    }
+  await tx(async c => {
+    const { rows: late } = await c.query(
+      `UPDATE orders SET ship_reminded=true WHERE status='accepted' AND NOT ship_reminded AND ship_by < now() + interval '36 hours' AND ship_by > now() RETURNING id, seller_id, title`,
+    );
+    for (const o of late) await notify(c, o.seller_id, `Netrukus baigsis išsiuntimo terminas: ${o.title}`, `uzsakymas/${o.id}`);
+  });
   return rows.length;
 }
 export function startJobs(minutes = 5) {
   let busy = false;
-  const all = [checkDeadlines, async () => { while (await expireListings()); }, checkSearches, checkFollows, () => q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`), () => q('DELETE FROM sessions WHERE expires_at < now()')];
-  const run = async () => { if (busy) return; busy = true; for (const job of all) try { await job(); } catch (e) { console.error('Reguliarūs darbai:', e.message); } busy = false; };
+  const all = [
+    checkDeadlines,
+    async () => {
+      while (await expireListings());
+    },
+    checkSearches,
+    checkFollows,
+    () => q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`),
+    () => q('DELETE FROM sessions WHERE expires_at < now()'),
+  ];
+  const run = async () => {
+    if (busy) return;
+    busy = true;
+    for (const job of all)
+      try {
+        await job();
+      } catch (e) {
+        console.error('Reguliarūs darbai:', e.message);
+      }
+    busy = false;
+  };
   let paying = false; // pinigai ir grąžinimai neturi laukti kitų darbų
-  setInterval(async () => { if (paying) return; paying = true; try { await processPayments(); } catch (e) { console.error('Mokėjimai:', e.message); } finally { paying = false; } }, 5000).unref();
-  run(); return setInterval(run, minutes * 60e3);
+  setInterval(async () => {
+    if (paying) return;
+    paying = true;
+    try {
+      await processPayments();
+    } catch (e) {
+      console.error('Mokėjimai:', e.message);
+    } finally {
+      paying = false;
+    }
+  }, 5000).unref();
+  run();
+  return setInterval(run, minutes * 60e3);
 }

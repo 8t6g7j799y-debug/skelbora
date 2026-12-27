@@ -1,5 +1,15 @@
 # Pakeitimai
 
+## 1.0.0-alpha.12 (2026-12-27)
+
+Paruošta darbui kitiems programuotojams, svetainės veikimas nepakeistas:
+
+- Svetainės kodas iš vieno failo padalintas į 36 modulius (`pages`, `actions`, `forms`, `components`).
+- Visas kodas suformatuotas, pridėtas ESLint ir Prettier, jie tikrinami ir GitHub Actions.
+- `docs/`: architektūra, visas API ir duomenų bazės aprašymas.
+- `.vscode/`: paleidimas klavišu F5, užduotys ir siūlomi plėtiniai.
+- `npm run test:local`: testai be Docker ir atskiros PostgreSQL.
+
 ## 1.0.0-alpha.11 (2026-12-27)
 
 Pirkimas perdarytas pagal „Vinted“ taisykles:

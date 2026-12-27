@@ -23,8 +23,12 @@ app.disable('x-powered-by');
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 app.use((req, res, next) => {
   res.set({
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Content-Security-Policy':
+      "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    'X-Frame-Options': 'DENY',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   });
   if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
@@ -32,11 +36,24 @@ app.use((req, res, next) => {
 app.use('/uploads', express.static(UPLOAD_DIR, { index: false, maxAge: '30d', immutable: true, fallthrough: false }));
 
 // PostgreSQL tekste nulinio simbolio nepriima, o normaliam naudotojui jo niekada nereikia.
-const noNul = (req, res, next) => next(/%00/.test(req.url) || (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body) && JSON.stringify(req.body).includes('\\u0000')) ? new HttpError(400, 'Neteisinga užklausa.') : undefined);
+const noNul = (req, res, next) =>
+  next(
+    /%00/.test(req.url) ||
+      (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body) && JSON.stringify(req.body).includes('\\u0000'))
+      ? new HttpError(400, 'Neteisinga užklausa.')
+      : undefined,
+  );
 app.use(noNul);
 const api = express.Router();
 // Partnerių pranešimai: vietoj prisijungimo tikrinamas parašas, todėl reikia nepakeisto turinio.
-for (const [p, fn] of [['payments', paymentWebhook], ['courier', courierWebhook]]) api.post('/webhooks/' + p, express.raw({ type: () => true, limit: '50kb' }), async (req, res) => { await fn(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '', req.headers); res.json({}); });
+for (const [p, fn] of [
+  ['payments', paymentWebhook],
+  ['courier', courierWebhook],
+])
+  api.post('/webhooks/' + p, express.raw({ type: () => true, limit: '50kb' }), async (req, res) => {
+    await fn(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '', req.headers);
+    res.json({});
+  });
 api.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
   if (!['GET', 'HEAD'].includes(req.method)) {
@@ -48,9 +65,20 @@ api.use((req, res, next) => {
   next();
 });
 api.get('/health/live', (req, res) => res.json({ ok: true }));
-api.get('/health/ready', async (req, res) => { await q('SELECT 1'); res.json({ ok: true }); });
+api.get('/health/ready', async (req, res) => {
+  await q('SELECT 1');
+  res.json({ ok: true });
+});
 api.post('/listings/import', express.json({ limit: '1mb' })); // lentelė būna didesnė už kitas užklausas
-api.use(express.json({ limit: '50kb' }), (req, res, next) => { req.body ??= {}; next(); }, noNul, loadUser);
+api.use(
+  express.json({ limit: '50kb' }),
+  (req, res, next) => {
+    req.body ??= {};
+    next();
+  },
+  noNul,
+  loadUser,
+);
 api.use(account, listings, messages, orders, security, extras, deals, offers, shops, seller, admin);
 api.use((req, res, next) => next(new HttpError(404, 'Nerasta.')));
 app.use('/api', api);
@@ -58,12 +86,15 @@ app.use(pages);
 app.use(express.static(fileURLToPath(new URL('../web/', import.meta.url)), { index: false }));
 app.get('/*path', missing);
 
-app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
-  let status = err instanceof Invalid ? 400 : err.status || 500, message = err.message;
+app.use((err, req, res, next) => {
+  let status = err instanceof Invalid ? 400 : err.status || 500,
+    message = err.message;
   if (err.type === 'entity.too.large') message = 'Failas per didelis.';
   else if (err.type?.startsWith('entity.')) message = 'Neteisinga užklausa.';
-  else if (status >= 500) { console.error(req.method, req.path, err); message = 'Serverio klaida. Pabandykite dar kartą.'; }
-  else if (!(err instanceof HttpError) && !(err instanceof Invalid)) message = status === 404 ? 'Nerasta.' : 'Neteisinga užklausa.';
+  else if (status >= 500) {
+    console.error(req.method, req.path, err);
+    message = 'Serverio klaida. Pabandykite dar kartą.';
+  } else if (!(err instanceof HttpError) && !(err instanceof Invalid)) message = status === 404 ? 'Nerasta.' : 'Neteisinga užklausa.';
   if (res.headersSent) return next(err);
   res.status(status).json({ error: message });
 });

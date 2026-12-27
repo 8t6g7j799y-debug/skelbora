@@ -4,140 +4,611 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-const url = process.env.TEST_DATABASE_URL; if (!url || !new URL(url).pathname.includes('test')) throw new Error('Reikia TEST_DATABASE_URL su „test“ pavadinime.');
+const url = process.env.TEST_DATABASE_URL;
+if (!url || !new URL(url).pathname.includes('test')) throw new Error('Reikia TEST_DATABASE_URL su „test“ pavadinime.');
 const dir = mkdtempSync(path.join(tmpdir(), 'skelbora-'));
-Object.assign(process.env, { DATABASE_URL: url, UPLOAD_DIR: dir, RATE_LIMIT: 'off', NODE_ENV: 'test', PUBLIC_ORIGIN: '', PAYMENTS: 'off', COURIER: 'off' });
-const { pool, q } = await import('../src/db.js'), { migrate } = await import('../src/migrate.js'), { app } = await import('../src/app.js'), { hashPassword } = await import('../src/lib.js'), jobs = await import('../src/jobs.js');
-let server, base, n = 0, hash;
+Object.assign(process.env, {
+  DATABASE_URL: url,
+  UPLOAD_DIR: dir,
+  RATE_LIMIT: 'off',
+  NODE_ENV: 'test',
+  PUBLIC_ORIGIN: '',
+  PAYMENTS: 'off',
+  COURIER: 'off',
+});
+const { pool, q } = await import('../src/db.js'),
+  { migrate } = await import('../src/migrate.js'),
+  { app } = await import('../src/app.js'),
+  { hashPassword } = await import('../src/lib.js'),
+  jobs = await import('../src/jobs.js');
+let server,
+  base,
+  n = 0,
+  hash;
 async function user(name = 'Testas') {
-  const email = `m${++n}@example.com`, { rows: [u] } = await q('INSERT INTO users (email, password_hash, name, city, email_verified_at) VALUES ($1,$2,$3,$4,now()) RETURNING id', [email, hash, name, 'Šiauliai']);
-  const c = { id: u.id, cookie: '', async req(method, p, body, raw) { const r = await fetch(base + p, { method, headers: { 'x-skelbora': '1', cookie: c.cookie, ...(body && { 'content-type': raw || 'application/json' }) }, body: body && (raw ? body : JSON.stringify(body)) }); const k = r.headers.get('set-cookie'); if (k) c.cookie = k.split(';')[0]; return { status: r.status, ...(await r.json()) }; }, get: p => c.req('GET', p), post: (p, b = {}) => c.req('POST', p, b), put: (p, b = {}) => c.req('PUT', p, b) };
-  assert.equal((await c.post('/auth/login', { email, password: 'slaptazodis-1' })).status, 200); return c;
+  const email = `m${++n}@example.com`,
+    {
+      rows: [u],
+    } = await q('INSERT INTO users (email, password_hash, name, city, email_verified_at) VALUES ($1,$2,$3,$4,now()) RETURNING id', [
+      email,
+      hash,
+      name,
+      'Šiauliai',
+    ]);
+  const c = {
+    id: u.id,
+    cookie: '',
+    async req(method, p, body, raw) {
+      const r = await fetch(base + p, {
+        method,
+        headers: { 'x-skelbora': '1', cookie: c.cookie, ...(body && { 'content-type': raw || 'application/json' }) },
+        body: body && (raw ? body : JSON.stringify(body)),
+      });
+      const k = r.headers.get('set-cookie');
+      if (k) c.cookie = k.split(';')[0];
+      return { status: r.status, ...(await r.json()) };
+    },
+    get: p => c.req('GET', p),
+    post: (p, b = {}) => c.req('POST', p, b),
+    put: (p, b = {}) => c.req('PUT', p, b),
+  };
+  assert.equal((await c.post('/auth/login', { email, password: 'slaptazodis-1' })).status, 200);
+  return c;
 }
-const L = { title: 'Medinis suolas', description: 'Tvirtas lauko suolas.', priceCents: 10000, category: 'sodas', condition: 'good', city: 'Šiauliai', delivery: ['pickup'] };
-const add = (c, x = {}) => c.post('/listings', { ...L, ...x }), act = (c, id, action, x = {}) => c.post(`/orders/${id}/actions`, { action, ...x }), buy = (c, listingId, x = {}) => c.post('/orders', { listingId, delivery: 'pickup', priceCents: 10000, ...x });
+const L = {
+  title: 'Medinis suolas',
+  description: 'Tvirtas lauko suolas.',
+  priceCents: 10000,
+  category: 'sodas',
+  condition: 'good',
+  city: 'Šiauliai',
+  delivery: ['pickup'],
+};
+const add = (c, x = {}) => c.post('/listings', { ...L, ...x }),
+  act = (c, id, action, x = {}) => c.post(`/orders/${id}/actions`, { action, ...x }),
+  buy = (c, listingId, x = {}) => c.post('/orders', { listingId, delivery: 'pickup', priceCents: 10000, ...x });
 const row = async id => (await q('SELECT status, stock FROM listings WHERE id=$1', [id])).rows[0];
-before(async () => { await q('DROP SCHEMA public CASCADE'); await q('CREATE SCHEMA public'); await migrate(() => {}); hash = await hashPassword('slaptazodis-1'); server = app.listen(0); await new Promise(r => server.once('listening', r)); base = `http://localhost:${server.address().port}/api`; });
-after(async () => { server.close(); server.closeAllConnections(); await pool.end(); rmSync(dir, { recursive: true }); });
+before(async () => {
+  await q('DROP SCHEMA public CASCADE');
+  await q('CREATE SCHEMA public');
+  await migrate(() => {});
+  hash = await hashPassword('slaptazodis-1');
+  server = app.listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://localhost:${server.address().port}/api`;
+});
+after(async () => {
+  server.close();
+  server.closeAllConnections();
+  await pool.end();
+  rmSync(dir, { recursive: true });
+});
 
 test('kategorijų privalomi duomenys', async () => {
-  const s = await user(), st = async x => (await add(s, x)).status;
-  assert.equal(await st({ category: 'maistas' }), 400); assert.equal(await st({ category: 'maistas', sub: 'duona', confirm: true }), 201);
-  const nt = { category: 'nt', priceCents: 150000000, attrs: { deal: 'Parduodama', type: 'Butas', area: 50 } }; assert.equal(await st(nt), 400, 'būtina energinė klasė'); assert.equal(await st({ ...nt, attrs: { ...nt.attrs, energy: 'B' } }), 201); assert.equal(await st({ ...nt, attrs: { ...nt.attrs, type: 'Sklypas' } }), 201);
-  const job = { category: 'darbas', attrs: { period: 'mėn.', work: 'Visa darbo diena' } }; assert.equal(await st({ ...job, priceCents: 0 }), 400, 'būtinas atlyginimas'); assert.equal(await st({ ...job, attrs: {} }), 400); const j = await add(s, { ...job, priceCents: 180000 }); assert.equal(j.status, 201);
-  const pet = { category: 'gyvunams', sub: 'gyvunai', attrs: { species: 'Šuo', reg: 'LT-1', born: '2026-10-01', origin: 'Lietuva' } }; assert.equal(await st({ category: 'gyvunams' }), 400); assert.equal(await st(pet), 400, 'šuniui būtina mikroschema'); assert.equal(await st({ ...pet, attrs: { ...pet.attrs, species: 'Kitas' } }), 201); assert.equal(await st({ category: 'gyvunams', sub: 'reikmenys' }), 201);
+  const s = await user(),
+    st = async x => (await add(s, x)).status;
+  assert.equal(await st({ category: 'maistas' }), 400);
+  assert.equal(await st({ category: 'maistas', sub: 'duona', confirm: true }), 201);
+  const nt = { category: 'nt', priceCents: 150000000, attrs: { deal: 'Parduodama', type: 'Butas', area: 50 } };
+  assert.equal(await st(nt), 400, 'būtina energinė klasė');
+  assert.equal(await st({ ...nt, attrs: { ...nt.attrs, energy: 'B' } }), 201);
+  assert.equal(await st({ ...nt, attrs: { ...nt.attrs, type: 'Sklypas' } }), 201);
+  const job = { category: 'darbas', attrs: { period: 'mėn.', work: 'Visa darbo diena' } };
+  assert.equal(await st({ ...job, priceCents: 0 }), 400, 'būtinas atlyginimas');
+  assert.equal(await st({ ...job, attrs: {} }), 400);
+  const j = await add(s, { ...job, priceCents: 180000 });
+  assert.equal(j.status, 201);
+  const pet = { category: 'gyvunams', sub: 'gyvunai', attrs: { species: 'Šuo', reg: 'LT-1', born: '2026-10-01', origin: 'Lietuva' } };
+  assert.equal(await st({ category: 'gyvunams' }), 400);
+  assert.equal(await st(pet), 400, 'šuniui būtina mikroschema');
+  assert.equal(await st({ ...pet, attrs: { ...pet.attrs, species: 'Kitas' } }), 201);
+  assert.equal(await st({ category: 'gyvunams', sub: 'reikmenys' }), 201);
   assert.equal(await st({ category: 'nt', sub: 'duona' }), 400);
-  const b = await user(); assert.equal((await buy(b, j.id, { priceCents: 180000 })).status, 400, 'darbo skelbimo nusipirkti negalima'); assert.equal((await b.put('/cart/' + j.id)).status, 400); assert.equal((await b.post(`/listings/${j.id}/offers`, { amountCents: 5 })).status, 409); assert.equal((await b.post('/conversations', { listingId: j.id, text: 'Domina darbas' })).status, 201);
-  assert.equal((await b.get('/listings?category=maistas&sub=duona')).total, 1); assert.equal((await b.get('/listings?category=maistas&sub=mesa')).total, 0);
+  const b = await user();
+  assert.equal((await buy(b, j.id, { priceCents: 180000 })).status, 400, 'darbo skelbimo nusipirkti negalima');
+  assert.equal((await b.put('/cart/' + j.id)).status, 400);
+  assert.equal((await b.post(`/listings/${j.id}/offers`, { amountCents: 5 })).status, 409);
+  assert.equal((await b.post('/conversations', { listingId: j.id, text: 'Domina darbas' })).status, 201);
+  assert.equal((await b.get('/listings?category=maistas&sub=duona')).total, 1);
+  assert.equal((await b.get('/listings?category=maistas&sub=mesa')).total, 0);
 });
 test('derybos: priešpriešinė kaina, sutarta kaina užsakyme, tik savo kaina', async () => {
-  const s = await user(), b = await user(), x = await user(), { id } = await add(s), of = (c, a) => c.post(`/listings/${id}/offers`, { amountCents: a });
-  assert.equal((await of(b, 10000)).status, 400); assert.equal((await of(s, 5000)).status, 400); const o = await of(b, 6000); assert.equal(o.status, 201); assert.equal((await of(b, 6500)).status, 409);
-  const go = (c, action, y = {}) => c.post(`/offers/${o.id}/actions`, { action, ...y }); assert.equal((await go(b, 'accept')).status, 409, 'savo pasiūlymo priimti negalima'); assert.equal((await go(x, 'accept')).status, 404);
-  assert.equal((await go(s, 'counter', { amountCents: 5000 })).status, 400); assert.equal((await go(s, 'counter', { amountCents: 8000 })).status, 200); assert.equal((await go(s, 'accept')).status, 409); assert.equal((await go(b, 'accept')).status, 200);
-  assert.equal((await b.get(`/listings/${id}`)).listing.offer.amountCents, 8000); assert.equal((await x.get(`/listings/${id}`)).listing.offer, null);
-  assert.equal((await buy(x, id, { priceCents: 8000 })).status, 409, 'svetima sutarta kaina negalioja'); assert.equal((await buy(b, id)).status, 409); const r = await buy(b, id, { priceCents: 8000 }); assert.equal(r.status, 201); assert.equal((await b.get(`/orders/${r.id}`)).order.priceCents, 8000); assert.equal((await b.get('/offers')).items[0].status, 'used');
+  const s = await user(),
+    b = await user(),
+    x = await user(),
+    { id } = await add(s),
+    of = (c, a) => c.post(`/listings/${id}/offers`, { amountCents: a });
+  assert.equal((await of(b, 10000)).status, 400);
+  assert.equal((await of(s, 5000)).status, 400);
+  const o = await of(b, 6000);
+  assert.equal(o.status, 201);
+  assert.equal((await of(b, 6500)).status, 409);
+  const go = (c, action, y = {}) => c.post(`/offers/${o.id}/actions`, { action, ...y });
+  assert.equal((await go(b, 'accept')).status, 409, 'savo pasiūlymo priimti negalima');
+  assert.equal((await go(x, 'accept')).status, 404);
+  assert.equal((await go(s, 'counter', { amountCents: 5000 })).status, 400);
+  assert.equal((await go(s, 'counter', { amountCents: 8000 })).status, 200);
+  assert.equal((await go(s, 'accept')).status, 409);
+  assert.equal((await go(b, 'accept')).status, 200);
+  assert.equal((await b.get(`/listings/${id}`)).listing.offer.amountCents, 8000);
+  assert.equal((await x.get(`/listings/${id}`)).listing.offer, null);
+  assert.equal((await buy(x, id, { priceCents: 8000 })).status, 409, 'svetima sutarta kaina negalioja');
+  assert.equal((await buy(b, id)).status, 409);
+  const r = await buy(b, id, { priceCents: 8000 });
+  assert.equal(r.status, 201);
+  assert.equal((await b.get(`/orders/${r.id}`)).order.priceCents, 8000);
+  assert.equal((await b.get('/offers')).items[0].status, 'used');
 });
 test('pasiūlymai baigia galioti ir ribojami', async () => {
-  const s = await user(), b = await user(), { id } = await add(s), of = () => b.post(`/listings/${id}/offers`, { amountCents: 5000 }); let o = await of(); await s.post(`/offers/${o.id}/actions`, { action: 'accept' }); await q(`UPDATE offers SET expires_at=now()-interval '1 minute' WHERE id=$1`, [o.id]);
-  assert.equal((await buy(b, id, { priceCents: 5000 })).status, 409); assert.equal((await b.get('/offers')).items[0].status, 'expired'); assert.equal((await b.post(`/offers/${o.id}/actions`, { action: 'withdraw' })).status, 409);
-  o = await of(); assert.equal(o.status, 201); await b.post(`/offers/${o.id}/actions`, { action: 'withdraw' }); o = await of(); await b.post(`/offers/${o.id}/actions`, { action: 'withdraw' }); assert.equal((await of()).status, 429);
-  const { id: no } = await add(s, { allowOffers: false }); assert.equal((await b.post(`/listings/${no}/offers`, { amountCents: 5000 })).status, 409);
+  const s = await user(),
+    b = await user(),
+    { id } = await add(s),
+    of = () => b.post(`/listings/${id}/offers`, { amountCents: 5000 });
+  let o = await of();
+  await s.post(`/offers/${o.id}/actions`, { action: 'accept' });
+  await q(`UPDATE offers SET expires_at=now()-interval '1 minute' WHERE id=$1`, [o.id]);
+  assert.equal((await buy(b, id, { priceCents: 5000 })).status, 409);
+  assert.equal((await b.get('/offers')).items[0].status, 'expired');
+  assert.equal((await b.post(`/offers/${o.id}/actions`, { action: 'withdraw' })).status, 409);
+  o = await of();
+  assert.equal(o.status, 201);
+  await b.post(`/offers/${o.id}/actions`, { action: 'withdraw' });
+  o = await of();
+  await b.post(`/offers/${o.id}/actions`, { action: 'withdraw' });
+  assert.equal((await of()).status, 429);
+  const { id: no } = await add(s, { allowOffers: false });
+  assert.equal((await b.post(`/listings/${no}/offers`, { amountCents: 5000 })).status, 409);
 });
 test('likučiai: negalima parduoti daugiau nei yra, atšaukus kiekis grįžta', async () => {
-  const s = await user(), { id } = await add(s, { stock: 3 }), bs = await Promise.all([1, 2, 3].map(() => user())); assert.equal((await buy(bs[0], id, { quantity: 4 })).status, 409);
-  const os = []; for (const b of bs) os.push((await buy(b, id, { quantity: 2 })).id); const acc = await Promise.all(os.map(o => act(s, o, 'accept'))); assert.equal(acc.filter(r => r.status === 200).length, 1); assert.deepEqual(await row(id), { status: 'active', stock: 1 });
-  const i = acc.findIndex(r => r.status === 200); assert.equal((await bs[i].get(`/orders/${os[i]}`)).order.priceCents, 20000); await act(bs[i], os[i], 'confirm'); assert.deepEqual(await row(id), { status: 'active', stock: 1 }, 'likus prekių skelbimas lieka aktyvus');
-  const c = await user(), last = (await buy(c, id)).id; await act(s, last, 'accept'); assert.deepEqual(await row(id), { status: 'reserved', stock: 0 }); await act(s, last, 'cancel'); assert.deepEqual(await row(id), { status: 'active', stock: 1 });
-  const again = (await buy(c, id)).id; await act(s, again, 'accept'); await act(c, again, 'confirm'); assert.deepEqual(await row(id), { status: 'sold', stock: 0 }); assert.equal((await s.post(`/listings/${id}/status`, { status: 'active' })).status, 409); assert.equal((await s.post(`/listings/${id}/stock`, { stock: 5 })).status, 200); assert.deepEqual(await row(id), { status: 'active', stock: 5 });
+  const s = await user(),
+    { id } = await add(s, { stock: 3 }),
+    bs = await Promise.all([1, 2, 3].map(() => user()));
+  assert.equal((await buy(bs[0], id, { quantity: 4 })).status, 409);
+  const os = [];
+  for (const b of bs) os.push((await buy(b, id, { quantity: 2 })).id);
+  const acc = await Promise.all(os.map(o => act(s, o, 'accept')));
+  assert.equal(acc.filter(r => r.status === 200).length, 1);
+  assert.deepEqual(await row(id), { status: 'active', stock: 1 });
+  const i = acc.findIndex(r => r.status === 200);
+  assert.equal((await bs[i].get(`/orders/${os[i]}`)).order.priceCents, 20000);
+  await act(bs[i], os[i], 'confirm');
+  assert.deepEqual(await row(id), { status: 'active', stock: 1 }, 'likus prekių skelbimas lieka aktyvus');
+  const c = await user(),
+    last = (await buy(c, id)).id;
+  await act(s, last, 'accept');
+  assert.deepEqual(await row(id), { status: 'reserved', stock: 0 });
+  await act(s, last, 'cancel');
+  assert.deepEqual(await row(id), { status: 'active', stock: 1 });
+  const again = (await buy(c, id)).id;
+  await act(s, again, 'accept');
+  await act(c, again, 'confirm');
+  assert.deepEqual(await row(id), { status: 'sold', stock: 0 });
+  assert.equal((await s.post(`/listings/${id}/status`, { status: 'active' })).status, 409);
+  assert.equal((await s.post(`/listings/${id}/stock`, { stock: 5 })).status, 200);
+  assert.deepEqual(await row(id), { status: 'active', stock: 5 });
 });
 test('parduota tik kai baigti visi sandoriai', async () => {
-  const s = await user(), { id } = await add(s, { stock: 2 }), a = await user(), b = await user(), oa = (await buy(a, id)).id, ob = (await buy(b, id)).id; await act(s, oa, 'accept'); await act(s, ob, 'accept'); await act(a, oa, 'confirm'); assert.equal((await row(id)).status, 'reserved'); await act(s, ob, 'cancel'); assert.deepEqual(await row(id), { status: 'active', stock: 1 });
+  const s = await user(),
+    { id } = await add(s, { stock: 2 }),
+    a = await user(),
+    b = await user(),
+    oa = (await buy(a, id)).id,
+    ob = (await buy(b, id)).id;
+  await act(s, oa, 'accept');
+  await act(s, ob, 'accept');
+  await act(a, oa, 'confirm');
+  assert.equal((await row(id)).status, 'reserved');
+  await act(s, ob, 'cancel');
+  assert.deepEqual(await row(id), { status: 'active', stock: 1 });
 });
 test('krepšelis: keli pardavėjai, viena nepavykusi prekė kitų nesustabdo', async () => {
-  const s1 = await user('A'), s2 = await user('B'), b = await user(), l1 = (await add(s1, { stock: 5 })).id, l2 = (await add(s2)).id, l3 = (await add(s2)).id; assert.equal((await s1.put('/cart/' + l1)).status, 400); assert.equal((await b.put('/cart/' + l1, { quantity: 9 })).status, 409);
-  await b.put('/cart/' + l1, { quantity: 2 }); await b.put('/cart/' + l2); await b.put('/cart/' + l3); assert.equal((await b.get('/me')).unread.cart, 3); await s2.post(`/listings/${l3}/status`, { status: 'hidden' }); assert.equal((await b.get('/cart')).items.find(x => x.id === l3).available, false);
-  const { results } = await b.post('/cart/checkout', { items: [[l1, 2], [l3, 1], [l2, 1]].map(([listingId, quantity]) => ({ listingId, quantity, delivery: 'pickup', priceCents: 10000 })) }); assert.deepEqual(results.map(r => !!r.orderId), [true, false, true]); assert.equal((await b.get('/cart')).items.length, 1); assert.equal((await b.post('/cart/checkout', { items: 'x' })).status, 400);
+  const s1 = await user('A'),
+    s2 = await user('B'),
+    b = await user(),
+    l1 = (await add(s1, { stock: 5 })).id,
+    l2 = (await add(s2)).id,
+    l3 = (await add(s2)).id;
+  assert.equal((await s1.put('/cart/' + l1)).status, 400);
+  assert.equal((await b.put('/cart/' + l1, { quantity: 9 })).status, 409);
+  await b.put('/cart/' + l1, { quantity: 2 });
+  await b.put('/cart/' + l2);
+  await b.put('/cart/' + l3);
+  assert.equal((await b.get('/me')).unread.cart, 3);
+  await s2.post(`/listings/${l3}/status`, { status: 'hidden' });
+  assert.equal((await b.get('/cart')).items.find(x => x.id === l3).available, false);
+  const { results } = await b.post('/cart/checkout', {
+    items: [
+      [l1, 2],
+      [l3, 1],
+      [l2, 1],
+    ].map(([listingId, quantity]) => ({ listingId, quantity, delivery: 'pickup', priceCents: 10000 })),
+  });
+  assert.deepEqual(
+    results.map(r => !!r.orderId),
+    [true, false, true],
+  );
+  assert.equal((await b.get('/cart')).items.length, 1);
+  assert.equal((await b.post('/cart/checkout', { items: 'x' })).status, 400);
 });
 test('parduotuvės: adresas, katalogas, sekimas, logotipas, saugi nuoroda', async () => {
-  const s = await user(), s2 = await user(), b = await user(), shop = { name: 'Ąžuolo sodas', about: 'Auginame ir parduodame vaismedžius nuo 1990 metų.', field: 'sodas' }; assert.equal((await s.put('/me/shop', { ...shop, website: 'javascript:alert(1)' })).status, 400);
-  assert.equal((await s.put('/me/shop', { ...shop, website: 'pavyzdys.lt' })).slug, 'azuolo-sodas'); assert.equal((await s2.put('/me/shop', shop)).slug, 'azuolo-sodas-2'); assert.equal((await s.put('/me/shop', { ...shop, website: 'https://pavyzdys.lt', name: 'Kitas vardas' })).slug, 'azuolo-sodas', 'adresas nesikeičia');
-  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.alloc(200)]); assert.equal((await s.req('POST', '/me/shop/logo', png, 'image/png')).status, 201); assert.equal((await b.req('POST', '/me/shop/logo', png, 'image/png')).status, 409);
-  const p = (await b.get('/shops/azuolo-sodas')).shop; assert.equal(p.website, 'https://pavyzdys.lt/'); assert.ok(p.logo); assert.equal((await s.put('/follows/' + s.id)).status, 400); await b.put('/follows/' + s.id); assert.equal((await b.get('/shops/azuolo-sodas')).shop.followers, 1); assert.equal((await b.get('/shops?q=kitas&city=siauliai&field=sodas')).total, 1);
-  await add(s); await q(`UPDATE follows SET checked_at=now()-interval '2 hours'`); await jobs.checkFollows(); await jobs.checkFollows(); assert.equal((await b.get('/notifications')).items.filter(x => x.body.startsWith('Naujos prekės')).length, 1);
-  const site = base.replace('/api', ''); assert.match(await (await fetch(site + '/parduotuve/azuolo-sodas')).text(), /Kitas vardas/); assert.equal((await fetch(site + '/parduotuve/nera')).status, 404); assert.equal((await fetch(site + '/imones')).status, 200);
+  const s = await user(),
+    s2 = await user(),
+    b = await user(),
+    shop = { name: 'Ąžuolo sodas', about: 'Auginame ir parduodame vaismedžius nuo 1990 metų.', field: 'sodas' };
+  assert.equal((await s.put('/me/shop', { ...shop, website: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await s.put('/me/shop', { ...shop, website: 'pavyzdys.lt' })).slug, 'azuolo-sodas');
+  assert.equal((await s2.put('/me/shop', shop)).slug, 'azuolo-sodas-2');
+  assert.equal(
+    (await s.put('/me/shop', { ...shop, website: 'https://pavyzdys.lt', name: 'Kitas vardas' })).slug,
+    'azuolo-sodas',
+    'adresas nesikeičia',
+  );
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.alloc(200)]);
+  assert.equal((await s.req('POST', '/me/shop/logo', png, 'image/png')).status, 201);
+  assert.equal((await b.req('POST', '/me/shop/logo', png, 'image/png')).status, 409);
+  const p = (await b.get('/shops/azuolo-sodas')).shop;
+  assert.equal(p.website, 'https://pavyzdys.lt/');
+  assert.ok(p.logo);
+  assert.equal((await s.put('/follows/' + s.id)).status, 400);
+  await b.put('/follows/' + s.id);
+  assert.equal((await b.get('/shops/azuolo-sodas')).shop.followers, 1);
+  assert.equal((await b.get('/shops?q=kitas&city=siauliai&field=sodas')).total, 1);
+  await add(s);
+  await q(`UPDATE follows SET checked_at=now()-interval '2 hours'`);
+  await jobs.checkFollows();
+  await jobs.checkFollows();
+  assert.equal((await b.get('/notifications')).items.filter(x => x.body.startsWith('Naujos prekės')).length, 1);
+  const site = base.replace('/api', '');
+  assert.match(await (await fetch(site + '/parduotuve/azuolo-sodas')).text(), /Kitas vardas/);
+  assert.equal((await fetch(site + '/parduotuve/nera')).status, 404);
+  assert.equal((await fetch(site + '/imones')).status, 200);
 });
 test('recenzija: eksportas nerodo adreso iki priėmimo; paskyros uždarymas nesikerta su užsakymu', async () => {
-  const s = await user(), b = await user(), { id } = await add(s, { delivery: ['courier'] }), o = await b.post('/orders', { listingId: id, delivery: 'courier', address: 'Slapta g. 7', priceCents: 10000 }), addr = async c => (await c.get('/me/export')).orders[0].address;
-  assert.equal(await addr(s), ''); assert.equal(await addr(b), 'Slapta g. 7'); await act(s, o.id, 'accept'); assert.equal(await addr(s), 'Slapta g. 7');
-  for (let i = 0; i < 12; i++) { const x = await user(), y = await user(), l = await add(x); await Promise.all([y.req('DELETE', '/me', { password: 'slaptazodis-1' }), buy(y, l.id)]); const z = await user(), m = await add(z), w = await user(); await Promise.all([z.req('DELETE', '/me', { password: 'slaptazodis-1' }), buy(w, m.id)]); }
-  assert.equal((await q(`SELECT count(*)::int AS n FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='pending' AND 'closed' IN (b.status, s.status)`)).rows[0].n, 0);
+  const s = await user(),
+    b = await user(),
+    { id } = await add(s, { delivery: ['courier'] }),
+    o = await b.post('/orders', { listingId: id, delivery: 'courier', address: 'Slapta g. 7', priceCents: 10000 }),
+    addr = async c => (await c.get('/me/export')).orders[0].address;
+  assert.equal(await addr(s), '');
+  assert.equal(await addr(b), 'Slapta g. 7');
+  await act(s, o.id, 'accept');
+  assert.equal(await addr(s), 'Slapta g. 7');
+  for (let i = 0; i < 12; i++) {
+    const x = await user(),
+      y = await user(),
+      l = await add(x);
+    await Promise.all([y.req('DELETE', '/me', { password: 'slaptazodis-1' }), buy(y, l.id)]);
+    const z = await user(),
+      m = await add(z),
+      w = await user();
+    await Promise.all([z.req('DELETE', '/me', { password: 'slaptazodis-1' }), buy(w, m.id)]);
+  }
+  assert.equal(
+    (
+      await q(
+        `SELECT count(*)::int AS n FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='pending' AND 'closed' IN (b.status, s.status)`,
+      )
+    ).rows[0].n,
+    0,
+  );
 });
 test('recenzija: krepšelis ir užsakymo priėmimas vienu metu neužstringa', async () => {
-  for (let i = 0; i < 15; i++) { const s = await user(), b = await user(), { id } = await add(s, { stock: 5 }), o = await buy(b, id); const rs = await Promise.all([act(s, o.id, 'accept'), b.put('/cart/' + id, { quantity: 1 }), b.put('/cart/' + id, { quantity: 2 })]); assert.ok(rs.every(r => r.status === 200), JSON.stringify(rs)); }
+  for (let i = 0; i < 15; i++) {
+    const s = await user(),
+      b = await user(),
+      { id } = await add(s, { stock: 5 }),
+      o = await buy(b, id);
+    const rs = await Promise.all([act(s, o.id, 'accept'), b.put('/cart/' + id, { quantity: 1 }), b.put('/cart/' + id, { quantity: 2 })]);
+    assert.ok(
+      rs.every(r => r.status === 200),
+      JSON.stringify(rs),
+    );
+  }
 });
 test('recenzija: administratorius pašalina rezervuotą skelbimą; apeliacija parduoto neatgaivina', async () => {
-  const s = await user(), b = await user(), a = await user(); await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]); const { id } = await add(s), o = await buy(b, id), why = { reason: 'Draudžiama prekė' }; await act(s, o.id, 'accept'); assert.equal((await a.post(`/admin/listings/${id}/remove`, why)).status, 200); assert.equal((await b.get(`/listings/${id}`)).status, 404);
-  await act(b, o.id, 'confirm'); assert.equal((await row(id)).status, 'removed'); await s.post(`/listings/${id}/appeal`, { text: 'Prekė buvo leidžiama' }); const ap = (await a.get('/admin/overview')).appeals.find(x => x.listingId === id); await a.post(`/admin/appeals/${ap.id}`, { accepted: true, reason: 'Apsirikome' }); assert.deepEqual(await row(id), { status: 'sold', stock: 0 });
+  const s = await user(),
+    b = await user(),
+    a = await user();
+  await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]);
+  const { id } = await add(s),
+    o = await buy(b, id),
+    why = { reason: 'Draudžiama prekė' };
+  await act(s, o.id, 'accept');
+  assert.equal((await a.post(`/admin/listings/${id}/remove`, why)).status, 200);
+  assert.equal((await b.get(`/listings/${id}`)).status, 404);
+  await act(b, o.id, 'confirm');
+  assert.equal((await row(id)).status, 'removed');
+  await s.post(`/listings/${id}/appeal`, { text: 'Prekė buvo leidžiama' });
+  const ap = (await a.get('/admin/overview')).appeals.find(x => x.listingId === id);
+  await a.post(`/admin/appeals/${ap.id}`, { accepted: true, reason: 'Apsirikome' });
+  assert.deepEqual(await row(id), { status: 'sold', stock: 0 });
 });
 test('recenzija: keistos reikšmės nesukelia 500 ir nesustabdo darbų', async () => {
-  const b = await user(), s = await user(); for (const p of ['/listings?sort=constructor', '/listings?category=constructor&a_x=1', '/shops?field=constructor']) assert.equal((await b.get(p)).status, 200, p); assert.equal((await b.get('/listings?q=%00')).status, 400); assert.equal((await b.post('/conversations', { listingId: '\0', text: 'a\0b' })).status, 400);
-  assert.ok((await b.post('/searches', { query: 'category=constructor' })).status < 500); assert.ok((await b.post('/searches', { query: 'category=transportas&a_make=%00' })).status < 500);
-  await q(`DELETE FROM saved_searches`); await q(`INSERT INTO saved_searches (user_id, query, label, checked_at) VALUES ($1,'category=darbas&a_period=x','A',now()-interval '2 days'), ($1,'q=ypatingas','B',now()-interval '1 day')`, [b.id]); await add(s, { title: 'Ypatingas suolas' }); await jobs.checkSearches(); assert.equal((await b.get('/notifications')).items.filter(x => x.body.includes('„B“')).length, 1);
+  const b = await user(),
+    s = await user();
+  for (const p of ['/listings?sort=constructor', '/listings?category=constructor&a_x=1', '/shops?field=constructor'])
+    assert.equal((await b.get(p)).status, 200, p);
+  assert.equal((await b.get('/listings?q=%00')).status, 400);
+  assert.equal((await b.post('/conversations', { listingId: '\0', text: 'a\0b' })).status, 400);
+  assert.ok((await b.post('/searches', { query: 'category=constructor' })).status < 500);
+  assert.ok((await b.post('/searches', { query: 'category=transportas&a_make=%00' })).status < 500);
+  await q(`DELETE FROM saved_searches`);
+  await q(
+    `INSERT INTO saved_searches (user_id, query, label, checked_at) VALUES ($1,'category=darbas&a_period=x','A',now()-interval '2 days'), ($1,'q=ypatingas','B',now()-interval '1 day')`,
+    [b.id],
+  );
+  await add(s, { title: 'Ypatingas suolas' });
+  await jobs.checkSearches();
+  assert.equal((await b.get('/notifications')).items.filter(x => x.body.includes('„B“')).length, 1);
 });
 test('recenzija: nutrūkęs DB ryšys serverio neišjungia', async () => {
-  const { tx } = await import('../src/db.js'); await assert.rejects(tx(async c => { const { rows: [p] } = await c.query('SELECT pg_backend_pid() AS id'); await q('SELECT pg_terminate_backend($1)', [p.id]); await new Promise(r => setTimeout(r, 100)); await c.query('SELECT 1'); })); assert.equal((await fetch(base + '/health/ready')).status, 200);
+  const { tx } = await import('../src/db.js');
+  await assert.rejects(
+    tx(async c => {
+      const {
+        rows: [p],
+      } = await c.query('SELECT pg_backend_pid() AS id');
+      await q('SELECT pg_terminate_backend($1)', [p.id]);
+      await new Promise(r => setTimeout(r, 100));
+      await c.query('SELECT 1');
+    }),
+  );
+  assert.equal((await fetch(base + '/health/ready')).status, 200);
 });
 test('krepšelis: vieno pardavėjo prekės keliauja vienu užsakymu, likučiai tikslūs', async () => {
-  const s = await user(), b = await user(), a1 = (await add(s, { stock: 3, title: 'Pirmas suolas' })).id, a2 = (await add(s, { title: 'Antras suolas', priceCents: 5000 })).id, a3 = (await add(s, { title: 'Trečias suolas', delivery: ['courier'] })).id;
-  const { results } = await b.post('/cart/checkout', { items: [{ listingId: a1, quantity: 2, delivery: 'pickup', priceCents: 10000 }, { listingId: a2, delivery: 'pickup', priceCents: 5000 }, { listingId: a3, delivery: 'courier', address: 'Šiauliai, Testų g. 1', priceCents: 10000 }] });
-  assert.equal(new Set(results.map(r => r.orderId)).size, 2); const id = results.find(r => r.listingId === a1).orderId, o = (await b.get('/orders/' + id)).order; assert.equal(o.priceCents, 25000); assert.equal(o.items.length, 2); assert.equal((await buy(b, a2, { priceCents: 5000 })).status, 409, 'dublis per antrą prekę');
-  const x = await user(), xo = (await buy(x, a2, { priceCents: 5000 })).id; await act(s, id, 'accept'); assert.deepEqual([await row(a1), await row(a2)], [{ status: 'active', stock: 1 }, { status: 'reserved', stock: 0 }]); assert.equal((await act(s, xo, 'accept')).status, 409);
-  await act(b, id, 'cancel'); assert.deepEqual([await row(a1), await row(a2)], [{ status: 'active', stock: 3 }, { status: 'active', stock: 1 }]); const again = (await b.post('/orders', { delivery: 'pickup', items: [{ listingId: a2, priceCents: 5000 }, { listingId: a1, quantity: 3, priceCents: 10000 }] })).id; await act(s, again, 'accept'); await act(b, again, 'confirm'); assert.deepEqual([(await row(a1)).status, (await row(a2)).status], ['sold', 'sold']); assert.equal((await x.get('/orders/' + xo)).order.status, 'cancelled');
-  const s2 = await user(), other = (await add(s2)).id; assert.equal((await b.post('/orders', { delivery: 'pickup', items: [{ listingId: a3, priceCents: 10000 }, { listingId: other, priceCents: 10000 }] })).status, 400, 'skirtingi pardavėjai');
+  const s = await user(),
+    b = await user(),
+    a1 = (await add(s, { stock: 3, title: 'Pirmas suolas' })).id,
+    a2 = (await add(s, { title: 'Antras suolas', priceCents: 5000 })).id,
+    a3 = (await add(s, { title: 'Trečias suolas', delivery: ['courier'] })).id;
+  const { results } = await b.post('/cart/checkout', {
+    items: [
+      { listingId: a1, quantity: 2, delivery: 'pickup', priceCents: 10000 },
+      { listingId: a2, delivery: 'pickup', priceCents: 5000 },
+      { listingId: a3, delivery: 'courier', address: 'Šiauliai, Testų g. 1', priceCents: 10000 },
+    ],
+  });
+  assert.equal(new Set(results.map(r => r.orderId)).size, 2);
+  const id = results.find(r => r.listingId === a1).orderId,
+    o = (await b.get('/orders/' + id)).order;
+  assert.equal(o.priceCents, 25000);
+  assert.equal(o.items.length, 2);
+  assert.equal((await buy(b, a2, { priceCents: 5000 })).status, 409, 'dublis per antrą prekę');
+  const x = await user(),
+    xo = (await buy(x, a2, { priceCents: 5000 })).id;
+  await act(s, id, 'accept');
+  assert.deepEqual(
+    [await row(a1), await row(a2)],
+    [
+      { status: 'active', stock: 1 },
+      { status: 'reserved', stock: 0 },
+    ],
+  );
+  assert.equal((await act(s, xo, 'accept')).status, 409);
+  await act(b, id, 'cancel');
+  assert.deepEqual(
+    [await row(a1), await row(a2)],
+    [
+      { status: 'active', stock: 3 },
+      { status: 'active', stock: 1 },
+    ],
+  );
+  const again = (
+    await b.post('/orders', {
+      delivery: 'pickup',
+      items: [
+        { listingId: a2, priceCents: 5000 },
+        { listingId: a1, quantity: 3, priceCents: 10000 },
+      ],
+    })
+  ).id;
+  await act(s, again, 'accept');
+  await act(b, again, 'confirm');
+  assert.deepEqual([(await row(a1)).status, (await row(a2)).status], ['sold', 'sold']);
+  assert.equal((await x.get('/orders/' + xo)).order.status, 'cancelled');
+  const s2 = await user(),
+    other = (await add(s2)).id;
+  assert.equal(
+    (
+      await b.post('/orders', {
+        delivery: 'pickup',
+        items: [
+          { listingId: a3, priceCents: 10000 },
+          { listingId: other, priceCents: 10000 },
+        ],
+      })
+    ).status,
+    400,
+    'skirtingi pardavėjai',
+  );
 });
 test('bendri užsakymai lygiagrečiai neužstringa ir neparduoda per daug', async () => {
-  const s = await user(), ids = []; for (let i = 0; i < 3; i++) ids.push((await add(s, { stock: 2 })).id); const bs = await Promise.all([1, 2, 3, 4, 5].map(() => user())), it = l => l.map(listingId => ({ listingId, priceCents: 10000 }));
-  const os = await Promise.all(bs.map((b, i) => b.post('/orders', { delivery: 'pickup', items: it(i % 2 ? ids : [...ids].reverse()) }))); assert.ok(os.every(o => o.status === 201)); const rs = await Promise.all(os.map(o => act(s, o.id, 'accept'))); assert.deepEqual(rs.map(r => r.status).sort(), [200, 200, 409, 409, 409]); for (const id of ids) assert.equal((await row(id)).stock, 0);
+  const s = await user(),
+    ids = [];
+  for (let i = 0; i < 3; i++) ids.push((await add(s, { stock: 2 })).id);
+  const bs = await Promise.all([1, 2, 3, 4, 5].map(() => user())),
+    it = l => l.map(listingId => ({ listingId, priceCents: 10000 }));
+  const os = await Promise.all(bs.map((b, i) => b.post('/orders', { delivery: 'pickup', items: it(i % 2 ? ids : [...ids].reverse()) })));
+  assert.ok(os.every(o => o.status === 201));
+  const rs = await Promise.all(os.map(o => act(s, o.id, 'accept')));
+  assert.deepEqual(rs.map(r => r.status).sort(), [200, 200, 409, 409, 409]);
+  for (const id of ids) assert.equal((await row(id)).stock, 0);
 });
 test('sutarties atsisakymas: tik iš verslininko, 14 dienų, patvirtinimas laišku', async () => {
-  const s = await user('Verslas'), b = await user('Pirkėja'), run = async () => { const { id } = await add(s), o = (await buy(b, id)).id; await act(s, o, 'accept'); await act(b, o, 'confirm'); return o; }, w = (o, x = {}) => b.post(`/orders/${o}/withdraw`, { name: 'Vardė Pavardė', confirm: true, ...x });
-  const priv = await run(); assert.equal((await b.get('/orders/' + priv)).order.canWithdraw, null); assert.equal((await w(priv)).status, 409);
-  assert.equal((await s.req('PATCH', '/me', { name: 'Verslas', sellerType: 'self_employed' })).status, 400, 'verslininkui būtinas adresas'); assert.equal((await s.req('PATCH', '/me', { name: 'Verslas', sellerType: 'self_employed', businessAddress: 'Vilnius, Testų g. 1' })).status, 200); assert.equal((await b.get('/orders/' + priv)).order.canWithdraw, null, 'statusas fiksuotas pirkimo metu');
-  const o = await run(); assert.ok((await b.get('/orders/' + o)).order.canWithdraw.open); assert.equal((await w(o, { confirm: false })).status, 400); assert.equal((await s.post(`/orders/${o}/withdraw`, { name: 'Ne aš pats', confirm: true })).status, 404); await b.req('PATCH', '/me', { name: 'Pirkėja', sellerType: 'private', emailNotify: false });
-  assert.equal((await w(o)).status, 201); assert.equal((await w(o)).status, 409); const { rows: [m] } = await q(`SELECT body FROM email_outbox WHERE user_id=$1 AND subject LIKE 'Gavome jūsų sutarties%'`, [b.id]); assert.match(m.body, /Vardė Pavardė/); assert.match(m.body, /Pateikta: .*\d{2}:\d{2}:\d{2}/);
-  assert.equal((await b.post(`/orders/${o}/withdraw/settle`)).status, 404); assert.equal((await s.post(`/orders/${o}/withdraw/settle`)).status, 200); assert.equal((await b.get('/orders/' + o)).order.withdrawal.status, 'settled');
-  const late = await run(); await q(`UPDATE order_events SET created_at=now()-interval '16 days' WHERE order_id=$1`, [late]); assert.equal((await w(late)).status, 409);
-  const { id: l } = await add(s); const seen = (await b.get('/listings/' + l)).listing; assert.equal(seen.businessAddress, 'Vilnius, Testų g. 1'); assert.ok(seen.businessEmail);
+  const s = await user('Verslas'),
+    b = await user('Pirkėja'),
+    run = async () => {
+      const { id } = await add(s),
+        o = (await buy(b, id)).id;
+      await act(s, o, 'accept');
+      await act(b, o, 'confirm');
+      return o;
+    },
+    w = (o, x = {}) => b.post(`/orders/${o}/withdraw`, { name: 'Vardė Pavardė', confirm: true, ...x });
+  const priv = await run();
+  assert.equal((await b.get('/orders/' + priv)).order.canWithdraw, null);
+  assert.equal((await w(priv)).status, 409);
+  assert.equal((await s.req('PATCH', '/me', { name: 'Verslas', sellerType: 'self_employed' })).status, 400, 'verslininkui būtinas adresas');
+  assert.equal(
+    (await s.req('PATCH', '/me', { name: 'Verslas', sellerType: 'self_employed', businessAddress: 'Vilnius, Testų g. 1' })).status,
+    200,
+  );
+  assert.equal((await b.get('/orders/' + priv)).order.canWithdraw, null, 'statusas fiksuotas pirkimo metu');
+  const o = await run();
+  assert.ok((await b.get('/orders/' + o)).order.canWithdraw.open);
+  assert.equal((await w(o, { confirm: false })).status, 400);
+  assert.equal((await s.post(`/orders/${o}/withdraw`, { name: 'Ne aš pats', confirm: true })).status, 404);
+  await b.req('PATCH', '/me', { name: 'Pirkėja', sellerType: 'private', emailNotify: false });
+  assert.equal((await w(o)).status, 201);
+  assert.equal((await w(o)).status, 409);
+  const {
+    rows: [m],
+  } = await q(`SELECT body FROM email_outbox WHERE user_id=$1 AND subject LIKE 'Gavome jūsų sutarties%'`, [b.id]);
+  assert.match(m.body, /Vardė Pavardė/);
+  assert.match(m.body, /Pateikta: .*\d{2}:\d{2}:\d{2}/);
+  assert.equal((await b.post(`/orders/${o}/withdraw/settle`)).status, 404);
+  assert.equal((await s.post(`/orders/${o}/withdraw/settle`)).status, 200);
+  assert.equal((await b.get('/orders/' + o)).order.withdrawal.status, 'settled');
+  const late = await run();
+  await q(`UPDATE order_events SET created_at=now()-interval '16 days' WHERE order_id=$1`, [late]);
+  assert.equal((await w(late)).status, 409);
+  const { id: l } = await add(s);
+  const seen = (await b.get('/listings/' + l)).listing;
+  assert.equal(seen.businessAddress, 'Vilnius, Testų g. 1');
+  assert.ok(seen.businessEmail);
 });
 test('bandytojų pastabos: galima ir neprisijungus, mato tik administratorius', async () => {
-  const a = await user(), b = await user(); await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]); const anon = await fetch(base + '/feedback', { method: 'POST', headers: { 'x-skelbora': '1', 'content-type': 'application/json' }, body: JSON.stringify({ body: 'Neradau mygtuko', task: 'Nusipirkite' }) }); assert.equal(anon.status, 201); assert.equal((await b.post('/feedback', { body: 'x' })).status, 400);
-  const f = (await a.get('/admin/overview')).feedback; assert.equal(f.length, 1); assert.equal((await b.post(`/admin/feedback/${f[0].id}/done`)).status, 403); await a.post(`/admin/feedback/${f[0].id}/done`); assert.equal((await a.get('/admin/overview')).feedback.length, 0); assert.equal((await fetch(base.replace('/api', '/vietinis-pastas'))).status, 404, 'laiškų langas veikia tik vietiniame režime');
+  const a = await user(),
+    b = await user();
+  await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]);
+  const anon = await fetch(base + '/feedback', {
+    method: 'POST',
+    headers: { 'x-skelbora': '1', 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Neradau mygtuko', task: 'Nusipirkite' }),
+  });
+  assert.equal(anon.status, 201);
+  assert.equal((await b.post('/feedback', { body: 'x' })).status, 400);
+  const f = (await a.get('/admin/overview')).feedback;
+  assert.equal(f.length, 1);
+  assert.equal((await b.post(`/admin/feedback/${f[0].id}/done`)).status, 403);
+  await a.post(`/admin/feedback/${f[0].id}/done`);
+  assert.equal((await a.get('/admin/overview')).feedback.length, 0);
+  assert.equal((await fetch(base.replace('/api', '/vietinis-pastas'))).status, 404, 'laiškų langas veikia tik vietiniame režime');
 });
 test('kortelės numerio negalima įrašyti nei į žinutę, nei į skelbimą', async () => {
-  const s = await user(), b = await user(), { id } = await add(s); assert.equal((await b.post('/conversations', { listingId: id, text: 'Štai 4111 1111 1111 1111' })).status, 400); const k = await b.post('/conversations', { listingId: id, text: 'Labas' }); assert.equal(k.status, 201);
-  assert.equal((await s.post(`/conversations/${k.id}/messages`, { text: '5555555555554444' })).status, 400); assert.equal((await s.post(`/conversations/${k.id}/messages`, { text: 'Sąskaita LT12 1000 0111 0100 1000' })).status, 201); assert.equal((await add(s, { description: 'Mokėti į 4111111111111111' })).status, 400);
+  const s = await user(),
+    b = await user(),
+    { id } = await add(s);
+  assert.equal((await b.post('/conversations', { listingId: id, text: 'Štai 4111 1111 1111 1111' })).status, 400);
+  const k = await b.post('/conversations', { listingId: id, text: 'Labas' });
+  assert.equal(k.status, 201);
+  assert.equal((await s.post(`/conversations/${k.id}/messages`, { text: '5555555555554444' })).status, 400);
+  assert.equal((await s.post(`/conversations/${k.id}/messages`, { text: 'Sąskaita LT12 1000 0111 0100 1000' })).status, 201);
+  assert.equal((await add(s, { description: 'Mokėti į 4111111111111111' })).status, 400);
 });
 test('kainos sumažinimas lyginamas su mažiausia 30 dienų kaina', async () => {
-  const s = await user(), b = await user(), { id } = await add(s), low = async () => (await b.get('/listings/' + id)).listing.lowestBefore, set = priceCents => s.req('PATCH', '/listings/' + id, { ...L, priceCents }), old = (cents, days) => q(`UPDATE listing_prices SET created_at=now()-$3*interval '1 day' WHERE listing_id=$1 AND price_cents=$2`, [id, cents, days]);
-  assert.equal(await low(), null); await set(10000); assert.equal((await q('SELECT count(*)::int AS n FROM listing_prices WHERE listing_id=$1', [id])).rows[0].n, 1, 'ta pati kaina neįrašoma');
-  await set(8000); assert.equal(await low(), 10000); await set(20000); assert.equal(await low(), null, 'pabrangus nuolaidos nėra'); await set(9000); assert.equal(await low(), null, 'dirbtinai pakelta kaina nuolaidos nesukuria'); await set(7000); assert.equal(await low(), 8000);
-  await old(10000, 90); await old(8000, 80); await old(20000, 70); await old(9000, 1); await old(7000, 0); assert.equal(await low(), 9000, 'senesnės nei 30 dienų kainos nebegalioja'); await old(9000, 60); await old(7000, 40); assert.equal(await low(), null, 'po 30 dienų nuolaida neberodoma');
+  const s = await user(),
+    b = await user(),
+    { id } = await add(s),
+    low = async () => (await b.get('/listings/' + id)).listing.lowestBefore,
+    set = priceCents => s.req('PATCH', '/listings/' + id, { ...L, priceCents }),
+    old = (cents, days) =>
+      q(`UPDATE listing_prices SET created_at=now()-$3*interval '1 day' WHERE listing_id=$1 AND price_cents=$2`, [id, cents, days]);
+  assert.equal(await low(), null);
+  await set(10000);
+  assert.equal(
+    (await q('SELECT count(*)::int AS n FROM listing_prices WHERE listing_id=$1', [id])).rows[0].n,
+    1,
+    'ta pati kaina neįrašoma',
+  );
+  await set(8000);
+  assert.equal(await low(), 10000);
+  await set(20000);
+  assert.equal(await low(), null, 'pabrangus nuolaidos nėra');
+  await set(9000);
+  assert.equal(await low(), null, 'dirbtinai pakelta kaina nuolaidos nesukuria');
+  await set(7000);
+  assert.equal(await low(), 8000);
+  await old(10000, 90);
+  await old(8000, 80);
+  await old(20000, 70);
+  await old(9000, 1);
+  await old(7000, 0);
+  assert.equal(await low(), 9000, 'senesnės nei 30 dienų kainos nebegalioja');
+  await old(9000, 60);
+  await old(7000, 40);
+  assert.equal(await low(), null, 'po 30 dienų nuolaida neberodoma');
 });
 test('įkėlimas iš lentelės: tik verslininkams, viskas arba nieko', async () => {
-  const s = await user('Verslas'), items = [{ ...L, title: 'Pirma prekė' }, { ...L, title: 'Antra prekė', stock: 5 }], imp = x => s.post('/listings/import', x), n = async st => (await q('SELECT count(*)::int AS n FROM listings WHERE seller_id=$1 AND status=$2', [s.id, st])).rows[0].n;
-  assert.equal((await imp({ items })).status, 403); await q(`UPDATE users SET seller_type='farmer', business_address='Šiauliai, Testų g. 1' WHERE id=$1`, [s.id]);
-  assert.equal((await imp({ items: [...items, { ...L, title: 'x' }] })).status, 400); assert.equal((await imp({ items: [null] })).status, 400); assert.equal((await imp({ items: Array(201).fill(L) })).status, 400); assert.equal((await imp({})).status, 400); assert.equal(await n('hidden'), 0);
-  assert.equal((await imp({ items })).added, 2); assert.deepEqual([await n('hidden'), await n('active')], [2, 0]); assert.equal((await imp({ items: Array(200).fill({ ...L, description: 'Ilgas aprašymas. '.repeat(100) }), publish: true })).added, 200, 'telpa ir didelė lentelė'); assert.equal(await n('active'), 200);
+  const s = await user('Verslas'),
+    items = [
+      { ...L, title: 'Pirma prekė' },
+      { ...L, title: 'Antra prekė', stock: 5 },
+    ],
+    imp = x => s.post('/listings/import', x),
+    n = async st => (await q('SELECT count(*)::int AS n FROM listings WHERE seller_id=$1 AND status=$2', [s.id, st])).rows[0].n;
+  assert.equal((await imp({ items })).status, 403);
+  await q(`UPDATE users SET seller_type='farmer', business_address='Šiauliai, Testų g. 1' WHERE id=$1`, [s.id]);
+  assert.equal((await imp({ items: [...items, { ...L, title: 'x' }] })).status, 400);
+  assert.equal((await imp({ items: [null] })).status, 400);
+  assert.equal((await imp({ items: Array(201).fill(L) })).status, 400);
+  assert.equal((await imp({})).status, 400);
+  assert.equal(await n('hidden'), 0);
+  assert.equal((await imp({ items })).added, 2);
+  assert.deepEqual([await n('hidden'), await n('active')], [2, 0]);
+  assert.equal(
+    (await imp({ items: Array(200).fill({ ...L, description: 'Ilgas aprašymas. '.repeat(100) }), publish: true })).added,
+    200,
+    'telpa ir didelė lentelė',
+  );
+  assert.equal(await n('active'), 200);
 });
 test('atostogos: paslepiami ir grąžinami tik tie patys skelbimai', async () => {
-  const s = await user(), b = await user(), a = (await add(s)).id, hid = (await add(s)).id, wait = (await add(s)).id, sold = (await add(s)).id, st = async id => (await row(id)).status; await s.post(`/listings/${hid}/status`, { status: 'hidden' }); const o = (await buy(b, wait)).id;
-  assert.deepEqual((({ changed, kept }) => [changed, kept])(await s.post('/me/away', { on: true })), [2, 1]); assert.deepEqual([await st(a), await st(hid), await st(wait)], ['hidden', 'hidden', 'active']); assert.equal((await b.get('/orders/' + o)).order.status, 'pending'); assert.equal((await b.get('/listings/' + a)).status, 404); assert.ok((await b.get('/users/' + s.id)).user.away); assert.ok((await s.get('/me')).user.awaySince);
-  await s.post(`/listings/${sold}/status`, { status: 'sold' }); await q(`UPDATE users SET away_since=now()-interval '10 days' WHERE id=$1`, [s.id]); const before = (await q('SELECT expires_at AS e FROM listings WHERE id=$1', [a])).rows[0].e; await s.post('/me/away', { on: true }); assert.equal((await s.post('/me/away', { on: false })).changed, 1); assert.deepEqual([await st(a), await st(hid), await st(sold)], ['active', 'hidden', 'sold']);
-  assert.ok(Math.abs((await q('SELECT expires_at AS e FROM listings WHERE id=$1', [a])).rows[0].e - before - 10 * 864e5) < 6e4); assert.equal((await s.post('/me/away', { on: false })).changed, 0); assert.equal((await b.get('/users/' + s.id)).user.away, false);
+  const s = await user(),
+    b = await user(),
+    a = (await add(s)).id,
+    hid = (await add(s)).id,
+    wait = (await add(s)).id,
+    sold = (await add(s)).id,
+    st = async id => (await row(id)).status;
+  await s.post(`/listings/${hid}/status`, { status: 'hidden' });
+  const o = (await buy(b, wait)).id;
+  assert.deepEqual((({ changed, kept }) => [changed, kept])(await s.post('/me/away', { on: true })), [2, 1]);
+  assert.deepEqual([await st(a), await st(hid), await st(wait)], ['hidden', 'hidden', 'active']);
+  assert.equal((await b.get('/orders/' + o)).order.status, 'pending');
+  assert.equal((await b.get('/listings/' + a)).status, 404);
+  assert.ok((await b.get('/users/' + s.id)).user.away);
+  assert.ok((await s.get('/me')).user.awaySince);
+  await s.post(`/listings/${sold}/status`, { status: 'sold' });
+  await q(`UPDATE users SET away_since=now()-interval '10 days' WHERE id=$1`, [s.id]);
+  const before = (await q('SELECT expires_at AS e FROM listings WHERE id=$1', [a])).rows[0].e;
+  await s.post('/me/away', { on: true });
+  assert.equal((await s.post('/me/away', { on: false })).changed, 1);
+  assert.deepEqual([await st(a), await st(hid), await st(sold)], ['active', 'hidden', 'sold']);
+  assert.ok(Math.abs((await q('SELECT expires_at AS e FROM listings WHERE id=$1', [a])).rows[0].e - before - 10 * 864e5) < 6e4);
+  assert.equal((await s.post('/me/away', { on: false })).changed, 0);
+  assert.equal((await b.get('/users/' + s.id)).user.away, false);
 });
 test('„Jums“: pagal įsimintus ir sekamus, be savo, užblokuotų ir jau įsimintų', async () => {
-  const s = await user(), b = await user(), x = await user(), t = (await add(s, { category: 'knygos', title: 'Pirma knyga' })).id, near = (await add(s, { category: 'knygos', title: 'Antra knyga' })).id; await add(b, { category: 'knygos', title: 'Mano knyga' }); const bad = (await add(x, { category: 'knygos', title: 'Blokuoto knyga' })).id;
-  assert.equal((await b.get('/for-me')).items.length, 0); await b.put('/favorites/' + t); await b.put('/blocks/' + x.id); assert.deepEqual((await b.get('/for-me')).items.map(i => i.id), [near]); assert.ok(bad); assert.equal((await b.get('/listings?category=knygos')).items.find(i => i.id === t).favs, 1);
-  await s.put('/me/shop', { name: 'Knygų namai', about: 'Senos ir naujos knygos.', field: 'knygos' }); const tool = (await add(s, { category: 'irankiai', title: 'Senas kaltas' })).id; await b.put('/follows/' + s.id); assert.ok((await b.get('/for-me')).items.some(i => i.id === tool)); assert.equal((await fetch(base + '/for-me')).status, 401);
+  const s = await user(),
+    b = await user(),
+    x = await user(),
+    t = (await add(s, { category: 'knygos', title: 'Pirma knyga' })).id,
+    near = (await add(s, { category: 'knygos', title: 'Antra knyga' })).id;
+  await add(b, { category: 'knygos', title: 'Mano knyga' });
+  const bad = (await add(x, { category: 'knygos', title: 'Blokuoto knyga' })).id;
+  assert.equal((await b.get('/for-me')).items.length, 0);
+  await b.put('/favorites/' + t);
+  await b.put('/blocks/' + x.id);
+  assert.deepEqual(
+    (await b.get('/for-me')).items.map(i => i.id),
+    [near],
+  );
+  assert.ok(bad);
+  assert.equal((await b.get('/listings?category=knygos')).items.find(i => i.id === t).favs, 1);
+  await s.put('/me/shop', { name: 'Knygų namai', about: 'Senos ir naujos knygos.', field: 'knygos' });
+  const tool = (await add(s, { category: 'irankiai', title: 'Senas kaltas' })).id;
+  await b.put('/follows/' + s.id);
+  assert.ok((await b.get('/for-me')).items.some(i => i.id === tool));
+  assert.equal((await fetch(base + '/for-me')).status, 401);
 });

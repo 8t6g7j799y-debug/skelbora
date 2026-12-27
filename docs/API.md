@@ -1,0 +1,168 @@
+# API
+
+Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – JSON.
+
+- Keičiančioms užklausoms (ne GET) būtina antraštė `x-skelbora: 1`.
+- Prisijungimas laikomas `HttpOnly` slapuke `sid`.
+- Klaida: `{ "error": "Tekstas naudotojui" }` ir HTTP kodas 400, 401, 403, 404, 409, 413 arba 429.
+- Sumos nurodomos centais (`priceCents`).
+- Prieiga: „visi“; „prisijungęs“; „patvirtintas“ – patvirtintas el. paštas; „administratorius“.
+
+## account (`src/routes/account.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| POST | `/auth/register` | visi | Sukurti paskyrą |
+| POST | `/auth/verify` | visi | Patvirtinti el. paštą vienkartine nuoroda |
+| POST | `/auth/verify/resend` | prisijungęs | Dar kartą siųsti patvirtinimą |
+| POST | `/auth/forgot` | visi | Prašyti slaptažodžio atkūrimo |
+| POST | `/auth/reset` | visi | Nustatyti naują slaptažodį |
+| POST | `/auth/login` | visi | Prisijungti (jei įjungta, prašo antro žingsnio kodo) |
+| POST | `/auth/logout` | visi | Atsijungti |
+| GET | `/me` | visi | Prisijungęs naudotojas ir neperskaitytų skaičiai |
+| PATCH | `/me` | prisijungęs | Pakeisti profilį |
+| POST | `/me/password` | prisijungęs | Pakeisti slaptažodį |
+| GET | `/me/export` | prisijungęs | Atsisiųsti savo duomenis (JSON) |
+| DELETE | `/me` | prisijungęs | Uždaryti paskyrą |
+| GET | `/users/:id` | visi | Viešas profilis ir atsiliepimai |
+| GET | `/notifications` | prisijungęs | Pranešimai |
+| POST | `/notifications/read` | prisijungęs | Pažymėti pranešimus perskaitytais |
+
+## admin (`src/routes/admin.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/admin/overview` | administratorius | Administravimo suvestinė |
+| GET | `/admin/users` | administratorius | Naudotojų paieška |
+| POST | `/admin/users/:id/status` | administratorius | Apriboti arba atkurti paskyrą |
+| POST | `/admin/listings/:id/remove` | administratorius | Pašalinti skelbimą |
+| POST | `/admin/reports/:id` | administratorius | Išnagrinėti pranešimą |
+| POST | `/admin/orders/:id/resolve` | administratorius | Išspręsti ginčą |
+| POST | `/admin/appeals/:id` | administratorius | Išnagrinėti apeliaciją |
+| POST | `/admin/feedback/:fid/done` | administratorius | Pastaba atlikta |
+| POST | `/admin/reviews/:id/hide` | administratorius | Paslėpti atsiliepimą |
+
+## deals (`src/routes/deals.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/features` | visi | Įjungtos galimybės, kainos ir mokesčiai |
+| GET | `/lockers` | visi | Paštomatai |
+| POST | `/orders/:id/pay` | prisijungęs | Pradėti mokėjimą. Grąžina { url } |
+| POST | `/orders/:id/shipment` | prisijungęs | Sukurti siuntą |
+| GET | `/orders/:id/label` | prisijungęs | Siuntos etiketė (HTML) |
+| GET | `/sandbox/payments/:id` | prisijungęs | Bandomasis mokėjimas (tik sandbox) |
+| POST | `/sandbox/payments/:id` | prisijungęs | Imituoti mokėjimo rezultatą (tik sandbox) |
+| POST | `/sandbox/shipments/:id` | prisijungęs | Imituoti kitą siuntos etapą (tik sandbox) |
+| GET | `/stats` | prisijungęs | Pardavėjo statistika |
+
+## extras (`src/routes/extras.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/searches` | prisijungęs | Išsaugotos paieškos |
+| POST | `/searches` | prisijungęs | Išsaugoti paiešką |
+| DELETE | `/searches/:id` | prisijungęs | Ištrinti paiešką |
+| GET | `/blocks` | prisijungęs | Užblokuoti naudotojai |
+| PUT | `/blocks/:id` | prisijungęs | Užblokuoti |
+| DELETE | `/blocks/:id` | prisijungęs | Atblokuoti |
+| POST | `/feedback` | visi | Bandytojo pastaba |
+| POST | `/listings/:id/appeal` | prisijungęs | Apeliacija dėl pašalinto skelbimo |
+| POST | `/appeals/account` | visi | Apeliacija dėl apribotos paskyros |
+
+## listings (`src/routes/listings.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/listings` | visi | Paieška, filtrai, mano ir įsiminti skelbimai |
+| GET | `/listings/:id` | visi | Vienas skelbimas |
+| GET | `/listings/:id/similar` | visi | Panašūs skelbimai |
+| GET | `/listings/:id/phone` | prisijungęs | Pardavėjo telefonas |
+| POST | `/listings` | patvirtintas | Įdėti skelbimą |
+| POST | `/listings/import` | patvirtintas | Įkelti iki 200 skelbimų iš lentelės |
+| PATCH | `/listings/:id` | prisijungęs | Redaguoti skelbimą |
+| POST | `/listings/:id/status` | prisijungęs | Aktyvinti, paslėpti, pažymėti parduotu, pašalinti |
+| POST | `/listings/:id/stock` | prisijungęs | Pakeisti kiekį |
+| POST | `/listings/:id/images` | prisijungęs | Įkelti nuotrauką (turinys – pats vaizdo failas) |
+| PUT | `/listings/:id/images/:imageId/main` | prisijungęs | Padaryti nuotrauką pagrindine |
+| DELETE | `/listings/:id/images/:imageId` | prisijungęs | Ištrinti nuotrauką |
+| PUT | `/favorites/:id` | prisijungęs | Įsiminti skelbimą |
+| DELETE | `/favorites/:id` | prisijungęs | Nebeįsiminti |
+
+## messages (`src/routes/messages.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/conversations` | prisijungęs | Pokalbių sąrašas |
+| POST | `/conversations` | patvirtintas | Pradėti pokalbį iš skelbimo |
+| GET | `/conversations/:id` | prisijungęs | Pokalbio žinutės |
+| POST | `/conversations/:id/messages` | prisijungęs | Siųsti žinutę |
+| POST | `/conversations/:id/image` | prisijungęs | Siųsti nuotrauką |
+| GET | `/messages/:id/image` | prisijungęs | Pokalbio nuotrauka, tik dalyviams |
+
+## offers (`src/routes/offers.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/offers` | prisijungęs | Kainos pasiūlymai |
+| POST | `/listings/:id/offers` | patvirtintas | Pasiūlyti kainą |
+| POST | `/offers/:id/actions` | prisijungęs | Priimti, atmesti, atsiimti arba siūlyti kitą kainą |
+
+## orders (`src/routes/orders.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/orders` | prisijungęs | Pirkimai arba pardavimai (?side=buyer\|seller) |
+| POST | `/orders` | patvirtintas | Pirkti arba siųsti užklausą. Grąžina { id, pay } |
+| GET | `/orders/:id` | prisijungęs | Užsakymas, eiga ir galimi veiksmai |
+| POST | `/orders/:id/actions` | prisijungęs | accept, reject, ship, cancel, confirm, dispute |
+| POST | `/orders/:id/issue` | prisijungęs | Problemos sprendimas: ask_return, refund, return_sent, return_ok |
+| POST | `/orders/:id/extend` | prisijungęs | Prašyti ilgesnio išsiuntimo termino arba į prašymą atsakyti |
+| POST | `/orders/:id/withdraw` | prisijungęs | Atsisakyti sutarties su verslininku |
+| POST | `/orders/:id/withdraw/settle` | prisijungęs | Pardavėjas patvirtina, kad prekė ir pinigai grąžinti |
+| POST | `/orders/:id/review` | prisijungęs | Palikti atsiliepimą |
+| POST | `/reviews/:id/reply` | prisijungęs | Atsakyti į atsiliepimą |
+| POST | `/reports` | patvirtintas | Pranešti administracijai |
+
+## security (`src/routes/security.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| POST | `/me/2fa/setup` | prisijungęs | Gauti dviejų žingsnių raktą ir QR kodą |
+| POST | `/me/2fa/enable` | prisijungęs | Įjungti dviejų žingsnių prisijungimą |
+| POST | `/me/2fa/disable` | prisijungęs | Išjungti dviejų žingsnių prisijungimą |
+| POST | `/me/email` | prisijungęs | Pradėti el. pašto keitimą |
+| POST | `/auth/email` | visi | Patvirtinti naują el. paštą |
+
+## seller (`src/routes/seller.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| POST | `/me/away` | prisijungęs | Atostogų režimas |
+| GET | `/balance` | prisijungęs | Pardavėjo pinigų suvestinė |
+| GET | `/for-me` | prisijungęs | Asmeniniai pasiūlymai |
+
+## shops (`src/routes/shops.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/shops` | visi | Parduotuvių katalogas |
+| GET | `/shops/:slug` | visi | Parduotuvė |
+| GET | `/me/shop` | prisijungęs | Mano parduotuvė |
+| PUT | `/me/shop` | patvirtintas | Sukurti arba pakeisti parduotuvę |
+| POST | `/me/shop/logo` | patvirtintas | Įkelti logotipą |
+| PUT | `/follows/:id` | prisijungęs | Sekti parduotuvę |
+| DELETE | `/follows/:id` | prisijungęs | Nebesekti |
+| GET | `/cart` | prisijungęs | Krepšelis |
+| PUT | `/cart/:id` | prisijungęs | Įdėti arba pakeisti kiekį |
+| DELETE | `/cart/:id` | prisijungęs | Pašalinti iš krepšelio |
+| POST | `/cart/checkout` | patvirtintas | Pirkti krepšelio prekes |
+
+## Kiti (`src/app.js`)
+
+| Metodas | Adresas | Paskirtis |
+|---|---|---|
+| POST | `/webhooks/payments` | Mokėjimų partnerio pranešimai, tikrinamas parašas |
+| POST | `/webhooks/courier` | Kurjerio pranešimai, tikrinamas parašas |
+| GET | `/health/live` | Ar veikia serveris |
+| GET | `/health/ready` | Ar pasiekiama duomenų bazė |

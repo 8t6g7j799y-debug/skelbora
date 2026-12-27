@@ -1,0 +1,42 @@
+// Taisyklės ir puslapis bandytojams.
+import { eur } from '../format.js';
+import { DEMO, state } from '../state.js';
+import { page } from '../ui.js';
+
+export const TASKS = [
+  ['Raskite prekę', 'Raskite baldą Klaipėdoje, pigesnį nei 200 €.'],
+  ['Paklauskite pardavėjo', 'Parašykite jam žinutę su klausimu apie prekę.'],
+  ['Pasiūlykite kainą', 'Pasiūlykite mažesnę kainą už bet kurią prekę.'],
+  ['Nusipirkite', 'Įdėkite dvi prekes į krepšelį ir išsiųskite užklausas.'],
+  ['Įdėkite skelbimą', 'Parduokite ką nors iš savo namų, pridėkite nuotrauką.'],
+  ['Pakeiskite nuomonę', 'Suraskite, kaip atšaukti užklausą arba grąžinti prekę.'],
+];
+
+export default {
+  async bandymas() {
+    return () =>
+      page(
+        `<h1>Padėkite patobulinti SKELBORĄ</h1><p>Atlikite kelias užduotis ir parašykite, kur užstrigote. Trunka apie 10 minučių. Bandoma svetainė, o ne jūs, todėl klysti galima.</p>
+      ${DEMO ? '<p>Naudotoją keičiate viršuje, oranžinėje juostoje.</p>' : ''}<ol class="tasks">${TASKS.map(t => `<li><b>${t[0]}</b><p>${t[1]}</p></li>`).join('')}</ol>
+      <h2>Jūsų pastaba</h2><form class="stack" data-form="feedback"><label>Užduotis<select name="task" id="f-task"><option value="">Bendra pastaba</option>${TASKS.map(t => `<option>${t[0]}</option>`).join('')}</select></label><label>Kas buvo neaišku ar nepatogu?<textarea name="body" id="f-body" required minlength="3" maxlength="3000" placeholder="Pvz., ieškojau mygtuko, bet jo neradau"></textarea></label><p class="err" role="alert"></p><div><button class="b">${DEMO ? 'Kopijuoti pastabą' : 'Siųsti pastabą'}</button></div>${DEMO ? '<p class="small mute">Demonstracija pastabų nesiunčia. Nukopijavę įklijuokite ją žinutėje tam, kas atsiuntė šią nuorodą.</p>' : ''}</form>`,
+        'narrow',
+      );
+  },
+  async taisykles() {
+    return () =>
+      page(
+        `<h1>Taisyklės ir privatumas</h1><p class="tag hot" style="white-space:normal">Darbinis projektas. Prieš viešą paleidimą tekstą turi parengti arba patikrinti teisininkas.</p>
+      <h2>Ko negalima skelbti</h2><p>Gyvūnų be privalomų duomenų, ginklų ir šaudmenų, narkotinių medžiagų, receptinių vaistų, tabako ir alkoholio, vogtų ar suklastotų prekių, asmens dokumentų, svetimų asmens duomenų ir kitų prekių, kuriomis prekiauti draudžia įstatymai.</p>
+      <h2>Kaip vyksta pirkimas</h2><p>Siunčiama prekė nuperkama paspaudus „Pirkti dabar“ ir apmokama per 60 minučių. Atsiimant vietoje pirkėjas siunčia užklausą, pardavėjas ją priima, o atsiskaitote susitikę. Kol prijungtas tik bandomasis režimas, tikri pinigai nejuda.</p>
+      ${
+        state.feat?.fee
+          ? `<h2>Kiek kainuoja</h2><p>Pardavėjai nemoka nieko ir gauna visą prekės kainą. Pirkėjas prie siunčiamos prekės kainos moka siuntimą ir pirkėjo apsaugą: ${String(state.feat.fee.percent).replace('.', ',')} % prekių kainos ir ${eur(state.feat.fee.cents).replace('Atiduodu', '0 €')}. Bendra suma rodoma prieš perkant.</p>
+      <h2>Pirkėjo apsauga</h2><p>Pinigai laikomi, kol gaunate prekę. Pardavėjas turi išsiųsti per 5 darbo dienas, kitaip pinigai grąžinami. Gavę siuntą, per 2 dienas paspauskite „Viskas gerai“ arba „Turiu problemą“. Nieko nepranešus pinigai pervedami pardavėjui. Perkant iš verslininko šis laikas yra 14 dienų. Jei prekė neatitinka aprašymo, pardavėjas prašo ją grąžinti arba grąžina pinigus be prekės. Grąžinimo siuntą apmoka pirkėjas, o jam grąžinama visa sumokėta suma. Nesutarus sprendžia administracija.</p>`
+          : ''
+      }
+      <h2>Kaip nagrinėjami pranešimai</h2><p>Kiekvieną pranešimą peržiūri administratorius. Sprendimas turi turėti motyvą, jį gauna skelbimo autorius ir pranešėjas. Dėl pašalinto skelbimo ar apribotos paskyros galima pateikti apeliaciją.</p>
+      <h2>Kokie duomenys saugomi</h2><p>El. paštas (kitiems nerodomas), vardas, miestas, telefonas (jei nurodote), skelbimai, žinutės ir užsakymai. Pristatymo adresą pardavėjas mato tik priėmęs užsakymą. Naudojamas vienas būtinas prisijungimo slapukas, sekimo slapukų nėra. Laiškus apie užsakymus ir žinutes galite išjungti. Savo duomenis galite atsisiųsti, o paskyrą uždaryti paskyros puslapyje.</p>`,
+        'narrow',
+      );
+  },
+};

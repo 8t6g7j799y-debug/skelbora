@@ -9,12 +9,19 @@ import { startPayment, paymentWebhook, courierWebhook, currentPayment, processPa
 import { LOCAL } from '../mail.js';
 import { sign } from '../providers/sandbox-sign.js';
 import { DELIVERY } from '../../web/js/shared.js';
-const r = Router(); r.param('id', uuidParam);
+const r = Router();
+r.param('id', uuidParam);
 r.get('/features', (req, res) => res.json({ ...features, localMail: LOCAL }));
 r.get('/lockers', async (req, res) => res.json({ items: courier ? await courier.lockers() : [] }));
 r.post('/orders/:id/pay', auth, limit(30, 60), async (req, res) => res.json({ url: await startPayment(req.params.id, req.user.id) }));
 
-const deal = async (req, side) => (await q(`SELECT o.*, b.name AS buyer, s.name AS seller, s.city AS "sellerCity" FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.id=$1 AND o.${side}_id=$2`, [req.params.id, req.user.id])).rows[0] ?? notFound('Užsakymas nerastas.');
+const deal = async (req, side) =>
+  (
+    await q(
+      `SELECT o.*, b.name AS buyer, s.name AS seller, s.city AS "sellerCity" FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.id=$1 AND o.${side}_id=$2`,
+      [req.params.id, req.user.id],
+    )
+  ).rows[0] ?? notFound('Užsakymas nerastas.');
 r.post('/orders/:id/shipment', auth, limit(30, 60), async (req, res) => {
   const o = await deal(req, 'seller');
   if (!courier || o.delivery === 'pickup' || !o.pay_required) throw new HttpError(409, 'Šiam užsakymui siunta kuriama ranka.');
@@ -22,37 +29,68 @@ r.post('/orders/:id/shipment', auth, limit(30, 60), async (req, res) => {
   if (!PAID.includes((await currentPayment({ query: q }, o.id))?.status)) throw new HttpError(409, 'Palaukite, kol pirkėjas apmokės.');
   if (!(await q('SELECT 1 FROM shipments WHERE order_id=$1', [o.id])).rowCount) {
     const s = await courier.create({ key: o.id, order: o });
-    await tx(async c => { // kol kvietėme kurjerį, užsakymas galėjo būti atšauktas
+    await tx(async c => {
+      // kol kvietėme kurjerį, užsakymas galėjo būti atšauktas
       const { order } = await lockOrder(c, o.id);
-      if (order.status !== 'accepted' || !PAID.includes((await currentPayment(c, o.id))?.status)) throw new HttpError(409, 'Užsakymas ką tik pasikeitė. Atnaujinkite puslapį.');
-      await c.query('INSERT INTO shipments (order_id, provider, provider_ref, carrier, tracking) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [o.id, courier.name, s.ref, courier.carrier, s.tracking]);
+      if (order.status !== 'accepted' || !PAID.includes((await currentPayment(c, o.id))?.status))
+        throw new HttpError(409, 'Užsakymas ką tik pasikeitė. Atnaujinkite puslapį.');
+      await c.query(
+        'INSERT INTO shipments (order_id, provider, provider_ref, carrier, tracking) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
+        [o.id, courier.name, s.ref, courier.carrier, s.tracking],
+      );
     });
   }
   res.status(201).json({});
 });
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 r.get('/orders/:id/label', auth, async (req, res) => {
-  const o = await deal(req, 'seller'), { rows: [s] } = await q('SELECT * FROM shipments WHERE order_id=$1', [o.id]);
+  const o = await deal(req, 'seller'),
+    {
+      rows: [s],
+    } = await q('SELECT * FROM shipments WHERE order_id=$1', [o.id]);
   if (!s) notFound('Siunta dar nesukurta.');
-  res.type('html').send(`<!DOCTYPE html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Etiketė ${esc(s.tracking)}</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:24px;color:#000;background:#fff}div{border:2px solid #000;padding:20px;max-width:420px}h1{font-size:22px;margin:0 0 8px;overflow-wrap:anywhere}img{display:block}</style><div>${courier?.test ? '<p><b>BANDOMOJI ETIKETĖ. Siuntai nenaudoti.</b></p>' : ''}<h1>${esc(s.tracking)}</h1><img alt="Siuntos kodas" width="180" height="180" src="${await QR.toDataURL(s.tracking, { margin: 1, width: 180 })}"><p>${esc(s.carrier)}, ${DELIVERY[o.delivery]}</p><p><b>Gavėjas:</b> ${esc(o.buyer)}<br>${esc(o.address)}</p><p><b>Siuntėjas:</b> ${esc(o.seller)}, ${esc(o.sellerCity)}</p></div></html>`);
+  res
+    .type('html')
+    .send(
+      `<!DOCTYPE html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Etiketė ${esc(s.tracking)}</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:24px;color:#000;background:#fff}div{border:2px solid #000;padding:20px;max-width:420px}h1{font-size:22px;margin:0 0 8px;overflow-wrap:anywhere}img{display:block}</style><div>${courier?.test ? '<p><b>BANDOMOJI ETIKETĖ. Siuntai nenaudoti.</b></p>' : ''}<h1>${esc(s.tracking)}</h1><img alt="Siuntos kodas" width="180" height="180" src="${await QR.toDataURL(s.tracking, { margin: 1, width: 180 })}"><p>${esc(s.carrier)}, ${DELIVERY[o.delivery]}</p><p><b>Gavėjas:</b> ${esc(o.buyer)}<br>${esc(o.address)}</p><p><b>Siuntėjas:</b> ${esc(o.seller)}, ${esc(o.sellerCity)}</p></div></html>`,
+    );
 });
 
 /* Bandomojo partnerio mygtukai. Jie siunčia pasirašytą pranešimą tuo pačiu keliu, kuriuo ateitų tikras. */
 const sandbox = p => (req, res, next) => next(p?.test ? undefined : new HttpError(404, 'Nerasta.'));
 r.get('/sandbox/payments/:id', sandbox(payments), auth, async (req, res) => {
-  const { rows: [p] } = await q(`SELECT p.amount_cents AS "amountCents", p.status, p.order_id AS "orderId", o.title FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.id=$1 AND o.buyer_id=$2`, [req.params.id, req.user.id]);
+  const {
+    rows: [p],
+  } = await q(
+    `SELECT p.amount_cents AS "amountCents", p.status, p.order_id AS "orderId", o.title FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.id=$1 AND o.buyer_id=$2`,
+    [req.params.id, req.user.id],
+  );
   res.json(p ?? notFound('Mokėjimas nerastas.'));
 });
 r.post('/sandbox/payments/:id', sandbox(payments), auth, async (req, res) => {
-  const { rows: [p] } = await q('SELECT p.* FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.id=$1 AND o.buyer_id=$2', [req.params.id, req.user.id]);
+  const {
+    rows: [p],
+  } = await q('SELECT p.* FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.id=$1 AND o.buyer_id=$2', [req.params.id, req.user.id]);
   if (!p) notFound('Mokėjimas nerastas.');
-  const raw = JSON.stringify({ id: randomUUID(), ref: p.provider_ref, type: req.body.ok === true ? 'paid' : 'failed', amountCents: p.amount_cents, currency: p.currency });
+  const raw = JSON.stringify({
+    id: randomUUID(),
+    ref: p.provider_ref,
+    type: req.body.ok === true ? 'paid' : 'failed',
+    amountCents: p.amount_cents,
+    currency: p.currency,
+  });
   await paymentWebhook(raw, { 'x-sandbox-signature': sign(raw) });
   res.json({ orderId: p.order_id });
 });
 r.post('/sandbox/shipments/:id', sandbox(courier), auth, async (req, res) => {
-  const { rows: [s] } = await q('SELECT s.* FROM shipments s JOIN orders o ON o.id=s.order_id WHERE o.id=$1 AND $2 IN (o.buyer_id, o.seller_id) AND o.status=\'shipped\'', [req.params.id, req.user.id]);
-  if (!s) notFound('Išsiųstos siuntos nėra.'); if (s.status === 'delivered') bad('Siunta jau pristatyta.');
+  const {
+    rows: [s],
+  } = await q(
+    "SELECT s.* FROM shipments s JOIN orders o ON o.id=s.order_id WHERE o.id=$1 AND $2 IN (o.buyer_id, o.seller_id) AND o.status='shipped'",
+    [req.params.id, req.user.id],
+  );
+  if (!s) notFound('Išsiųstos siuntos nėra.');
+  if (s.status === 'delivered') bad('Siunta jau pristatyta.');
   const raw = JSON.stringify({ id: randomUUID(), ref: s.provider_ref, status: s.status === 'created' ? 'in_transit' : 'delivered' });
   await courierWebhook(raw, { 'x-sandbox-signature': sign(raw) });
   res.json({});
@@ -60,13 +98,24 @@ r.post('/sandbox/shipments/:id', sandbox(courier), auth, async (req, res) => {
 
 r.get('/stats', auth, async (req, res) => {
   const me = [req.user.id];
-  const { rows: [t] } = await q(`SELECT (SELECT count(*)::int FROM listings WHERE seller_id=$1 AND status='active') AS active, (SELECT coalesce(sum(v.views),0)::int FROM listing_views v JOIN listings l ON l.id=v.listing_id WHERE l.seller_id=$1 AND v.day > current_date - 30) AS views,
+  const {
+    rows: [t],
+  } = await q(
+    `SELECT (SELECT count(*)::int FROM listings WHERE seller_id=$1 AND status='active') AS active, (SELECT coalesce(sum(v.views),0)::int FROM listing_views v JOIN listings l ON l.id=v.listing_id WHERE l.seller_id=$1 AND v.day > current_date - 30) AS views,
     (SELECT count(*)::int FROM conversations WHERE seller_id=$1 AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=conversations.id AND m.created_at > current_date - 29)) AS chats,
-    (SELECT count(*)::int FROM orders WHERE seller_id=$1 AND created_at >= current_date - 29) AS orders, count(*)::int AS sold, coalesce(sum(price_cents),0)::int AS "soldCents" FROM orders o WHERE seller_id=$1 AND status='completed' AND updated_at >= current_date - 29`, me);
-  const { rows: days } = await q(`SELECT to_char(d, 'YYYY-MM-DD') AS day, coalesce(sum(v.views),0)::int AS views FROM generate_series(current_date - 29, current_date, interval '1 day') d
-    LEFT JOIN (listing_views v JOIN listings l ON l.id=v.listing_id AND l.seller_id=$1) ON v.day=d::date GROUP BY d ORDER BY d`, me);
-  const { rows: top } = await q(`SELECT l.id, l.title, l.status, sum(v.views)::int AS views, (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs, (SELECT count(*)::int FROM order_items i WHERE i.listing_id=l.id) AS orders
-    FROM listings l JOIN listing_views v ON v.listing_id=l.id WHERE l.seller_id=$1 AND l.status<>'removed' AND v.day > current_date - 30 GROUP BY l.id ORDER BY views DESC, l.title LIMIT 10`, me);
+    (SELECT count(*)::int FROM orders WHERE seller_id=$1 AND created_at >= current_date - 29) AS orders, count(*)::int AS sold, coalesce(sum(price_cents),0)::int AS "soldCents" FROM orders o WHERE seller_id=$1 AND status='completed' AND updated_at >= current_date - 29`,
+    me,
+  );
+  const { rows: days } = await q(
+    `SELECT to_char(d, 'YYYY-MM-DD') AS day, coalesce(sum(v.views),0)::int AS views FROM generate_series(current_date - 29, current_date, interval '1 day') d
+    LEFT JOIN (listing_views v JOIN listings l ON l.id=v.listing_id AND l.seller_id=$1) ON v.day=d::date GROUP BY d ORDER BY d`,
+    me,
+  );
+  const { rows: top } = await q(
+    `SELECT l.id, l.title, l.status, sum(v.views)::int AS views, (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs, (SELECT count(*)::int FROM order_items i WHERE i.listing_id=l.id) AS orders
+    FROM listings l JOIN listing_views v ON v.listing_id=l.id WHERE l.seller_id=$1 AND l.status<>'removed' AND v.day > current_date - 30 GROUP BY l.id ORDER BY views DESC, l.title LIMIT 10`,
+    me,
+  );
   res.json({ totals: t, days, top });
 });
 export default r;

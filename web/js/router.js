@@ -1,0 +1,81 @@
+// Adresai ir puslapių piešimas.
+import { features, refreshMe } from './api.js';
+import { esc } from './format.js';
+import P from './pages/index.js';
+import { DEMO, back, root, state } from './state.js';
+import { act, empty, go, page } from './ui.js';
+
+export function nav(p, replace) {
+  if (DEMO) {
+    if (!replace && state.path !== p) back.push(state.path);
+    state.path = p;
+    return render();
+  }
+  if (replace || p === state.path) history.replaceState(null, '', '/' + p);
+  else {
+    history.replaceState({ y: scrollY }, '');
+    history.pushState(null, '', '/' + p);
+  }
+  state.path = p;
+  return render();
+}
+
+export const here = () => location.pathname.slice(1) + location.search;
+
+export const needLogin = () => {
+  if (state.me) return false;
+  state.afterLogin = state.path;
+  nav('prisijungti');
+  return true;
+};
+
+export const PRIVATE = [
+  'ikelti',
+  'redaguoti',
+  'mano',
+  'megstami',
+  'zinutes',
+  'pokalbis',
+  'uzsakymai',
+  'uzsakymas',
+  'pranesimai',
+  'paskyra',
+  'admin',
+  'sauga',
+  'paieskos',
+  'statistika',
+  'bandomasis-mokejimas',
+  'krepselis',
+  'pasiulymai',
+  'mano-parduotuve',
+  'importas',
+  'balansas',
+];
+
+export async function render(keep) {
+  const my = ++state.turn;
+  clearInterval(state.timer);
+  const [p, qs = ''] = state.path.split('?'),
+    [name, id] = p.split('/'),
+    fn = Object.hasOwn(P, name) ? P[name] : null;
+  try {
+    await Promise.all([refreshMe(), features()]);
+    if (my !== state.turn) return;
+    if (!state.me && PRIVATE.includes(name)) {
+      state.afterLogin = state.path;
+      return nav('prisijungti', true);
+    }
+    if (!fn) throw new Error('Tokio puslapio nėra.');
+    const draw = await fn(id, new URLSearchParams(qs));
+    if (my !== state.turn) return;
+    const y = scrollY;
+    state.view = {};
+    draw();
+    if (keep === true) scrollTo(0, y);
+    else if (name !== 'pokalbis') scrollTo(0, typeof keep === 'number' ? keep : 0);
+    const h = root.querySelector('h1');
+    document.title = name && h ? `${h.textContent} – SKELBORA` : 'SKELBORA – skelbimai Lietuvoje';
+  } catch (e) {
+    if (my === state.turn) page(empty(esc(e.message), act('retry', 'Bandyti dar kartą') + go('', 'Į pradžią')));
+  }
+}
