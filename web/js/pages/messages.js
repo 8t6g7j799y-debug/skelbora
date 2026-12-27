@@ -48,7 +48,7 @@ export default {
       drawChat(d.messages);
       if (!DEMO)
         state.timer = setInterval(() => {
-          if (!document.hidden)
+          if (!document.hidden && !state.live)
             api('GET', '/conversations/' + id)
               .then(x => state.view.id === id && drawChat(x.messages))
               .catch(() => {});

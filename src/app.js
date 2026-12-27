@@ -6,6 +6,7 @@ import { Invalid } from '../web/js/shared.js';
 import { UPLOAD_DIR } from './files.js';
 import account from './routes/account.js';
 import listings from './routes/listings.js';
+import liveRoutes from './routes/live.js';
 import messages from './routes/messages.js';
 import orders from './routes/orders.js';
 import security from './routes/security.js';
@@ -79,7 +80,7 @@ api.use(
   noNul,
   loadUser,
 );
-api.use(account, listings, messages, orders, security, extras, deals, offers, shops, seller, admin);
+api.use(account, listings, messages, liveRoutes, orders, security, extras, deals, offers, shops, seller, admin);
 api.use((req, res, next) => next(new HttpError(404, 'Nerasta.')));
 app.use('/api', api);
 app.use(pages);

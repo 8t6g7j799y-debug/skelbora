@@ -1,5 +1,7 @@
 // Svetainės pradžia: naršyklės įvykiai nukreipiami į veiksmus (actions/) ir formas (forms/).
 import { saveDraft } from './components/draft.js';
+import { startDevice } from './components/device.js';
+import { connect, startLive } from './live.js';
 import { hint } from './components/hint.js';
 import A from './actions/index.js';
 import { api } from './api.js';
@@ -12,7 +14,7 @@ import { drawChat } from './pages/messages.js';
 import { here, nav, render } from './router.js';
 import { MAX_IMAGES } from './shared.js';
 import { DEMO, state } from './state.js';
-import { toast } from './ui.js';
+import { badges, toast } from './ui.js';
 
 document.addEventListener('input', e => {
   if (e.target.hasAttribute('data-suggest')) suggest(e.target);
@@ -184,6 +186,12 @@ if (!DEMO) {
     render(e.state?.y ?? 0);
   });
   state.path = here();
+  startDevice();
+  startLive();
+  state.onPage = () => {
+    connect();
+    badges();
+  };
 }
 
 render();

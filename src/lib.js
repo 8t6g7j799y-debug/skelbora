@@ -1,5 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
+import { ping } from './live.js';
+import { queuePush } from './push.js';
 import { q } from './db.js';
 import { queueMail, origin } from './mail.js';
 const kdf = promisify(scrypt);
@@ -132,6 +134,8 @@ export const sharedLimit = (name, max, minutes, keyOf) => async (req, res, next)
 };
 export async function notify(c, userId, body, link) {
   await c.query('INSERT INTO notifications (user_id, body, link) VALUES ($1,$2,$3)', [userId, body, link]);
+  await ping(c, userId, 'note', link);
+  await queuePush(c, userId, body, link);
   await mailUser(c, userId, body, link);
 }
 /** Laiškas tik patvirtintu adresu ir tik jei naudotojas jų neišjungė. */

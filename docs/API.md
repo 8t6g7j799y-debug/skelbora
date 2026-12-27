@@ -98,6 +98,15 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | PUT | `/favorites/:id` | prisijungęs | Įsiminti skelbimą |
 | DELETE | `/favorites/:id` | prisijungęs | Nebeįsiminti |
 
+## live (`src/routes/live.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/live` | prisijungęs | Gyvos žinios (Server-Sent Events): „chat“ ir „note“ įvykiai su nuoroda, be turinio |
+| GET | `/me/push` | prisijungęs | Viešas pranešimų raktas ir ar šis įrenginys juos gauna |
+| PUT | `/me/push` | prisijungęs | Įjungia pranešimus šiame įrenginyje (PushSubscription) |
+| DELETE | `/me/push` | prisijungęs | Išjungia pranešimus šiame įrenginyje |
+
 ## messages (`src/routes/messages.js`)
 
 | Metodas | Adresas | Prieiga | Paskirtis |

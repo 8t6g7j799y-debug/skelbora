@@ -23,6 +23,7 @@ const PRIVATE = [
   'tikrinti',
   'nuotraukos',
   'gincas',
+  'programele',
   'prisijungti',
   'registracija',
   'pamirsau',

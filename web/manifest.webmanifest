@@ -3,7 +3,15 @@
   "short_name": "SKELBORA",
   "description": "Skelbimai Lietuvoje",
   "lang": "lt",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
+  "categories": ["shopping"],
+  "shortcuts": [
+    { "name": "Įdėti skelbimą", "url": "/ikelti" },
+    { "name": "Žinutės", "url": "/zinutes" },
+    { "name": "Užsakymai", "url": "/uzsakymai" }
+  ],
   "display": "standalone",
   "background_color": "#0b2550",
   "theme_color": "#0b2550",

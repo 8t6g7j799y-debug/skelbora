@@ -1,5 +1,7 @@
 import express, { Router } from 'express';
 import { sniff, saveImage, removeFiles, PRIVATE_DIR } from '../files.js';
+import { ping } from '../live.js';
+import { queuePush } from '../push.js';
 import { q, tx } from '../db.js';
 import { text, noCard } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, verified, mailUser, checkBlock } from '../lib.js';
@@ -18,6 +20,8 @@ async function add(c, id, sender, body, image = null) {
     [id, sender.id, toBuyer],
   );
   await c.query('INSERT INTO messages (conversation_id, sender_id, body, image) VALUES ($1,$2,$3,$4)', [id, sender.id, body, image]);
+  for (const u of [other, sender.id]) await ping(c, u, 'chat', `pokalbis/${id}`); // ir kitiems paties siuntėjo langams
+  await queuePush(c, other, `${sender.name} rašo apie „${k.title}“`, `pokalbis/${id}`); // žinutės teksto užrakintame ekrane nerodome
   if (!rowCount) await mailUser(c, other, `Nauja žinutė apie „${k.title}“`, `pokalbis/${id}`);
 }
 

@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-alpha.18 (2026-12-27)
+
+- Žinutės, užsakymų būsenos ir skaičiukai atsinaujina iš karto, puslapio perkrauti nereikia.
+- Pranešimai telefone („Web Push“): šifruoti, be žinutės teksto, atsijungus išsijungia. Raktai susikuria patys.
+- SKELBORĄ galima įdiegti kaip programėlę. Nesant interneto rodomas aiškus puslapis.
+- Nauja migracija `018_live_push.sql`. Naujų priklausomybių nėra.
+- Diegiant už kito tarpinio serverio nei pridėtas Caddy, adreso `/api/live` atsakymo negalima kaupti ar spausti.
+
 ## 1.0.0-alpha.17 (2026-12-27)
 
 - Administravimas: skelbimų tikrinimo eilė. Ženklai: draudžiama prekė, nuoroda ar avansas tekste, nauja paskyra su brangia preke, nukopijuotas tekstas, svetima nuotrauka, neįprastai maža kaina. Skelbimas lieka matomas, sprendžia žmogus.

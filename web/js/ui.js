@@ -90,6 +90,25 @@ export function shell(html, cls = '') {
   document.querySelectorAll('main img').forEach(i => i.addEventListener('error', () => i.remove(), { once: true }));
 }
 
+/** Atnaujina skaičiukus meniu neperpiešiant puslapio. */
+export function badges() {
+  for (const [p, k] of [
+    ['pranesimai', 'notifications'],
+    ['zinutes', 'messages'],
+    ['krepselis', 'cart'],
+  ])
+    for (const a of root.querySelectorAll(`.top nav a[data-go="${p}"], .tabs a[data-go="${p}"]`)) {
+      const v = state.unread[k] ?? 0;
+      a.querySelector('.dot')?.remove();
+      if (v) a.insertAdjacentHTML('beforeend', `<span class="dot">${v > 99 ? '99+' : v}</span>`);
+      const l = a.querySelector('.txt');
+      if (l) a.setAttribute('aria-label', [l.textContent, v || ''].filter(Boolean).join(' '));
+    }
+  const all = (state.unread.notifications ?? 0) + (state.unread.messages ?? 0);
+  if (all) navigator.setAppBadge?.(all).catch(() => {});
+  else navigator.clearAppBadge?.().catch(() => {});
+}
+
 export const page = (html, cls = '') => shell(`<div class="w stack ${cls}">${html}</div>`);
 
 export const logo = s => `<span class="logoimg">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : art(s.field)}</span>`;

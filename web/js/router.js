@@ -44,6 +44,7 @@ export const PRIVATE = [
   'tikrinti',
   'nuotraukos',
   'gincas',
+  'programele',
   'sauga',
   'paieskos',
   'statistika',
@@ -78,6 +79,7 @@ export async function render(keep) {
     else if (name !== 'pokalbis') scrollTo(0, typeof keep === 'number' ? keep : 0);
     const h = root.querySelector('h1');
     document.title = name && h ? `${h.textContent} – SKELBORA` : 'SKELBORA – skelbimai Lietuvoje';
+    state.onPage?.();
   } catch (e) {
     if (my === state.turn) page(empty(esc(e.message), act('retry', 'Bandyti dar kartą') + go('', 'Į pradžią')));
   }

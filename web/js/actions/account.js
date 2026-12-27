@@ -1,4 +1,5 @@
 // Paskyra, dviejų žingsnių prisijungimas, blokavimas, išsaugotos paieškos.
+import { install, pushOff, pushOn } from '../components/device.js';
 import { dropDraft } from '../components/draft.js';
 import { api } from '../api.js';
 import { esc } from '../format.js';
@@ -84,6 +85,20 @@ export default {
         render(true);
       },
     );
+  },
+  async install() {
+    if (await install()) toast('SKELBORA įdiegta.');
+    render(true);
+  },
+  async 'push-on'() {
+    await pushOn();
+    toast('Pranešimai įjungti.');
+    render(true);
+  },
+  async 'push-off'() {
+    await pushOff();
+    toast('Pranešimai išjungti.');
+    render(true);
   },
   async logout() {
     await api('POST', '/auth/logout', {});

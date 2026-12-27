@@ -2,6 +2,8 @@ import { app } from './app.js';
 import { q, pool } from './db.js';
 import { startMailer } from './mail.js';
 import { sealOld } from './secrets.js';
+import { stopLive } from './live.js';
+import { startPusher } from './push.js';
 import { startJobs } from './jobs.js';
 if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN) {
   console.error('Produkcijoje nustatykite PUBLIC_ORIGIN.');
@@ -28,12 +30,15 @@ const server = app.listen(port, process.env.HOST || undefined, e => {
 });
 await sealOld().catch(e => console.error('Raktų šifravimas:', e.message));
 const mailer = startMailer(),
+  pusher = startPusher(),
   jobs = startJobs();
 let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
   clearInterval(mailer);
+  clearInterval(pusher);
+  await stopLive();
   clearInterval(jobs);
   server.close();
   server.closeAllConnections();

@@ -14,7 +14,7 @@ Eilė pagal svarbą. Būsena atnaujinama su kiekviena versija.
 | 6 | Sumažintos nuotraukų kopijos sąrašams | Telefone sąrašas dabar siunčiasi pilno dydžio nuotraukas | Padaryta (alpha.16) |
 | 7 | Patogesnis įkėlimas telefonu: pirma nuotraukos, kainos patarimas | Nuo skelbimų kiekio priklauso, ar svetainė gyvuos | Padaryta (alpha.16): kategorijos ir kainos patarimas, juodraštis |
 | 8 | Administravimas: nuotraukų peržiūra, įtartinų skelbimų eilė, ginčų istorija | Reikės vos atsiradus naudotojų | Padaryta (alpha.17) |
-| 9 | Žinutės iš karto, pranešimai telefone, įdiegimas kaip programėlė | Greitesni sandoriai | Nepradėta |
+| 9 | Žinutės iš karto, pranešimai telefone, įdiegimas kaip programėlė | Greitesni sandoriai | Padaryta (alpha.18). Pristatymą į tikrą telefoną galima patikrinti tik turint viešą HTTPS adresą |
 | 10 | Abipusiai atsiliepimai (ir pardavėjas vertina pirkėją) | Kaip „Vinted“ | Padaryta (alpha.16) |
 | 11 | Pirkimas už uždirbtus pinigus | Kaip „Vinted“. Sudėtinga dėl pinigų laikymo taisyklių | Tik po 1 darbo ir teisininko atsakymo |
 

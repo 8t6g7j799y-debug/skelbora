@@ -1,5 +1,6 @@
 // Paskyra, sauga, pranešimai, įsiminti skelbimai ir paieškos.
 import { api } from '../api.js';
+import { canInstall, installed, isIos, pushState } from '../components/device.js';
 import { profileFields } from '../components/profile-form.js';
 import { esc, when } from '../format.js';
 import { DEMO, H, state } from '../state.js';
@@ -21,14 +22,40 @@ export default {
     }
     return () =>
       page(
-        `<h1>Pranešimai</h1>${d.items.length ? `<div class="list">${d.items.map(n => `<${n.link ? `a href="${H}${esc(n.link)}" data-go="${esc(n.link)}"` : 'div'} class="li plain"><span>${n.read ? esc(n.body) : `<b>${esc(n.body)}</b>`}</span><span class="mute small">${when(n.createdAt)}</span></${n.link ? 'a' : 'div'}>`).join('')}</div>` : empty('Pranešimų nėra.', '', 'sodas')}`,
+        `<h1>Pranešimai</h1>${DEMO ? '' : `<p>${go('programele', 'Gauti pranešimus telefone')}</p>`}${d.items.length ? `<div class="list">${d.items.map(n => `<${n.link ? `a href="${H}${esc(n.link)}" data-go="${esc(n.link)}"` : 'div'} class="li plain"><span>${n.read ? esc(n.body) : `<b>${esc(n.body)}</b>`}</span><span class="mute small">${when(n.createdAt)}</span></${n.link ? 'a' : 'div'}>`).join('')}</div>` : empty('Pranešimų nėra.', '', 'sodas')}`,
+        'narrow',
+      );
+  },
+  async programele() {
+    const s = await pushState(),
+      ios = isIos();
+    return () =>
+      page(
+        `<h1>Programėlė ir pranešimai</h1><h2>SKELBORA pradžios ekrane</h2>${
+          installed()
+            ? '<p><span class="tag ok">Įdiegta</span> SKELBORĄ atidarote kaip programėlę.</p>'
+            : ios
+              ? '<p>„Safari“ apačioje paspauskite dalijimosi mygtuką, tada „Įtraukti į pradžios ekraną“ (angl. „Add to Home Screen“).</p>'
+              : `<p>Atidarysite vienu paspaudimu, be naršyklės juostos. Nieko siųstis iš parduotuvės nereikia.</p><div id="install"${canInstall() ? '' : ' hidden'}>${act('install', 'Įdiegti SKELBORĄ')}</div><p class="small mute">Jei mygtuko nėra, naršyklės meniu pasirinkite „Įdiegti programą“ arba „Pridėti prie pradžios ekrano“.</p>`
+        }
+        <h2>Pranešimai šiame įrenginyje</h2>${
+          {
+            on: `<p><span class="tag ok">Įjungta</span> Pranešime apie naujas žinutes, užsakymus ir kainas.</p><div>${act('push-off', 'Išjungti', 'b red')}</div>`,
+            off: `<p>Sužinosite iš karto, kai parašys pirkėjas arba pasikeis užsakymas. Žinutės teksto užrakintame ekrane nerodome.</p><div>${act('push-on', 'Įjungti pranešimus')}</div>`,
+            denied: '<p>Pranešimai šiai svetainei užblokuoti. Leiskite juos naršyklės arba telefono nustatymuose ir grįžkite čia.</p>',
+            none:
+              ios && !installed()
+                ? '<p>„iPhone“ pranešimus rodo tik įdiegtos programėlės. Pirmiausia įtraukite SKELBORĄ į pradžios ekraną ir atidarykite ją iš ten.</p>'
+                : '<p>Ši naršyklė pranešimų nepalaiko.</p>',
+          }[s]
+        }<p class="small mute">Atsijungus pranešimai šiame įrenginyje išsijungia.</p>`,
         'narrow',
       );
   },
   async paskyra() {
     return () =>
       page(
-        `<div class="row sp"><h1>${esc(state.me.name)}</h1>${DEMO ? '' : act('logout', 'Atsijungti', 'b alt')}</div><nav class="list" aria-label="Paskyros skyriai">${[['mano', 'Mano skelbimai'], ['balansas', 'Mano pinigai'], ['statistika', 'Pardavėjo statistika'], ['uzsakymai', 'Perku'], ['uzsakymai?side=seller', 'Parduodu'], ['pasiulymai', 'Kainos pasiūlymai'], ['mano-parduotuve', 'Mano parduotuvė'], ['megstami', 'Įsiminti skelbimai'], ['paieskos', 'Išsaugotos paieškos'], ['pranesimai', 'Pranešimai'], ['pardavejas/' + state.me.id, 'Mano viešas profilis'], ['sauga', DEMO ? 'Užblokuoti naudotojai' : 'Prisijungimas ir sauga'], ...(state.me.role === 'admin' ? [['admin', 'Administravimas']] : [])].map(([p, t]) => go(p, `<b>${t}</b>`, 'li plain')).join('')}</nav>
+        `<div class="row sp"><h1>${esc(state.me.name)}</h1>${DEMO ? '' : act('logout', 'Atsijungti', 'b alt')}</div><nav class="list" aria-label="Paskyros skyriai">${[['mano', 'Mano skelbimai'], ['balansas', 'Mano pinigai'], ['statistika', 'Pardavėjo statistika'], ['uzsakymai', 'Perku'], ['uzsakymai?side=seller', 'Parduodu'], ['pasiulymai', 'Kainos pasiūlymai'], ['mano-parduotuve', 'Mano parduotuvė'], ['megstami', 'Įsiminti skelbimai'], ['paieskos', 'Išsaugotos paieškos'], ['pranesimai', 'Pranešimai'], ...(DEMO ? [] : [['programele', 'Programėlė ir pranešimai telefone']]), ['pardavejas/' + state.me.id, 'Mano viešas profilis'], ['sauga', DEMO ? 'Užblokuoti naudotojai' : 'Prisijungimas ir sauga'], ...(state.me.role === 'admin' ? [['admin', 'Administravimas']] : [])].map(([p, t]) => go(p, `<b>${t}</b>`, 'li plain')).join('')}</nav>
       <h2>Mano duomenys</h2><form class="stack" data-form="profile">${profileFields(state.me)}<label class="ck"><input type="checkbox" name="emailNotify"${state.me.emailNotify ? ' checked' : ''}><span>Siųsti man laiškus apie užsakymus ir žinutes</span></label><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form>
       ${DEMO ? '' : `<h2>Privatumas</h2><div class="row"><a class="b alt" href="/api/me/export" download>Atsisiųsti mano duomenis</a>${act('close', 'Uždaryti paskyrą', 'b red')}</div>`}`,
         'narrow',

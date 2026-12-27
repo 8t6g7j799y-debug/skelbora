@@ -1,5 +1,7 @@
 {$DOMAIN} {
-	encode zstd gzip
+	# Gyvos žinios turi keliauti iš karto, todėl nespaudžiamos
+	@plain not path /api/live
+	encode @plain zstd gzip
 	request_body {
 		max_size 7MB
 	}

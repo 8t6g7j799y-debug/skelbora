@@ -232,7 +232,18 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
     );
     await c.query(`UPDATE listings SET status='removed' WHERE seller_id=$1 AND status<>'sold'`, [id]);
     await c.query('DELETE FROM sessions WHERE user_id=$1', [id]);
-    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks', 'cart_items', 'follows', 'feedback', 'payout_accounts'])
+    for (const t of [
+      'email_tokens',
+      'saved_searches',
+      'recovery_codes',
+      'blocks',
+      'cart_items',
+      'follows',
+      'feedback',
+      'payout_accounts',
+      'push_subs',
+      'push_outbox',
+    ])
       await c.query(`DELETE FROM ${t} WHERE user_id=$1`, [id]);
     await c.query(
       `UPDATE offers SET status='withdrawn' WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','countered','accepted')`,

@@ -4,6 +4,15 @@ PostgreSQL. Sugeneruota komanda `npm run docs` pritaikius visas migracijas iš `
 
 Jau pritaikytų migracijų nekeiskite: pakeitimui kurkite naują failą su kitu numeriu.
 
+## app_settings
+
+Serverio susikurtos reikšmės, pvz. pranešimų raktai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| key | text | ne |  |
+| value | text | ne |  |
+
 ## appeals
 
 Apeliacijos dėl skelbimų ir paskyrų.
@@ -342,6 +351,32 @@ Pardavėjų sąskaitos pas mokėjimų partnerį.
 | ref | text | ne |  |
 | ready | boolean | ne |  |
 | checked_at | timestamp with time zone | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## push_outbox
+
+Laukiantys išsiųsti pranešimai telefonams.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | bigint | ne |  |
+| user_id | uuid | ne | users |
+| body | text | ne |  |
+| link | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## push_subs
+
+Įrenginiai, kurie gauna pranešimus. Dingsta kartu su prisijungimu.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| session_hash | text | ne | sessions |
+| user_id | uuid | ne | users |
+| endpoint | text | ne |  |
+| p256dh | text | ne |  |
+| auth | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
 
 ## rate_hits

@@ -120,6 +120,7 @@ export function startJobs(minutes = 5) {
     checkFollows,
     () => q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`),
     () => q('DELETE FROM sessions WHERE expires_at < now()'),
+    () => q(`DELETE FROM push_outbox WHERE created_at < now() - interval '1 day'`),
     () => q('DELETE FROM rate_hits WHERE until < now()'),
   ];
   const run = async () => {
