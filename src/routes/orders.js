@@ -244,6 +244,16 @@ const withdrawInfo = async (c, o) => {
   return { until: t.until, open: !t.until || t.until > new Date() };
 };
 r.post('/orders', verified, limit(30, 60), async (req, res) => res.status(201).json(await createOrder(req.user, req.body)));
+/** Paskutinis pristatymas, kad perkant nereikėtų visko vesti iš naujo. */
+r.get('/orders/last-delivery', auth, async (req, res) => {
+  const {
+    rows: [o],
+  } = await q(
+    `SELECT delivery, locker_id AS "lockerId", CASE WHEN locker_id IS NULL THEN address ELSE '' END AS address FROM orders WHERE buyer_id=$1 AND delivery IN ('locker','courier') ORDER BY created_at DESC LIMIT 1`,
+    [req.user.id],
+  );
+  res.json({ last: o ?? null });
+});
 r.get('/orders/:id', auth, async (req, res) => {
   const {
     rows: [o],

@@ -128,6 +128,7 @@ document.addEventListener('change', async e => {
       area.form.requestSubmit();
     }
   }
+  if (t.hasAttribute('data-auto')) t.form.requestSubmit();
   if (t.hasAttribute('data-cart')) cartSum();
   if (t.id === 'logo-file' && t.files[0]) {
     try {

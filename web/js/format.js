@@ -14,6 +14,13 @@ export const when = d =>
 
 export const day = d => new Intl.DateTimeFormat('lt-LT', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(d));
 
+/** „šiandien“, „vakar“, „prieš 3 d.“, o seniau – data. */
+export const ago = d => {
+  const mid = x => new Date(x).setHours(0, 0, 0, 0),
+    n = Math.round((mid(Date.now()) - mid(d)) / 864e5);
+  return n < 1 ? 'šiandien' : n === 1 ? 'vakar' : n < 14 ? `prieš ${n} d.` : day(d);
+};
+
 export const opts = (map, sel, first) =>
   (first ? `<option value="">${first}</option>` : '') +
   Object.entries(map)

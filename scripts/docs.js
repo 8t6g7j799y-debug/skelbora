@@ -101,6 +101,7 @@ const API = {
   'GET /admin/orders/:id': 'Atviro ginčo byla: eiga, šalių istorija, susirašinėjimas',
   'GET /admin/orders/:id/images/:mid': 'Pokalbio nuotrauka atvirame ginče',
   'GET /live': 'Gyvos žinios (Server-Sent Events): „chat“ ir „note“ įvykiai su nuoroda, be turinio',
+  'GET /orders/last-delivery': 'Paskutinis naudotojo pristatymo būdas ir adresas, kad nereikėtų vesti iš naujo',
   'GET /me/push': 'Viešas pranešimų raktas ir ar šis įrenginys juos gauna',
   'PUT /me/push': 'Įjungia pranešimus šiame įrenginyje (PushSubscription)',
   'DELETE /me/push': 'Išjungia pranešimus šiame įrenginyje',

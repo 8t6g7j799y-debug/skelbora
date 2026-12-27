@@ -67,9 +67,9 @@ export default {
       g = k => sp.get(k) ?? '';
     return () => {
       state.view = { sp };
-      page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary class="b alt">Filtrai</summary><form class="filters" data-form="search"><label>Paieška${searchBox(g('q'), 'id="f-q"')}</label>
+      page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><div class="bar"><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary class="b alt">Filtrai</summary><form class="filters" id="f-search" data-form="search"><label>Paieška${searchBox(g('q'), 'id="f-q"')}</label>
         <label>Kategorija<select name="category" id="f-category">${opts(CATEGORIES, g('category'), 'Visos')}</select></label>${SUBS[g('category')] ? `<label>Pogrupis<select name="sub" id="f-sub">${opts(SUBS[g('category')], g('sub'), 'Visi')}</select></label>` : ''}<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, g('condition'), 'Visos')}</select></label>${field('Miestas', 'city', g('city'), 'maxlength="60"')}
-        <label>Pristatymas<select name="delivery" id="f-delivery">${opts(DELIVERY, g('delivery'), 'Visi')}</select></label>${field('Kaina nuo, €', 'min', g('min'), 'inputmode="decimal"')}${field('Kaina iki, €', 'max', g('max'), 'inputmode="decimal"')}<label>Rikiuoti<select name="sort" id="f-sort">${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label>${attrsFor(
+        <label>Pristatymas<select name="delivery" id="f-delivery">${opts(DELIVERY, g('delivery'), 'Visi')}</select></label>${field('Kaina nuo, €', 'min', g('min'), 'inputmode="decimal"')}${field('Kaina iki, €', 'max', g('max'), 'inputmode="decimal"')}${attrsFor(
           g('category'),
           g('sub'),
         )
@@ -82,9 +82,22 @@ export default {
                 ? `<label>${a.label}<select name="a_${a.k}" id="f-a_${a.k}"><option value="">Visi</option>${a.options.map(o => `<option${o === g('a_' + a.k) ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`
                 : field(a.label, 'a_' + a.k, g('a_' + a.k), 'maxlength="60"'),
           )
-          .join('')}<button class="b">Rodyti</button></form></details>${chips(sp)}
-        <div class="row sp"><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p>${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? act('save-search', 'Pranešti apie naujus', 'b alt') : ''}</div><details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : d.near?.length ? `<p><b>Tiksliai „${esc(g('q'))}“ neradome.</b> Galbūt ieškojote šių:</p><div class="grid">${d.near.map(card).join('')}</div>` : empty('Pagal šiuos filtrus nieko neradome. Pabandykite trumpesnį žodį arba nuimkite dalį filtrų.', go('paieska', 'Išvalyti filtrus', 'b alt'))}
-        ${moreBtn(d, '/listings?' + new URLSearchParams([...sp].filter(([k]) => k !== 'page')), card)}`);
+          .join(
+            '',
+          )}<button class="b">Rodyti</button></form></details><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p><label class="sortbox"><span class="sr">Rikiuoti</span><select name="sort" id="f-sort" form="f-search" data-auto>${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label></div>
+        ${
+          SUBS[g('category')] && !g('sub')
+            ? `<nav class="chips subs" aria-label="Pogrupiai">${Object.entries(SUBS[g('category')])
+                .map(([k, t]) => {
+                  const n = new URLSearchParams(sp);
+                  n.set('sub', k);
+                  n.delete('page');
+                  return go('paieska?' + n, t, 'chip');
+                })
+                .join('')}</nav>`
+            : ''
+        }${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? `<div class="row sp">${chips(sp)}${act('save-search', 'Pranešti apie naujus', 'b alt')}</div>` : ''}${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : d.near?.length ? `<p><b>Tiksliai „${esc(g('q'))}“ neradome.</b> Galbūt ieškojote šių:</p><div class="grid">${d.near.map(card).join('')}</div>` : empty('Pagal šiuos filtrus nieko neradome. Pabandykite trumpesnį žodį arba nuimkite dalį filtrų.', go('paieska', 'Išvalyti filtrus', 'b alt'))}
+        ${moreBtn(d, '/listings?' + new URLSearchParams([...sp].filter(([k]) => k !== 'page')), card)}<details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>`);
     };
   },
 };

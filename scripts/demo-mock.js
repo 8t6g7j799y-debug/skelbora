@@ -1328,6 +1328,7 @@ globalThis.SKELBORA_DEMO = (() => {
         return {};
       },
     ],
+    ['GET', /^\/orders\/last-delivery$/, () => ({ last: null })],
     ['GET', /^\/admin\/photos$/, () => ({ items: photos() })],
     [
       'POST',

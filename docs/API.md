@@ -132,6 +132,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 |---|---|---|---|
 | GET | `/orders` | prisijungęs | Pirkimai arba pardavimai (?side=buyer\|seller) |
 | POST | `/orders` | patvirtintas | Pirkti arba siųsti užklausą. Grąžina { id, pay } |
+| GET | `/orders/last-delivery` | prisijungęs | Paskutinis naudotojo pristatymo būdas ir adresas, kad nereikėtų vesti iš naujo |
 | GET | `/orders/:id` | prisijungęs | Užsakymas, eiga ir galimi veiksmai |
 | POST | `/orders/:id/actions` | prisijungęs | accept, reject, ship, cancel, confirm, dispute |
 | POST | `/orders/:id/issue` | prisijungęs | Problemos sprendimas: ask_return, offer_partial, partial_accept, partial_decline, refund, return_sent, return_ok |

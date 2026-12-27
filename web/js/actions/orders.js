@@ -1,10 +1,10 @@
 // Pirkimas, krepšelis, derybos ir užsakymo eiga.
 import { api, features } from '../api.js';
-import { esc, eur, euros, opts } from '../format.js';
+import { esc, eur, euros } from '../format.js';
 import { nav, needLogin, render } from '../router.js';
 import { DELIVERY, protectionFor } from '../shared.js';
 import { state } from '../state.js';
-import { TEST, area, ask, field, toast } from '../ui.js';
+import { TEST, area, ask, field, pic, toast } from '../ui.js';
 
 export const payFor = async id => {
   const { url } = await api('POST', `/orders/${id}/pay`, {});
@@ -15,15 +15,20 @@ export default {
   async buy() {
     if (needLogin()) return;
     const { l } = state.view,
-      f = await features(),
+      [f, { last }] = await Promise.all([features(), api('GET', '/orders/last-delivery').catch(() => ({ last: null }))]),
       lockers = f.courier && l.delivery.includes('locker') ? (await api('GET', '/lockers')).items : [],
       agreed = l.offer?.status === 'accepted',
-      unit = agreed ? l.offer.amountCents : l.priceCents;
-    const name = d => DELIVERY[d] + (f.courier && d !== 'pickup' ? `, ${eur(f.courier.prices[d])}` : ''),
-      cities = [...new Set(lockers.map(x => x.city))];
+      unit = agreed ? l.offer.amountCents : l.priceCents,
+      // Siunčiant galioja pirkėjo apsauga, todėl šie būdai pirmi, o parenkamas tas, kurį žmogus rinkosi pastarąjį kartą.
+      ways = f.payments ? ['locker', 'courier', 'pickup'].filter(d => l.delivery.includes(d)) : l.delivery,
+      first = ways.includes(last?.delivery) ? last.delivery : ways[0],
+      near = x => (x === state.me.city ? 0 : 1),
+      cities = [...new Set(lockers.map(x => x.city))].sort((a, b) => near(a) - near(b) || a.localeCompare(b, 'lt'));
     ask(
-      f.payments && l.delivery.some(d => d !== 'pickup') ? 'Pirkti dabar' : 'Pirkimo užklausa',
-      `<p>${esc(l.title)}, <b>${eur(unit)}</b>${agreed ? ' (sutarta kaina)' : ''}</p>${l.multi && !agreed ? `<label>Kiekis <small>Liko ${l.stock} vnt.</small><input name="quantity" id="b-qty" type="number" min="1" max="${Math.min(999, l.stock)}" value="1" required></label>` : ''}<label>Pristatymas<select name="delivery" id="b-delivery">${opts(Object.fromEntries(l.delivery.map(d => [d, name(d)])))}</select></label>
+      'Pirkti dabar',
+      `<div class="row mini">${pic({ image: l.images[0]?.url, category: l.category })}<p><b>${esc(l.title)}</b><br>${eur(unit)}${agreed ? ' (sutarta kaina)' : ''}</p></div>
+      ${l.multi && !agreed ? `<label for="b-qty">Kiekis <small>Liko ${l.stock} vnt.</small></label><div class="qty"><button type="button" class="b alt" data-q="-1" aria-label="Mažiau">−</button><input name="quantity" id="b-qty" type="number" inputmode="numeric" min="1" max="${Math.min(999, l.stock)}" value="1" required><button type="button" class="b alt" data-q="1" aria-label="Daugiau">+</button></div>` : ''}
+      <fieldset class="opts"><legend>Pristatymas</legend>${ways.map(d => `<label><input type="radio" name="delivery" value="${d}"${d === first ? ' checked' : ''} required><span>${DELIVERY[d]}</span><span class="mute">${f.courier && d !== 'pickup' ? eur(f.courier.prices[d]) : d === 'pickup' && f.payments ? 'be apsaugos' : ''}</span></label>`).join('')}</fieldset>
       ${
         lockers.length
           ? `<label id="b-locker">Paštomatas<select name="lockerId"><option value="">Pasirinkite</option>${cities
@@ -31,13 +36,14 @@ export default {
                 c =>
                   `<optgroup label="${esc(c)}">${lockers
                     .filter(x => x.city === c)
-                    .map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`)
+                    .map(x => `<option value="${esc(x.id)}"${x.id === last?.lockerId ? ' selected' : ''}>${esc(x.name)}</option>`)
                     .join('')}</optgroup>`,
               )
               .join('')}</select></label>`
           : ''
       }
-      <label id="b-addr"><span id="b-addrt"></span><small>Pardavėjas matys tik po ${f.payments ? 'apmokėjimo' : 'užsakymo priėmimo'}</small><input name="address" maxlength="200"></label>${area('Pastaba pardavėjui', 'note', 0, 500)}<div id="b-sum" role="status"></div>${f.payments?.test ? `<p>${TEST} Pinigai nebus nuskaityti.</p>` : ''}`,
+      <label id="b-addr"><span id="b-addrt"></span><small>Pardavėjas matys tik po ${f.payments ? 'apmokėjimo' : 'užsakymo priėmimo'}</small><input name="address" maxlength="200" autocomplete="street-address" value="${esc(last?.address)}"></label>
+      <details><summary>Pridėti pastabą pardavėjui</summary>${area('Pastaba', 'note', 0, 500)}</details><div id="b-sum" role="status"></div>${f.payments?.test ? `<p class="small">${TEST} Pinigai nebus nuskaityti.</p>` : ''}`,
       'Siųsti užklausą',
       async v => {
         const r = await api('POST', '/orders', { ...v, quantity: Number(v.quantity ?? 1), listingId: l.id, priceCents: unit });
@@ -47,8 +53,9 @@ export default {
       },
     );
     const $ = i => document.getElementById(i),
+      form = $('b-sum').closest('form'),
       upd = () => {
-        const d = $('b-delivery').value,
+        const d = form.elements.delivery.value,
           box = $('b-locker'),
           useBox = d === 'locker' && box,
           addr = d !== 'pickup' && !useBox,
@@ -62,14 +69,22 @@ export default {
         $('b-addr').querySelector('input').required = addr;
         $('b-addrt').textContent = d === 'locker' ? 'Kuris paštomatas?' : 'Pristatymo adresas';
         const direct = f.payments && d !== 'pickup' && unit * qty + ship > 0,
-          prot = direct ? protectionFor(unit * qty, f.fee) : 0;
+          prot = direct ? protectionFor(unit * qty, f.fee) : 0,
+          total = eur(unit * qty + ship + prot);
         $('b-sum').innerHTML = direct
-          ? `<dl><dt>Prekė</dt><dd>${eur(unit * qty)}</dd>${prot ? `<dt>Pirkėjo apsauga</dt><dd>${eur(prot)}</dd>` : ''}<dt>Siuntimas</dt><dd>${ship ? eur(ship) : 'Nemokamai'}</dd><dt>Iš viso</dt><dd><b>${eur(unit * qty + ship + prot)}</b></dd></dl><p class="small mute">Prekė bus rezervuota jums, apmokėti turėsite per 60 minučių.</p>`
+          ? `<dl class="sum"><dt>Prekė</dt><dd>${eur(unit * qty)}</dd>${prot ? `<dt>Pirkėjo apsauga</dt><dd>${eur(prot)}</dd>` : ''}<dt>Siuntimas</dt><dd>${ship ? eur(ship) : 'Nemokamai'}</dd><dt><b>Iš viso</b></dt><dd><b>${total}</b></dd></dl><p class="small mute">Prekė bus rezervuota jums, apmokėti turėsite per 60 minučių.</p>`
           : '<p>Užklausa neįpareigoja mokėti. Dėl apmokėjimo susitarsite su pardavėju.</p>';
-        $('b-sum').closest('form').querySelector('.row .b').textContent = direct ? 'Pirkti ir apmokėti' : 'Siųsti užklausą';
+        form.querySelector('h2').textContent = direct ? 'Pirkti dabar' : 'Pirkimo užklausa';
+        form.querySelector('.go .b').textContent = direct ? `Apmokėti ${total}` : 'Siųsti užklausą';
       };
-    $('b-delivery').onchange = upd;
-    if ($('b-qty')) $('b-qty').oninput = upd;
+    form.addEventListener('input', upd);
+    form.addEventListener('click', e => {
+      const n = Number(e.target.dataset.q);
+      if (!n) return;
+      const x = $('b-qty');
+      x.value = Math.min(Number(x.max), Math.max(1, (Number(x.value) || 1) + n));
+      upd();
+    });
     upd();
   },
   async 'to-cart'() {

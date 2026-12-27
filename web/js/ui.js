@@ -38,7 +38,7 @@ export function toast(m) {
 /** Langas su laukais: grąžina įvestas reikšmes arba null. */
 export function ask(title, body, ok, run) {
   const d = document.createElement('dialog');
-  d.innerHTML = `<form class="stack"><h2>${esc(title)}</h2>${body}<p class="err" role="alert"></p><div class="row"><button class="b">${ok}</button><button type="button" class="b alt" data-close>Uždaryti</button></div></form>`;
+  d.innerHTML = `<form class="stack"><h2 tabindex="-1"${/<(input|textarea|select)/.test(body) && !/type="radio"/.test(body) ? '' : ' autofocus'}>${esc(title)}</h2>${body}<p class="err" role="alert"></p><div class="row go"><button class="b">${ok}</button><button type="button" class="b alt" data-close>Uždaryti</button></div></form>`;
   document.body.append(d);
   d.showModal();
   d.addEventListener('close', () => d.remove());

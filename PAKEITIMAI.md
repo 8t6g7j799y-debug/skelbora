@@ -1,5 +1,12 @@
 # Pakeitimai
 
+## 1.0.0-alpha.20 (2026-12-28)
+
+- Skelbimo puslapis: pirkimo mygtukas iškart po kainos, aprašymas ir savybės prieš pardavėjo duomenis. Kompiuteryje pirkimo langelis lieka matomas slenkant.
+- Pirkimo langas telefone atsidaro iš apačios, bendra suma matoma mygtuke. Pristatymo būdai rodomi su kainomis, siuntimas su apsauga siūlomas pirmas.
+- Prisimenamas paskutinis pristatymo būdas, paštomatas ir adresas. Pirmi rodomi savo miesto paštomatai.
+- Paieška: filtrai, kiekis ir rikiavimas vienoje eilutėje, pogrupiai pasirenkami vienu paspaudimu.
+
 ## 1.0.0-alpha.19 (2026-12-27)
 
 Klaidų paieška. Kiekviena pataisyta klaida turi testą (`test/bugs.test.js`):

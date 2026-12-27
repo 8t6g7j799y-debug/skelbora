@@ -175,3 +175,19 @@ test('didelės pardavimų sumos statistikos nesugadina', async () => {
   assert.equal(d.status, 200);
   assert.equal(d.totals.soldCents, 3e9);
 });
+test('perkant siūlomas paskutinis pristatymas, tik savas', async () => {
+  const s = await user(),
+    b = await user(),
+    get = async c => (await c.get('/orders/last-delivery')).last;
+  assert.equal(await get(b), null);
+  const buy = async x => {
+    const l = await s.post('/listings', item({ delivery: ['pickup', 'locker', 'courier'] }));
+    assert.equal((await b.post('/orders', { listingId: l.id, priceCents: 10000, ...x })).status, 201);
+  };
+  await buy({ delivery: 'courier', address: 'Kaunas, Bandymų g. 7' });
+  await buy({ delivery: 'pickup' });
+  assert.deepEqual(await get(b), { delivery: 'courier', lockerId: null, address: 'Kaunas, Bandymų g. 7' });
+  await buy({ delivery: 'locker', lockerId: 'T01' });
+  assert.deepEqual(await get(b), { delivery: 'locker', lockerId: 'T01', address: '' });
+  assert.equal(await get(s), null);
+});
