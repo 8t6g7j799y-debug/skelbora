@@ -1,7 +1,7 @@
 /* Mokėjimų ir kurjerių jungtys. Tikras partneris prijungiamas parašant failą su tomis pačiomis funkcijomis ir įtraukiant jį čia.
  *
  * Mokėjimai: { name, test, checkout({ key, amountCents, currency, title, returnUrl }) → { ref, url },
- *              release({ key, ref, payoutCents, feeCents }), refund({ key, ref, amountCents }), parseWebhook(rawBody, headers) → { id, ref, type: 'paid'|'failed', amountCents, currency } | null }
+ *              release({ key, ref, payoutCents, feeCents }), refund({ key, ref, amountCents }) – ir dalinis, prieš release, parseWebhook(rawBody, headers) → { id, ref, type: 'paid'|'failed', amountCents, currency } | null }
  * Kurjeris:  { name, test, carrier, price(delivery), lockers(city), locker(id), create({ key, order }) → { ref, tracking }, parseWebhook(rawBody, headers) → { id, ref, status } | null }
  * key – idempotency raktas: pakartojus užklausą, partneris neturi atlikti veiksmo antrą kartą. parseWebhook grąžina null, jei parašas netinka. */
 import * as sandboxPay from './sandbox-payments.js';

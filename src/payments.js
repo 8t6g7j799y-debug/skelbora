@@ -128,6 +128,8 @@ export async function processNext(provider = payments) {
   if (!p) return false;
   const release = p.status === 'release_pending';
   try {
+    // Dalinis grąžinimas eina pirmas. Nepavykus pervedimui, abu kartojami su tais pačiais raktais, todėl dukart negrąžinama.
+    if (release && p.refund_cents) await provider.refund({ key: 'par-' + p.id, ref: p.provider_ref, amountCents: p.refund_cents });
     if (release) await provider.release({ key: 'rel-' + p.id, ref: p.provider_ref, payoutCents: p.payout_cents, feeCents: p.fee_cents });
     else await provider.refund({ key: 'ref-' + p.id, ref: p.provider_ref, amountCents: p.amount_cents });
   } catch (e) {
@@ -145,6 +147,10 @@ export async function processNext(provider = payments) {
     const {
       rows: [o],
     } = await c.query('SELECT * FROM orders WHERE id=$1', [p.order_id]);
+    if (release && p.refund_cents) {
+      await event(c, o.id, null, 'partial_refunded');
+      await notify(c, o.buyer_id, `Dalis pinigų grąžinta: ${o.title}`, `uzsakymas/${o.id}`);
+    }
     await event(c, o.id, null, release ? 'released' : 'refunded');
     await notify(
       c,

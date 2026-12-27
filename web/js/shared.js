@@ -155,6 +155,9 @@ export const EVENTS = {
   extended: 'Išsiuntimo terminas pratęstas',
   return_requested: 'Pardavėjas prašo grąžinti prekę',
   return_sent: 'Prekė išsiųsta atgal',
+  partial_offered: 'Pasiūlytas dalinis grąžinimas',
+  partial_declined: 'Dalinio grąžinimo atsisakyta',
+  partial_refunded: 'Dalis pinigų grąžinta pirkėjui',
 };
 export const PAYMENT_STATUS = {
   created: 'Laukiama apmokėjimo',
@@ -208,19 +211,18 @@ export function addWorkDays(date, n) {
   }
   return d.toISOString().slice(0, 10);
 }
-/** Ką galima daryti sprendžiant problemą dėl platformoje apmokėtos prekės. */
-export const issueActions = (o, side) =>
-  o.status !== 'disputed' || !o.payRequired
-    ? []
-    : side === 'seller'
-      ? o.returnState === 'sent'
-        ? ['return_ok']
-        : o.returnState
-          ? ['refund']
-          : ['ask_return', 'refund']
-      : o.returnState === 'requested'
-        ? ['return_sent']
-        : [];
+/** Ką galima daryti sprendžiant problemą dėl platformoje apmokėtos prekės. Dalinis grąžinimas – tik vienos prekės užsakymui. */
+export function issueActions(o, side) {
+  if (o.status !== 'disputed' || !o.payRequired) return [];
+  const offered = o.partialState === 'offered';
+  if (side === 'buyer')
+    return o.returnState === 'requested' ? ['return_sent'] : offered && !o.returnState ? ['partial_accept', 'partial_decline'] : [];
+  if (o.returnState === 'sent') return ['return_ok'];
+  if (o.returnState) return ['refund'];
+  return ['ask_return', ...(o.single && !o.withdrawn && !offered ? ['offer_partial'] : []), 'refund'];
+}
+/** Grąžinant dalį kainos, ta pačia dalimi grąžinama ir pirkėjo apsauga. */
+export const partialFee = (cents, priceCents, protectionCents) => Math.round((protectionCents * cents) / priceCents);
 const RULES = {
   accept: { who: 'seller', from: ['pending'], to: 'accepted' },
   reject: { who: 'seller', from: ['pending'], to: 'rejected' },

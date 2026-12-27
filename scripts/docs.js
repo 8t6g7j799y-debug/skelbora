@@ -50,7 +50,8 @@ const API = {
   'POST /orders': 'Pirkti arba siųsti užklausą. Grąžina { id, pay }',
   'GET /orders/:id': 'Užsakymas, eiga ir galimi veiksmai',
   'POST /orders/:id/actions': 'accept, reject, ship, cancel, confirm, dispute',
-  'POST /orders/:id/issue': 'Problemos sprendimas: ask_return, refund, return_sent, return_ok',
+  'POST /orders/:id/issue':
+    'Problemos sprendimas: ask_return, offer_partial, partial_accept, partial_decline, refund, return_sent, return_ok',
   'POST /orders/:id/extend': 'Prašyti ilgesnio išsiuntimo termino arba į prašymą atsakyti',
   'POST /orders/:id/withdraw': 'Atsisakyti sutarties su verslininku',
   'POST /orders/:id/withdraw/settle': 'Pardavėjas patvirtina, kad prekė ir pinigai grąžinti',

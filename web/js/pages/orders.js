@@ -1,9 +1,14 @@
 // Užsakymai ir bandomasis mokėjimas.
 import { api, features } from '../api.js';
 import { day, esc, eur, stars, when } from '../format.js';
-import { DELIVERY, EVENTS, PAYMENT_STATUS } from '../shared.js';
+import { DELIVERY, EVENTS, PAYMENT_STATUS, partialFee } from '../shared.js';
 import { DEMO, H, state } from '../state.js';
 import { TEST, act, empty, go, page, pic, tone } from '../ui.js';
+
+/** Pervedus rodoma tai, ką gauna pardavėjas, o ne visa pirkėjo sumokėta suma. */
+const toSeller = o =>
+  ['release_pending', 'released'].includes(o.payment.status) ? o.priceCents - (o.partialState === 'accepted' ? o.partialCents : 0) : null;
+const partialBack = o => partialFee(o.partialCents, o.priceCents, o.protectionCents ?? 0);
 
 export default {
   async uzsakymai(_, sp) {
@@ -23,7 +28,7 @@ export default {
         reject: 'Atmesti',
         ship: 'Pažymėti išsiųstu',
         cancel: 'Atšaukti užsakymą',
-        confirm: o.payRequired ? 'Viskas gerai' : 'Patvirtinti, kad gavau',
+        confirm: o.payRequired ? (o.status === 'disputed' ? 'Problemos nebėra' : 'Viskas gerai') : 'Patvirtinti, kad gavau',
         dispute: o.payRequired ? 'Turiu problemą' : 'Pateikti pretenziją',
       };
     const tip = {
@@ -55,13 +60,17 @@ export default {
         ? o.side === 'buyer'
           ? 'Kai pardavėjas gaus prekę atgal, pinigai bus grąžinti.'
           : 'Prekė keliauja atgal. Gavę ją patvirtinkite, tada pinigai grįš pirkėjui.'
-        : o.returnState
+        : o.partialState === 'offered'
           ? o.side === 'buyer'
-            ? 'Pardavėjas prašo grąžinti prekę. Grąžinimo siuntą apmokate jūs. Išsiuntę įveskite sekimo kodą.'
-            : 'Laukiame, kol pirkėjas išsiųs prekę atgal.'
-          : o.side === 'buyer'
-            ? 'Pardavėjas turi pasiūlyti sprendimą. Jei nesutarsite, spręs administracija.'
-            : 'Pirkėjas pranešė apie problemą. Paprašykite grąžinti prekę arba grąžinkite pinigus be prekės. Nesutarus spręs administracija.');
+            ? `Pardavėjas siūlo grąžinti ${eur(o.partialCents)}${partialBack(o) ? ` ir ${eur(partialBack(o))} pirkėjo apsaugos` : ''}. Prekė liktų jums, o užsakymas būtų užbaigtas.`
+            : `Pasiūlėte grąžinti ${eur(o.partialCents)}. Laukiame, ar pirkėjas sutiks.`
+          : o.returnState
+            ? o.side === 'buyer'
+              ? 'Pardavėjas prašo grąžinti prekę. Grąžinimo siuntą apmokate jūs. Išsiuntę įveskite sekimo kodą.'
+              : 'Laukiame, kol pirkėjas išsiųs prekę atgal.'
+            : o.side === 'buyer'
+              ? 'Pardavėjas turi pasiūlyti sprendimą. Jei nesutarsite, spręs administracija.'
+              : `Pirkėjas pranešė apie problemą. Paprašykite grąžinti prekę${o.items?.length === 1 ? ', pasiūlykite grąžinti dalį pinigų' : ''} arba grąžinkite visus pinigus. Nesutarus spręs administracija.`);
     const hint = problem
       ? problem
       : live && o.payRequired && o.unpaid
@@ -92,18 +101,28 @@ export default {
           'issue',
           {
             ask_return: 'Prašyti grąžinti prekę',
-            refund: 'Grąžinti pinigus be prekės',
+            offer_partial: 'Siūlyti grąžinti dalį',
+            partial_accept: `Sutinku su ${eur(o.partialCents ?? 0)}`,
+            partial_decline: 'Nesutinku',
+            refund: 'Grąžinti visus pinigus',
             return_sent: 'Išsiunčiau atgal',
             return_ok: 'Gavau atgal, grąžinti pinigus',
           }[a],
-          a === 'refund' ? 'b alt' : 'b',
+          ['refund', 'offer_partial', 'partial_decline'].includes(a) ? 'b alt' : 'b',
           `data-action="${a}"`,
         ),
       ),
       live && o.shipBy && !o.shipment && o.side === 'seller' && !o.extendState ? act('extend', 'Prašyti daugiau laiko', 'b alt') : '',
       ...o.actions
         .filter(a => !(a === 'ship' && auto && !o.shipment))
-        .map(a => act('order', T[a], ['reject', 'cancel', 'dispute'].includes(a) ? 'b red' : 'b', `data-action="${a}"`)),
+        .map(a =>
+          act(
+            'order',
+            T[a],
+            ['reject', 'cancel', 'dispute'].includes(a) ? 'b red' : o.status === 'disputed' ? 'b alt' : 'b',
+            `data-action="${a}"`,
+          ),
+        ),
       fs.courier?.test && o.shipment && o.status === 'shipped' && o.shipment.status !== 'delivered'
         ? act('sim-ship', 'Bandymas: kitas siuntos etapas', 'b alt')
         : '',
@@ -111,7 +130,7 @@ export default {
     return () => {
       state.view = { o };
       page(
-        `<div class="row sp"><h1>${esc(o.title)}</h1>${tone(o.status, o.unpaid, o.payRequired)}</div><div class="buy stack"><span class="big">${eur(o.priceCents)}</span>${o.shippingCents || o.protectionCents ? `<p>${[o.protectionCents && `pirkėjo apsauga ${eur(o.protectionCents)}`, o.shippingCents && `siuntimas ${eur(o.shippingCents)}`].filter(Boolean).join(', ')}${o.side === 'seller' ? ' (moka pirkėjas)' : ''}</p>` : ''}${hint ? `<p><b>${hint}</b></p>` : ''}${live && o.shipBy && o.side === 'seller' ? `<p>Išsiųskite iki ${till(o.shipBy)} Vėluojant užsakymas atšaukiamas, o pinigai grąžinami pirkėjui.</p>` : ''}${live && o.extendState === 'asked' ? (o.side === 'buyer' ? `<div class="stack"><p>Pardavėjas prašo dar ${o.extendDays} darbo dienų.</p><div class="row">${act('extend-answer', 'Sutinku palaukti', 'b', 'data-ok="1"')}${act('extend-answer', 'Nesutinku', 'b alt')}</div></div>` : '<p>Laukiame, ar pirkėjas sutiks palaukti.</p>') : ''}${pay ? `<p>${PAYMENT_STATUS[pay.status]}: ${eur(pay.amountCents)}${pay.payoutCents != null && ['paid', 'release_pending', 'released'].includes(pay.status) ? `. Jums tenka ${eur(pay.payoutCents)}${pay.feeCents ? `` : ''}` : ''}</p>` : ''}${o.payRequired && fs.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}${buttons.length ? `<div class="row">${buttons.join('')}</div>` : ''}</div>
+        `<div class="row sp"><h1>${esc(o.title)}</h1>${tone(o.status, o.unpaid, o.payRequired)}</div><div class="buy stack"><span class="big">${eur(o.priceCents)}</span>${o.shippingCents || o.protectionCents ? `<p>${[o.protectionCents && `pirkėjo apsauga ${eur(o.protectionCents)}`, o.shippingCents && `siuntimas ${eur(o.shippingCents)}`].filter(Boolean).join(', ')}${o.side === 'seller' ? ' (moka pirkėjas)' : ''}</p>` : ''}${hint ? `<p><b>${hint}</b></p>` : ''}${live && o.shipBy && o.side === 'seller' ? `<p>Išsiųskite iki ${till(o.shipBy)} Vėluojant užsakymas atšaukiamas, o pinigai grąžinami pirkėjui.</p>` : ''}${live && o.extendState === 'asked' ? (o.side === 'buyer' ? `<div class="stack"><p>Pardavėjas prašo dar ${o.extendDays} darbo dienų.</p><div class="row">${act('extend-answer', 'Sutinku palaukti', 'b', 'data-ok="1"')}${act('extend-answer', 'Nesutinku', 'b alt')}</div></div>` : '<p>Laukiame, ar pirkėjas sutiks palaukti.</p>') : ''}${pay?.refundCents ? `<p>Pirkėjui grąžinama dalis: ${eur(pay.refundCents)}</p>` : ''}${pay ? `<p>${PAYMENT_STATUS[pay.status]}: ${eur(toSeller(o) ?? pay.amountCents)}${pay.payoutCents != null && ['paid', 'release_pending', 'released'].includes(pay.status) ? `. Jums tenka ${eur(pay.payoutCents)}${pay.feeCents ? `` : ''}` : ''}</p>` : ''}${o.payRequired && fs.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}${buttons.length ? `<div class="row">${buttons.join('')}</div>` : ''}</div>
       <dl><dt>${o.side === 'buyer' ? 'Pardavėjas' : 'Pirkėjas'}</dt><dd>${go('pardavejas/' + o.otherId, esc(o.otherName))}</dd>${o.quantity > 1 ? `<dt>Kiekis</dt><dd>${o.quantity} vnt.</dd>` : ''}${o.otherPhone ? `<dt>Telefonas</dt><dd>${esc(o.otherPhone)}</dd>` : ''}<dt>Pristatymas</dt><dd>${DELIVERY[o.delivery]}</dd>${o.address ? `<dt>Adresas</dt><dd>${esc(o.address)}</dd>` : ''}${o.note ? `<dt>Pastaba</dt><dd class="pre">${esc(o.note)}</dd>` : ''}${o.carrier ? `<dt>Vežėjas</dt><dd>${esc(o.carrier)}</dd><dt>Sekimo kodas</dt><dd>${esc(o.tracking)} ${o.shipment ? '' : '<span class="mute small">(įvedė pardavėjas, netikrinta)</span>'}</dd>` : o.shipment ? `<dt>Sekimo kodas</dt><dd>${esc(o.shipment.tracking)}</dd>` : ''}</dl>
       ${o.items?.length > 1 ? '' : `<p>${go('skelbimas/' + o.listingId, 'Atidaryti skelbimą')}</p>`}${o.items?.length > 1 ? `<h2>Prekės</h2><div class="list">${o.items.map(i => `<div class="li plain">${go('skelbimas/' + i.listingId, `<b>${esc(i.title)}</b>`)}<span>${i.quantity} × ${eur(i.unitCents)}</span></div>`).join('')}</div>` : ''}${wd}<h2>Eiga</h2><ol class="steps">${o.events.map(e => `<li><b>${EVENTS[e.status]}</b> <span class="mute small">${when(e.createdAt)}, ${esc(e.actor)}</span>${e.detail ? `<p class="pre">${esc(e.detail)}</p>` : ''}</li>`).join('')}</ol>
       ${o.review ? `<h2>Atsiliepimas</h2><p>${stars(o.review.rating)}</p><p class="pre">${esc(o.review.body)}</p>${o.review.reply ? `<p class="mute pre">Pardavėjo atsakymas: ${esc(o.review.reply)}</p>` : o.side === 'seller' ? `<div>${act('reply', 'Atsakyti', 'b alt', `data-id="${o.review.id}"`)}</div>` : ''}` : o.status === 'completed' && o.side === 'buyer' ? `<h2>Kaip sekėsi?</h2><form class="stack" data-form="review"><fieldset><legend>Įvertinimas</legend><div class="rate">${[1, 2, 3, 4, 5].map(n => `<label>${n}<input type="radio" name="rating" value="${n}" required></label>`).join('')}</div></fieldset><label>Atsiliepimas <small>Nebūtina</small><textarea name="text" maxlength="1000"></textarea></label><p class="err" role="alert"></p><div><button class="b">Paskelbti atsiliepimą</button></div></form>` : ''}`,

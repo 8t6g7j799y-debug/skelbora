@@ -175,8 +175,24 @@ export default {
         'Išsaugoti',
         run,
       );
+    if (a === 'offer_partial')
+      return ask(
+        'Siūlyti grąžinti dalį',
+        `<label>Kiek grąžintumėte, €<input name="amount" inputmode="decimal" required></label><p class="small mute">Prekės kaina ${eur(state.view.o.priceCents)}. Pirkėjui sutikus, prekė lieka jam, o likusi suma tenka jums.</p>`,
+        'Siūlyti',
+        f => run({ amountCents: euros(f.amount) }),
+      );
+    if (a === 'partial_decline') return run();
+    const { partialCents } = state.view.o;
+    if (a === 'partial_accept')
+      return ask(
+        `Sutinkate su ${eur(partialCents)}?`,
+        '<p>Prekė liks jums, užsakymas bus užbaigtas. Dėl šios problemos daugiau grąžinti prašyti nebegalėsite.</p>',
+        'Sutinku',
+        () => run({ amountCents: partialCents }),
+      );
     ask(
-      { ask_return: 'Prašyti grąžinti prekę?', refund: 'Grąžinti pinigus be prekės?', return_ok: 'Ar prekę gavote atgal?' }[a],
+      { ask_return: 'Prašyti grąžinti prekę?', refund: 'Grąžinti visus pinigus be prekės?', return_ok: 'Ar prekę gavote atgal?' }[a],
       `<p>${{ ask_return: 'Pirkėjas išsiųs prekę savo lėšomis. Pinigai jam grįš, kai patvirtinsite, kad ją gavote.', refund: 'Prekė liks pirkėjui, o jam bus grąžinta visa sumokėta suma. Atšaukti nebus galima.', return_ok: 'Pirkėjui bus grąžinta visa sumokėta suma. Atšaukti nebus galima.' }[a]}</p>`,
       'Patvirtinti',
       () => run(),

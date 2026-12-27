@@ -31,7 +31,7 @@ export default {
       ${
         state.feat?.fee
           ? `<h2>Kiek kainuoja</h2><p>Pardavėjai nemoka nieko ir gauna visą prekės kainą. Pirkėjas prie siunčiamos prekės kainos moka siuntimą ir pirkėjo apsaugą: ${String(state.feat.fee.percent).replace('.', ',')} % prekių kainos ir ${eur(state.feat.fee.cents).replace('Atiduodu', '0 €')}. Bendra suma rodoma prieš perkant.</p>
-      <h2>Pirkėjo apsauga</h2><p>Pinigai laikomi, kol gaunate prekę. Pardavėjas turi išsiųsti per 5 darbo dienas, kitaip pinigai grąžinami. Gavę siuntą, per 2 dienas paspauskite „Viskas gerai“ arba „Turiu problemą“. Nieko nepranešus pinigai pervedami pardavėjui. Perkant iš verslininko šis laikas yra 14 dienų. Jei prekė neatitinka aprašymo, pardavėjas prašo ją grąžinti arba grąžina pinigus be prekės. Grąžinimo siuntą apmoka pirkėjas, o jam grąžinama visa sumokėta suma. Nesutarus sprendžia administracija.</p>`
+      <h2>Pirkėjo apsauga</h2><p>Pinigai laikomi, kol gaunate prekę. Pardavėjas turi išsiųsti per 5 darbo dienas, kitaip pinigai grąžinami. Gavę siuntą, per 2 dienas paspauskite „Viskas gerai“ arba „Turiu problemą“. Nieko nepranešus pinigai pervedami pardavėjui. Perkant iš verslininko šis laikas yra 14 dienų. Jei prekė neatitinka aprašymo, pardavėjas prašo ją grąžinti, pasiūlo grąžinti dalį pinigų arba grąžina visus be prekės. Su dalimi turite sutikti patys. Grąžinimo siuntą apmoka pirkėjas, o jam grąžinama visa sumokėta suma. Nesutarus sprendžia administracija.</p>`
           : ''
       }
       <h2>Kaip nagrinėjami pranešimai</h2><p>Kiekvieną pranešimą peržiūri administratorius. Sprendimas turi turėti motyvą, jį gauna skelbimo autorius ir pranešėjas. Dėl pašalinto skelbimo ar apribotos paskyros galima pateikti apeliaciją.</p>

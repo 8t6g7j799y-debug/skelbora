@@ -1,5 +1,11 @@
 # Pakeitimai
 
+## 1.0.0-alpha.13 (2026-12-27)
+
+- Dalinis grąžinimas: pardavėjas siūlo sumą, pirkėjas sutinka arba ne. Prekė lieka pirkėjui, kartu grąžinama atitinkama pirkėjo apsaugos dalis, likusi suma tenka pardavėjui. Kelių prekių užsakymams netaikoma.
+- Mokėjimų partneris turi palaikyti dalinį grąžinimą (`refund` prieš `release`, žr. `src/providers/index.js`).
+- Nauja migracija `014_partial_refund.sql`.
+
 ## 1.0.0-alpha.12 (2026-12-27)
 
 Paruošta darbui kitiems programuotojams, svetainės veikimas nepakeistas:

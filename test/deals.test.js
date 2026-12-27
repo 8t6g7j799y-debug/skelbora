@@ -117,7 +117,7 @@ test('apmokėta → siunta → pristatyta → patvirtinta → pinigai pardavėju
   assert.equal((await d.s.post(`/sandbox/payments/${pid}`, { ok: true })).status, 404);
   assert.equal((await d.b.post(`/sandbox/payments/${pid}`, { ok: true })).status, 200);
   o = await d.see(d.s);
-  assert.deepEqual(o.payment, { status: 'paid', amountCents: 2420, feeCents: 170, payoutCents: 2000 });
+  assert.deepEqual(o.payment, { status: 'paid', amountCents: 2420, refundCents: 0, feeCents: 170, payoutCents: 2000 });
   assert.equal((await d.see(d.b)).payment.payoutCents, undefined);
   assert.equal((await d.b.post(`/orders/${d.id}/pay`)).status, 409);
   assert.equal((await d.b.post(`/orders/${d.id}/shipment`)).status, 404);
@@ -483,7 +483,7 @@ test('problema: grąžinama prekė arba tik pinigai', async () => {
     is = (c, action, x = {}) => c.post(`/orders/${d.id}/issue`, { action, ...x });
   assert.equal((await is(d.s, 'refund')).status, 409);
   await act(d.b, d.id, 'dispute', { reason: 'Kita spalva nei skelbime' });
-  assert.deepEqual((await d.see(d.s)).issue, ['ask_return', 'refund']);
+  assert.deepEqual((await d.see(d.s)).issue, ['ask_return', 'offer_partial', 'refund']);
   assert.equal((await is(d.b, 'refund')).status, 409);
   assert.equal((await is(await user(), 'refund')).status, 404);
   assert.equal((await is(d.s, 'ask_return')).status, 200);
@@ -500,4 +500,77 @@ test('problema: grąžinama prekė arba tik pinigai', async () => {
   assert.equal((await g.s.post(`/orders/${g.id}/issue`, { action: 'refund' })).status, 200);
   await P.processPayments();
   assert.deepEqual([(await g.ref()).status, (await stock(g.listingId)).status], ['refunded', 'sold']);
+});
+test('dalinis grąžinimas: prekė lieka pirkėjui, pinigai padalijami tiksliai', async () => {
+  const d = await arrive(await sent(await deal())),
+    is = (c, action, x = {}) => c.post(`/orders/${d.id}/issue`, { action, ...x });
+  assert.equal((await is(d.s, 'offer_partial', { amountCents: 500 })).status, 409, 'be problemos siūlyti negalima');
+  await act(d.b, d.id, 'dispute', { reason: 'Įbrėžtas stovas' });
+  for (const amountCents of [0, -5, 2000, 10.5, '500', undefined])
+    assert.equal((await is(d.s, 'offer_partial', { amountCents })).status, 400);
+  assert.equal((await is(d.b, 'offer_partial', { amountCents: 500 })).status, 409);
+  assert.equal((await is(d.s, 'offer_partial', { amountCents: 300 })).status, 200);
+  assert.equal((await is(d.s, 'partial_accept', { amountCents: 300 })).status, 409, 'pardavėjas už pirkėją nesutinka');
+  assert.equal((await is(d.b, 'partial_decline')).status, 200);
+  assert.equal((await is(d.b, 'partial_accept', { amountCents: 300 })).status, 409);
+  assert.equal((await is(d.s, 'offer_partial', { amountCents: 500 })).status, 200);
+  assert.equal((await is(d.b, 'partial_accept', { amountCents: 300 })).status, 409, 'sutinkama tik su matyta suma');
+  const rs = await Promise.all([1, 2, 3].map(() => is(d.b, 'partial_accept', { amountCents: 500 })));
+  assert.deepEqual(rs.map(r => r.status).sort(), [200, 409, 409]);
+  const p = await d.ref();
+  assert.deepEqual([p.status, p.refund_cents, p.payout_cents, p.fee_cents], ['release_pending', 543, 1500, 127]);
+  // 2420 = 543 pirkėjui + 1500 pardavėjui + 127 platformai + 250 siuntimas
+  assert.equal(p.refund_cents + p.payout_cents + p.fee_cents + 250, p.amount_cents);
+  const calls = [];
+  let broken = true;
+  const provider = {
+    name: 'sandbox',
+    refund: async x => calls.push(['refund', x.key, x.amountCents]),
+    release: async x => {
+      if (broken) throw new Error('ryšys');
+      calls.push(['release', x.key, x.payoutCents]);
+    },
+  };
+  await P.processNext(provider);
+  assert.equal((await d.ref()).status, 'release_pending');
+  broken = false;
+  await q('UPDATE payments SET next_at=now() WHERE id=$1', [p.id]);
+  await P.processNext(provider);
+  assert.deepEqual(
+    calls,
+    [
+      ['refund', 'par-' + p.id, 543],
+      ['refund', 'par-' + p.id, 543],
+      ['release', 'rel-' + p.id, 1500],
+    ],
+    'kartojant naudojamas tas pats raktas',
+  );
+  const o = await d.see(d.b);
+  assert.deepEqual(
+    [o.status, o.payment.status, o.payment.refundCents, (await stock(d.listingId)).status],
+    ['completed', 'released', 543, 'sold'],
+  );
+  assert.ok(o.events.some(e => e.status === 'partial_refunded'));
+  assert.equal((await d.s.get('/balance')).released, 1500);
+});
+test('dalinis grąžinimas nesiūlomas kelių prekių užsakymui, o prašymas grąžinti jį atšaukia', async () => {
+  const d = await arrive(await sent(await deal()));
+  await act(d.b, d.id, 'dispute', { reason: 'Neatitinka aprašymo' });
+  await d.s.post(`/orders/${d.id}/issue`, { action: 'offer_partial', amountCents: 500 });
+  assert.deepEqual((await d.see(d.b)).issue, ['partial_accept', 'partial_decline']);
+  await d.s.post(`/orders/${d.id}/issue`, { action: 'ask_return' });
+  assert.deepEqual((await d.see(d.b)).issue, ['return_sent']);
+  const l = await d.s.post('/listings', {
+    title: 'Antra lempa',
+    description: 'Veikia gerai, balta.',
+    priceCents: 100,
+    category: 'namai',
+    condition: 'good',
+    city: 'Vilnius',
+    delivery: ['locker'],
+  });
+  await q(`INSERT INTO order_items (order_id, listing_id, title, quantity, unit_cents) VALUES ($1,$2,'Antra lempa',1,100)`, [d.id, l.id]);
+  await q('UPDATE orders SET return_state=NULL WHERE id=$1', [d.id]);
+  assert.deepEqual((await d.see(d.s)).issue, ['ask_return', 'refund']);
+  assert.equal((await d.s.post(`/orders/${d.id}/issue`, { action: 'offer_partial', amountCents: 500 })).status, 409);
 });

@@ -13,6 +13,7 @@ import {
   fold,
   issueActions,
   nextStatus,
+  partialFee,
   noCard,
   offerActions,
   protectionFor,
@@ -127,6 +128,7 @@ globalThis.SKELBORA_DEMO = (() => {
   const sys = (o, status, by = '') => o.events.push({ status, detail: '', by, createdAt: now() }),
     unpaid = o => o.status === 'accepted' && !!o.payRequired && !['paid', 'released'].includes(o.payment?.status);
   const shipBy = n => new Date(Date.parse(addWorkDays(now().slice(0, 10), n) + 'T00:00:00Z') + 24 * 36e5).toISOString();
+  const sellerGets = o => o.priceCents - (o.partialState === 'accepted' ? o.partialCents : 0); // kiek tenka pardavėjui
   const take = its => {
     for (const { l, n } of its) {
       if (l.status !== 'active') err(`Jau rezervuota arba neaktyvu: ${l.title}.`);
@@ -348,11 +350,11 @@ globalThis.SKELBORA_DEMO = (() => {
       /^\/balance$/,
       () => {
         const x = orders.filter(o => o.sellerId === cur && ['paid', 'released', 'refunded'].includes(o.payment?.status)),
-          sum = s => x.filter(o => o.payment.status === s).reduce((a, o) => a + o.priceCents, 0);
+          sum = s => x.filter(o => o.payment.status === s).reduce((a, o) => a + sellerGets(o), 0);
         return {
           held: sum('paid'),
           released: sum('released'),
-          items: x.map(o => ({ id: o.id, title: o.title, status: o.payment.status, payoutCents: o.priceCents, updatedAt: o.updatedAt })),
+          items: x.map(o => ({ id: o.id, title: o.title, status: o.payment.status, payoutCents: sellerGets(o), updatedAt: o.updatedAt })),
         };
       },
     ],
@@ -1051,11 +1053,12 @@ globalThis.SKELBORA_DEMO = (() => {
             unpaid: o.unpaid,
             autoShip: !!o.payRequired,
             shippingCents: o.shippingCents,
-            issue: issueActions(o, v.side),
+            issue: issueActions({ ...o, single: o.items.length === 1 }, v.side),
             payment: o.payment && {
               status: o.payment.status,
               amountCents: o.payment.amountCents,
-              ...(v.side === 'seller' && { feeCents: 0, payoutCents: o.priceCents }),
+              refundCents: o.payment.refundCents,
+              ...(v.side === 'seller' && { feeCents: 0, payoutCents: sellerGets(o) }),
             },
             address: v.side === 'seller' && !deal ? '' : o.address,
             otherPhone: deal ? U(v.otherId).phone : '',
@@ -1082,8 +1085,35 @@ globalThis.SKELBORA_DEMO = (() => {
           side = o.buyerId === cur ? 'buyer' : 'seller',
           a = b.action,
           other = side === 'buyer' ? o.sellerId : o.buyerId;
+        o.single = o.items.length === 1;
         if (!issueActions(o, side).includes(a)) err('Dabar šio veiksmo atlikti negalima.');
+        if (a === 'offer_partial') {
+          if (!(b.amountCents > 0 && b.amountCents < o.priceCents))
+            err('Grąžinama suma turi būti didesnė už 0 ir mažesnė už prekės kainą.');
+          o.partialState = 'offered';
+          o.partialCents = b.amountCents;
+          sys(o, 'partial_offered', cur);
+          note(other, `Pardavėjas siūlo grąžinti dalį pinigų: ${o.title}`, 'uzsakymas/' + id);
+          return {};
+        }
+        if (a === 'partial_decline') {
+          o.partialState = 'declined';
+          sys(o, 'partial_declined', cur);
+          note(other, `Pirkėjas nesutiko su daliniu grąžinimu: ${o.title}`, 'uzsakymas/' + id);
+          return {};
+        }
+        if (a === 'partial_accept') {
+          o.partialState = 'accepted';
+          o.payment.refundCents = o.partialCents + partialFee(o.partialCents, o.priceCents, o.protectionCents);
+          for (const i of o.items) if (!Li(i.listingId).stock) Li(i.listingId).status = 'sold';
+          ev(o, 'completed', 'Sutarta dėl dalinio grąžinimo, prekė lieka pirkėjui');
+          sys(o, 'partial_refunded');
+          settle(o, o.status);
+          note(other, `Pirkėjas sutiko su daliniu grąžinimu: ${o.title}`, 'uzsakymas/' + id);
+          return {};
+        }
         if (a === 'ask_return') {
+          o.partialState = null;
           o.returnState = 'requested';
           sys(o, 'return_requested', cur);
           note(other, `Pardavėjas prašo grąžinti prekę: ${o.title}`, 'uzsakymas/' + id);

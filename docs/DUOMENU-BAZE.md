@@ -296,6 +296,8 @@ Užsakymai ir jų terminai.
 | extend_state | text | taip |  |
 | return_state | text | taip |  |
 | return_tracking | text | ne |  |
+| partial_cents | integer | taip |  |
+| partial_state | text | taip |  |
 
 ## payments
 
@@ -318,6 +320,7 @@ Mokėjimai, pervedimai ir grąžinimai.
 | last_error | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
 | updated_at | timestamp with time zone | ne |  |
+| refund_cents | integer | ne |  |
 
 ## recovery_codes
 

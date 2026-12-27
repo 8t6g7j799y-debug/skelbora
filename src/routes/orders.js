@@ -11,6 +11,7 @@ import {
   cleanShipping,
   protectionFor,
   issueActions,
+  partialFee,
   addWorkDays,
 } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, notify, verified, checkBlock } from '../lib.js';
@@ -229,7 +230,7 @@ r.get('/orders/:id', auth, async (req, res) => {
   const {
     rows: [o],
   } = await q(
-    `SELECT ${COLS}, o.seller_type AS "sellerType", o.shipping_cents AS "shippingCents", o.protection_cents AS "protectionCents", o.pay_by AS "payBy", o.ship_by AS "shipBy", o.complete_by AS "completeBy", o.extend_days AS "extendDays", o.extend_state AS "extendState", o.return_state AS "returnState", o.return_tracking AS "returnTracking", o.address, o.note, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.dispute_reason AS "disputeReason", p.phone AS "otherPhone"
+    `SELECT ${COLS}, o.seller_type AS "sellerType", o.shipping_cents AS "shippingCents", o.protection_cents AS "protectionCents", o.pay_by AS "payBy", o.ship_by AS "shipBy", o.complete_by AS "completeBy", o.extend_days AS "extendDays", o.extend_state AS "extendState", o.return_state AS "returnState", o.return_tracking AS "returnTracking", o.partial_cents AS "partialCents", o.partial_state AS "partialState", o.address, o.note, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.dispute_reason AS "disputeReason", p.phone AS "otherPhone"
     ${FROM} WHERE o.id=$2 AND $1 IN (o.buyer_id, o.seller_id)`,
     [req.user.id, req.params.id],
   );
@@ -247,11 +248,11 @@ r.get('/orders/:id', auth, async (req, res) => {
       rows: [ship],
     } = await q('SELECT status, carrier, tracking FROM shipments WHERE order_id=$1', [o.id]);
   o.unpaid = o.status === 'accepted' && o.payRequired && !PAID.includes(pay?.status);
-  o.issue = issueActions(o, o.side);
   o.payment = pay
     ? {
         status: pay.status,
         amountCents: pay.amount_cents,
+        refundCents: pay.refund_cents,
         ...(o.side === 'seller' && { feeCents: pay.fee_cents, payoutCents: pay.payout_cents }),
       }
     : null;
@@ -271,6 +272,7 @@ r.get('/orders/:id', auth, async (req, res) => {
   const {
     rows: [review],
   } = await q('SELECT id, rating, body, reply FROM reviews WHERE order_id=$1', [o.id]);
+  o.issue = issueActions({ ...o, single: items.length === 1 }, o.side);
   res.json({ order: { ...o, items, actions: allowedActions(o, o.side), events, review: review ?? null } });
 });
 r.post('/orders/:id/actions', auth, async (req, res) => {
@@ -312,17 +314,53 @@ r.post('/orders/:id/actions', auth, async (req, res) => {
   res.json({});
 });
 
+const money = cents => (cents / 100).toFixed(2).replace('.', ',') + ' €';
 /** Problemos sprendimas tarp pirkėjo ir pardavėjo. Nesutarus sprendžia administracija. */
 r.post('/orders/:id/issue', auth, limit(30, 60), async (req, res) => {
   const { action } = req.body;
   await tx(async c => {
     const { items, order: o } = await lockOrder(c, req.params.id),
       side = o.buyer_id === req.user.id ? 'buyer' : o.seller_id === req.user.id ? 'seller' : notFound('Užsakymas nerastas.');
-    if (!issueActions({ status: o.status, payRequired: o.pay_required, returnState: o.return_state }, side).includes(action))
-      throw new HttpError(409, 'Dabar šio veiksmo atlikti negalima.');
+    const facts = {
+      status: o.status,
+      payRequired: o.pay_required,
+      returnState: o.return_state,
+      partialState: o.partial_state,
+      single: items.length === 1,
+      withdrawn: (await c.query(`SELECT 1 FROM withdrawals WHERE order_id=$1 AND status='declared'`, [o.id])).rowCount > 0,
+    };
+    if (!issueActions(facts, side).includes(action)) throw new HttpError(409, 'Dabar šio veiksmo atlikti negalima.');
     const tell = body => notify(c, side === 'buyer' ? o.seller_id : o.buyer_id, `${body}: ${o.title}`, `uzsakymas/${o.id}`);
+    if (action === 'offer_partial') {
+      const cents = req.body.amountCents;
+      if (!Number.isInteger(cents) || cents < 1 || cents >= o.price_cents)
+        bad('Grąžinama suma turi būti didesnė už 0 ir mažesnė už prekės kainą.');
+      await c.query(`UPDATE orders SET partial_state='offered', partial_cents=$2, updated_at=now() WHERE id=$1`, [o.id, cents]);
+      await event(c, o.id, req.user.id, 'partial_offered', money(cents));
+      return tell(`Pardavėjas siūlo grąžinti ${money(cents)}, o prekę pasilikti`);
+    }
+    if (action === 'partial_decline') {
+      await c.query(`UPDATE orders SET partial_state='declined', updated_at=now() WHERE id=$1`, [o.id]);
+      await event(c, o.id, req.user.id, 'partial_declined');
+      return tell('Pirkėjas nesutiko su daliniu grąžinimu');
+    }
+    if (action === 'partial_accept') {
+      // Pirkėjas patvirtina būtent tą sumą, kurią matė ekrane.
+      if (req.body.amountCents !== o.partial_cents) throw new HttpError(409, 'Pasiūlyta suma pasikeitė. Atnaujinkite puslapį.');
+      const fee = partialFee(o.partial_cents, o.price_cents, o.protection_cents);
+      const { rowCount } = await c.query(
+        `UPDATE payments SET refund_cents=$2, fee_cents=fee_cents-$3, payout_cents=payout_cents-$4 WHERE order_id=$1 AND status='paid'`,
+        [o.id, o.partial_cents + fee, fee, o.partial_cents],
+      );
+      if (!rowCount) throw new HttpError(409, 'Šio mokėjimo padalyti nebegalima.');
+      await finishListings(c, items, o);
+      await c.query(`UPDATE orders SET status='completed', partial_state='accepted', updated_at=now() WHERE id=$1`, [o.id]);
+      await settle(c, o, 'completed');
+      await event(c, o.id, req.user.id, 'completed', `Sutarta grąžinti ${money(o.partial_cents)}, prekė lieka pirkėjui`);
+      return tell('Pirkėjas sutiko su daliniu grąžinimu');
+    }
     if (action === 'ask_return') {
-      await c.query(`UPDATE orders SET return_state='requested', updated_at=now() WHERE id=$1`, [o.id]);
+      await c.query(`UPDATE orders SET return_state='requested', partial_state=NULL, updated_at=now() WHERE id=$1`, [o.id]);
       await event(c, o.id, req.user.id, 'return_requested');
       return tell('Pardavėjas prašo grąžinti prekę');
     }
