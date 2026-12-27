@@ -18,8 +18,11 @@ async function main() {
   await mkdir(DATA, { recursive: true });
   const { version } = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
   let conf = existsSync(CONF) ? JSON.parse(await readFile(CONF, 'utf8')) : null;
-  const first = !conf, { default: EmbeddedPostgres } = await import('embedded-postgres'), { default: pg } = await import('pg');
-  if (first) conf = { password: randomBytes(24).toString('hex'), dbPort: await pick(54330), version, backup: 0 };
+  const first = !conf || conf.ready === false, { default: EmbeddedPostgres } = await import('embedded-postgres'), { default: pg } = await import('pg');
+  if (!conf) {
+    if (existsSync(DB)) await rename(DB, `${DB}-sena-${stamp()}`); // nustatymų nebėra, bet duomenys gali būti brangūs: netrinama
+    conf = { password: randomBytes(24).toString('hex'), dbPort: await pick(54330), version, backup: 0, ready: false }; await save(conf);
+  }
   const url = (db = 'skelbora') => `postgres://skelbora:${conf.password}@127.0.0.1:${conf.dbPort}/${db}`;
   const alive = async () => { const c = new pg.Client({ connectionString: url('postgres'), connectionTimeoutMillis: 2000 }); try { await c.connect(); return true; } catch { return false; } finally { await c.end().catch(() => {}); } };
 
@@ -35,8 +38,14 @@ async function main() {
       if (conf.version !== version || Date.now() - conf.backup > 864e5) await backup(conf);
       if (!await free(conf.dbPort)) conf.dbPort = await pick(conf.dbPort + 1);
     }
+    if (process.platform === 'win32' && !existsSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'vcruntime140.dll'))) throw new Error('Trūksta nemokamos „Microsoft“ dalies „Visual C++ Redistributable (x64)“.\nAtsisiųskite ją iš „Microsoft“, įdiekite ir vėl paleiskite SKELBORĄ:\n  https://aka.ms/vs/17/release/vc_redist.x64.exe');
     engine = new EmbeddedPostgres({ databaseDir: DB, user: 'skelbora', password: conf.password, port: conf.dbPort, persistent: true, authMethod: 'scram-sha-256', initdbFlags: ['--encoding=UTF8', '--locale=C'], postgresFlags: ['-c', 'listen_addresses=127.0.0.1'], onLog: keep, onError: e => keep(String(e)) });
-    if (!existsSync(path.join(DB, 'PG_VERSION'))) { say('Ruošiama duomenų bazė (tik pirmą kartą)...'); await engine.initialise(); }
+    if (first || !existsSync(path.join(DB, 'PG_VERSION'))) {
+      if (first) await rm(DB, { recursive: true, force: true }); // nebaigtas pirmas paleidimas: duomenų dar nebuvo
+      say('Ruošiama duomenų bazė (tik pirmą kartą)...'); await engine.initialise();
+      conf.ready = true; await save(conf);
+    }
+    if (process.platform === 'win32') engine = await windowsEngine(conf.dbPort, keep);
     try { await engine.start(); } catch { throw new Error('Duomenų bazė nepasileido.\n' + log.split('\n').slice(-12).join('\n')); }
   }
   const c = new pg.Client({ connectionString: url('postgres') }); await c.connect();
@@ -52,11 +61,24 @@ async function main() {
     const { seed } = await import('../src/seed.js'), password = randomBytes(5).toString('hex'), mails = await seed(password);
     await writeFile(login, `SKELBORA šiame kompiuteryje\r\n\r\nPavyzdiniai naudotojai:\r\n${mails.map(m => '  ' + m).join('\r\n')}\r\n\r\nVisų slaptažodis: ${password}\r\nAdministratorius: admin@demo.lt\r\n\r\nŠis failas skirtas tik bandymams.\r\n`);
   }
-  globalThis.SKELBORA_STOP = async () => { if (engine) await engine.stop().catch(() => {}); else if (orphan) try { process.kill(orphan, 'SIGINT'); } catch { /* jau sustojo */ } };
+  globalThis.SKELBORA_STOP = async () => { if (engine) await engine.stop().catch(() => {}); else if (orphan && process.platform === 'win32') await (await windowsEngine(conf.dbPort, keep)).stop().catch(() => {}); else if (orphan) try { process.kill(orphan, 'SIGINT'); } catch { /* jau sustojo */ } };
   await import('../src/server.js');
   const site = `http://localhost:${port}`;
   say(`\n  SKELBORA veikia:  ${site}\n  Laiškai:          ${site}/vietinis-pastas\n  Prisijungimai:    ${login}\n  Duomenys:         ${DATA}\n\n  Neuždarykite šio lango. Sustabdyti: Ctrl+C.\n`);
   openBrowser(site);
+}
+/** „Windows“ sistemoje bazę valdo pg_ctl: jis numeta administratoriaus teises (su jomis PostgreSQL nepasileidžia) ir ją tvarkingai sustabdo. */
+async function windowsEngine(port, keep) {
+  const { pg_ctl } = await import('@embedded-postgres/windows-x64'), file = path.join(DATA, 'baze.log');
+  const ctl = (...args) => new Promise((ok, no) => spawn(pg_ctl, args, { stdio: 'ignore', windowsHide: true }).on('error', no).on('exit', code => code ? no(new Error('pg_ctl ' + code)) : ok()));
+  return {
+    async start() {
+      await rm(file, { force: true });
+      try { await ctl('start', '-w', '-t', '60', '-D', DB, '-l', file, '-o', `-p ${port} -c listen_addresses=127.0.0.1`); }
+      catch (e) { keep(await readFile(file, 'utf8').catch(() => '')); throw e; }
+    },
+    stop: () => ctl('stop', '-w', '-t', '30', '-m', 'fast', '-D', DB),
+  };
 }
 function openBrowser(site) {
   if (!process.env.NO_BROWSER) { const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', site]] : process.platform === 'darwin' ? ['open', [site]] : ['xdg-open', [site]]; spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); }

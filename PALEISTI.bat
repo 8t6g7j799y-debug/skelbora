@@ -4,6 +4,9 @@ chcp 65001 >nul
 title SKELBORA
 cd /d "%~dp0"
 
+rem Pilname pakete viskas jau yra: nieko diegti ar siustis nereikia.
+if exist "node\node.exe" if exist "node_modules\embedded-postgres" goto bundled
+
 where node >nul 2>nul
 if not errorlevel 1 goto havenode
 if exist "%ProgramFiles%\nodejs\node.exe" goto addpath
@@ -34,6 +37,12 @@ copy /y package-lock.json node_modules\.skelbora-lock >nul
 
 :run
 node scripts\local.js
+echo.
+pause
+exit /b
+
+:bundled
+node\node.exe scripts\local.js
 echo.
 pause
 exit /b

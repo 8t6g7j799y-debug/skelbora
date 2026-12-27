@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.7
+# SKELBORA 1.0.0-alpha.8
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -12,8 +12,10 @@ Atidarykite `dist/index.html`. Tai demonstracija su išgalvotais duomenimis, be 
 ## Lengviausias paleidimas Windows kompiuteryje
 
 1. Išskleiskite ZIP (dešinys pelės klavišas, „Išskleisti viską“).
-2. Aplanke `skelbora` dukart spustelėkite `PALEISTI.bat`. Jei reikės, jis pasiūlys įdiegti Node.js.
-3. Pirmą kartą palaukite kelias minutes. Naršyklė atsidarys pati.
+2. Aplanke `skelbora` dukart spustelėkite `PALEISTI.bat`. Nieko diegti nereikia: Node.js ir duomenų bazė jau yra pakete.
+3. Pirmą kartą palaukite apie minutę. Naršyklė atsidarys pati.
+
+Jei programa parašys, kad trūksta „Visual C++ Redistributable“, atsidarykite jos parodytą „Microsoft“ nuorodą, įdiekite šią nemokamą dalį ir paleiskite iš naujo. Paketas be aplankų `node` ir `node_modules` (tik kodas) dalis atsisiunčia pats.
 
 Docker nereikia: duomenų bazė įtaisyta. Prisijungimo vardai ir slaptažodis yra faile `PRISIJUNGIMAS.txt`, aplanke `C:\Users\JŪSŲ_VARDAS\SKELBORA-duomenys`. Ten pat kaupiami visi duomenys ir jų kopijos (daromos paleidžiant, ne dažniau kaip kartą per parą, laikomos 5).
 

@@ -1,5 +1,12 @@
 # Pakeitimai
 
+## 1.0.0-alpha.8 (2026-12-27)
+
+- „Windows“ pakete jau yra Node.js 22.24.0 ir duomenų bazė: nieko diegti ar siųstis nereikia.
+- „Windows“ duomenų bazė pasileidžia ir administratoriaus teisėmis, sustabdoma tvarkingai.
+- Ištaisyta: nutrūkus pirmam paleidimui, programa vėliau nebepasileisdavo.
+- Aiškus pranešimas, jei kompiuteryje trūksta „Visual C++ Redistributable“.
+
 ## 1.0.0-alpha.7 (2026-12-27)
 
 - `PALEISTI.bat`: visa SKELBORA paleidžiama dviem spustelėjimais, be Docker. Įtaisyta duomenų bazė, automatinės kopijos.
