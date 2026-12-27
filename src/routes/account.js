@@ -83,7 +83,8 @@ r.get('/me', async (req, res) => {
   const { rows: [c] } = await q(`SELECT
     (SELECT count(*)::int FROM notifications WHERE user_id=$1 AND NOT read) AS notifications,
     (SELECT count(*)::int FROM conversations c WHERE $1 IN (buyer_id, seller_id) AND EXISTS (SELECT 1 FROM messages m
-       WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.created_at > CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END)) AS messages`, [req.user.id]);
+       WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.created_at > CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END)) AS messages,
+    (SELECT count(*)::int FROM cart_items WHERE user_id=$1) AS cart`, [req.user.id]);
   res.json({ user: mine(req.user), unread: c });
 });
 r.patch('/me', auth, async (req, res) => {
@@ -111,6 +112,8 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     favorites: await all('SELECT listing_id, created_at FROM favorites WHERE user_id=$1'),
     savedSearches: await all('SELECT label, query, created_at FROM saved_searches WHERE user_id=$1'),
     appeals: await all('SELECT body, status, resolution, created_at FROM appeals WHERE user_id=$1'),
+    offers: await all('SELECT listing_id, amount_cents, status, created_at FROM offers WHERE buyer_id=$1'),
+    shop: await all('SELECT slug, name, about, website FROM shops WHERE user_id=$1'),
     payments: await all('SELECT p.amount_cents, p.currency, p.status, p.created_at FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.buyer_id=$1'),
     reports: await all('SELECT reason, detail, status, created_at FROM reports WHERE reporter_id=$1'),
   });
@@ -118,7 +121,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
 r.delete('/me', auth, limit(10, 10), async (req, res) => {
   if (!await checkPassword(String(req.body?.password ?? '').slice(0, 200), req.user.password_hash)) bad('Slaptažodis neteisingas.');
   const id = req.user.id;
-  let shots = [];
+  let shots = [], logo = [];
   const files = await tx(async c => {
     await c.query('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [id]);
     const { rowCount } = await c.query(`SELECT 1 FROM orders WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','accepted','shipped','disputed') LIMIT 1`, [id]);
@@ -126,7 +129,9 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
     const imgs = await c.query('DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file', [id]);
     await c.query(`UPDATE listings SET status='removed' WHERE seller_id=$1 AND status<>'sold'`, [id]);
     await c.query('DELETE FROM sessions WHERE user_id=$1', [id]);
-    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks']) await c.query(`DELETE FROM ${t} WHERE user_id=$1`, [id]);
+    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks', 'cart_items', 'follows']) await c.query(`DELETE FROM ${t} WHERE user_id=$1`, [id]);
+    await c.query(`UPDATE offers SET status='withdrawn' WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','countered','accepted')`, [id]);
+    const { rows: [shop] } = await c.query('DELETE FROM shops WHERE user_id=$1 RETURNING logo', [id]); if (shop?.logo) logo = [shop.logo];
     shots = (await c.query('WITH o AS (SELECT id, image FROM messages WHERE sender_id=$1 AND image IS NOT NULL) UPDATE messages m SET image=NULL FROM o WHERE m.id=o.id RETURNING o.image', [id])).rows.map(x => x.image);
     await c.query('UPDATE users SET totp_enabled=false, totp_secret=NULL WHERE id=$1', [id]);
     await c.query('DELETE FROM email_outbox WHERE user_id=$1', [id]);
@@ -137,7 +142,7 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
       company_name='', company_code='', role='user', status='closed' WHERE id=$1`, [id]);
     return imgs.rows.map(x => x.file);
   });
-  await removeFiles(files); await removeFiles(shots, PRIVATE_DIR);
+  await removeFiles([...files, ...logo]); await removeFiles(shots, PRIVATE_DIR);
   await endSession(req, res);
   res.json({});
 });

@@ -3,11 +3,12 @@ import { q, tx } from '../db.js';
 import { text, oneOf, DELIVERY, REPORT_REASONS, ORDER_STATUS, allowedActions, nextStatus, cleanShipping } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, notify, verified, checkBlock } from '../lib.js';
 import { closePending } from './listings.js';
+import { agreed } from './offers.js';
 import { payments, courier } from '../providers/index.js';
 import { currentPayment, settle, PAID } from '../payments.js';
 const r = Router();
 r.param('id', uuidParam);
-const COLS = `o.id, o.listing_id AS "listingId", o.title, o.price_cents AS "priceCents", o.status, o.delivery, o.created_at AS "createdAt", o.updated_at AS "updatedAt",
+const COLS = `o.id, o.listing_id AS "listingId", o.title, o.price_cents AS "priceCents", o.quantity, o.status, o.delivery, o.created_at AS "createdAt", o.updated_at AS "updatedAt",
   CASE WHEN o.buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, l.category, p.id AS "otherId", p.name AS "otherName",
   (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image`;
 const FROM = `FROM orders o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id = CASE WHEN o.buyer_id=$1 THEN o.seller_id ELSE o.buyer_id END`;
@@ -23,34 +24,47 @@ export async function lockOrder(c, id) {
   return { listing, order };
 }
 
+/** Prekė laikoma parduota tik tada, kai nebeliko nei likučio, nei kitų vykstančių sandorių. */
+export async function finishListing(c, listing, order) {
+  if (listing.status !== 'reserved' || listing.stock > 0) return;
+  if ((await c.query(`SELECT 1 FROM orders WHERE listing_id=$1 AND id<>$2 AND status IN ('accepted','shipped','disputed') LIMIT 1`, [listing.id, order.id])).rowCount) return;
+  await c.query(`UPDATE listings SET status='sold' WHERE id=$1`, [listing.id]);
+  await closePending(c, listing, null, 'Prekė parduota kitam pirkėjui', order.id);
+}
 r.get('/orders', auth, async (req, res) => {
   const side = req.query.side === 'seller' ? 'seller_id' : 'buyer_id';
   res.json({ items: (await q(`SELECT ${COLS} ${FROM} WHERE o.${side}=$1 ORDER BY o.updated_at DESC LIMIT 100`, [req.user.id])).rows });
 });
-r.post('/orders', verified, limit(30, 60), async (req, res) => {
-  const b = req.body, delivery = oneOf(b.delivery, DELIVERY, 'pristatymo būdas');
+/** Sukuria pirkimo užklausą. Kaina visada paimama iš bazės: skelbimo arba sutarta derybose. */
+export async function createOrder(user, b) {
+  const quantity = b.quantity ?? 1; if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) bad('Kiekis: nuo 1 iki 999.');
+  const delivery = oneOf(b.delivery, DELIVERY, 'pristatymo būdas');
   const place = courier && delivery === 'locker' ? await courier.locker(String(b.lockerId ?? '')) ?? bad('Pasirinkite paštomatą.') : null;
   const shipping = courier ? courier.price(delivery) : 0;
   const address = delivery === 'pickup' ? '' : place ? place.name : text(b.address, 'Pristatymo adresas', 5, 200), note = text(b.note ?? '', 'Pastaba', 0, 500);
   if (!isUuid(b.listingId)) bad('Neteisingas skelbimas.');
-  const id = await tx(async c => {
+  return tx(async c => {
     const { rows: [l] } = await c.query('SELECT * FROM listings WHERE id=$1 FOR UPDATE', [b.listingId]);
     if (!l || l.status !== 'active' || (await c.query('SELECT status FROM users WHERE id=$1', [l.seller_id])).rows[0].status !== 'active') throw new HttpError(409, 'Šis skelbimas nebeaktyvus.');
-    if (l.seller_id === req.user.id) bad('Savo prekės užsisakyti negalima.');
-    await checkBlock(c, req.user.id, l.seller_id);
+    if (l.seller_id === user.id) bad('Savo prekės užsisakyti negalima.');
+    await checkBlock(c, user.id, l.seller_id);
     if (!l.delivery.includes(delivery)) bad('Pardavėjas nesiūlo šio pristatymo būdo.');
-    if (b.priceCents !== l.price_cents) throw new HttpError(409, 'Kaina ką tik pasikeitė. Peržiūrėkite skelbimą iš naujo.');
+    if (l.stock < quantity) throw new HttpError(409, `Pardavėjas turi tik ${l.stock} vnt.`);
+    const offer = quantity === 1 ? await agreed(c, l.id, user.id) : null, unit = offer?.amount_cents ?? l.price_cents, total = unit * quantity;
+    if (total > 1e9) bad('Suma per didelė.');
+    if (b.priceCents !== unit) throw new HttpError(409, 'Kaina ką tik pasikeitė. Peržiūrėkite skelbimą iš naujo.');
     let o;
     try {
-      ({ rows: [o] } = await c.query(`INSERT INTO orders (listing_id, buyer_id, seller_id, title, price_cents, delivery, address, note, shipping_cents, locker_id, pay_required)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [l.id, req.user.id, l.seller_id, l.title, l.price_cents, delivery, address, note, shipping, place?.id ?? null, !!payments && delivery !== 'pickup' && l.price_cents + shipping > 0]));
+      ({ rows: [o] } = await c.query(`INSERT INTO orders (listing_id, buyer_id, seller_id, title, price_cents, delivery, address, note, shipping_cents, locker_id, pay_required, quantity)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [l.id, user.id, l.seller_id, l.title, total, delivery, address, note, shipping, place?.id ?? null, !!payments && delivery !== 'pickup' && total + shipping > 0, quantity]));
     } catch (e) { if (e.code === '23505') throw new HttpError(409, 'Šiai prekei jau turite aktyvią užklausą.'); throw e; }
-    await event(c, o.id, req.user.id, 'pending');
+    if (offer) await c.query(`UPDATE offers SET status='used', updated_at=now() WHERE id=$1`, [offer.id]);
+    await event(c, o.id, user.id, 'pending');
     await notify(c, l.seller_id, `Nauja pirkimo užklausa: ${l.title}`, `uzsakymas/${o.id}`);
     return o.id;
   });
-  res.status(201).json({ id });
-});
+}
+r.post('/orders', verified, limit(30, 60), async (req, res) => res.status(201).json({ id: await createOrder(req.user, req.body) }));
 r.get('/orders/:id', auth, async (req, res) => {
   const { rows: [o] } = await q(`SELECT ${COLS}, o.pay_required AS "payRequired", o.shipping_cents AS "shippingCents", o.address, o.note, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.dispute_reason AS "disputeReason", p.phone AS "otherPhone"
     ${FROM} WHERE o.id=$2 AND $1 IN (o.buyer_id, o.seller_id)`, [req.user.id, req.params.id]);
@@ -77,7 +91,8 @@ r.post('/orders/:id/actions', auth, async (req, res) => {
     const to = nextStatus(action); let detail = '';
     if (action === 'accept') {
       if (listing.status !== 'active') throw new HttpError(409, 'Skelbimas jau rezervuotas arba neaktyvus.');
-      await c.query(`UPDATE listings SET status='reserved' WHERE id=$1`, [listing.id]);
+      if (listing.stock < order.quantity) throw new HttpError(409, `Liko tik ${listing.stock} vnt., o užklausoje – ${order.quantity}.`);
+      await c.query(`UPDATE listings SET stock=stock-$2, status=CASE WHEN stock=$2 THEN 'reserved' ELSE status END WHERE id=$1`, [listing.id, order.quantity]);
     } else if (action === 'ship') {
       const { rows: [auto] } = await c.query('SELECT carrier, tracking FROM shipments WHERE order_id=$1', [order.id]), s = auto ?? cleanShipping(req.body); detail = `${s.carrier}, ${s.tracking}`;
       await c.query('UPDATE orders SET shipping_carrier=$2, tracking_code=$3 WHERE id=$1', [order.id, s.carrier, s.tracking]);
@@ -85,10 +100,9 @@ r.post('/orders/:id/actions', auth, async (req, res) => {
       detail = text(req.body.reason, 'Pretenzija', 10, 1000);
       await c.query('UPDATE orders SET dispute_reason=$2 WHERE id=$1', [order.id, detail]);
     } else if (action === 'cancel' && order.status === 'accepted') {
-      await c.query(`UPDATE listings SET status='active' WHERE id=$1 AND status='reserved'`, [listing.id]);
+      await c.query(`UPDATE listings SET stock=stock+$2, status=CASE WHEN status='reserved' THEN 'active' ELSE status END WHERE id=$1`, [listing.id, order.quantity]);
     } else if (action === 'confirm') {
-      await c.query(`UPDATE listings SET status='sold' WHERE id=$1`, [listing.id]);
-      await closePending(c, listing, null, 'Prekė parduota kitam pirkėjui', order.id);
+      await finishListing(c, listing, order);
     }
     await c.query('UPDATE orders SET status=$2, updated_at=now() WHERE id=$1', [order.id, to]);
     await settle(c, order, to);

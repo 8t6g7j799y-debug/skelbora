@@ -2,12 +2,13 @@ import express, { Router } from 'express';
 import { q, tx } from '../db.js';
 import { cleanListing, MAX_IMAGES } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, pageOf, verified, notify } from '../lib.js';
+import { openOffer } from './offers.js';
 import { filters } from '../search.js';
 import { sniff, saveImage, removeFiles } from '../files.js';
 const r = Router();
 r.param('id', uuidParam); r.param('imageId', uuidParam);
 const PER = 24, MAX_COUNT = 10000;
-const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
+const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, l.attrs->>'period' AS period, l.stock, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
   (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
   EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1) AS favorite`;
 
@@ -40,7 +41,7 @@ r.get('/listings', async (req, res) => {
 });
 
 r.get('/listings/:id', async (req, res) => {
-  const { rows: [l] } = await q(`SELECT ${COLS}, l.description, l.attrs, l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
+  const { rows: [l] } = await q(`SELECT ${COLS}, l.description, l.attrs, l.multi, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
     u.company_name AS "companyName", u.created_at AS "sellerSince", u.phone<>'' AS "hasPhone", u.status AS "userStatus",
     (SELECT round(avg(rating),1)::float FROM reviews WHERE seller_id=u.id AND status='visible') AS rating,
     (SELECT count(*)::int FROM reviews WHERE seller_id=u.id AND status='visible') AS "reviewCount"
@@ -51,6 +52,7 @@ r.get('/listings/:id', async (req, res) => {
   let openOrderId = null;
   if (req.user && !own) openOrderId = (await q(`SELECT id FROM orders WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','accepted','shipped','disputed')`, [l.id, req.user.id])).rows[0]?.id ?? null;
   if (!own && firstView(`${req.user?.id ?? req.ip} ${l.id}`)) await q(`WITH v AS (INSERT INTO listing_views (listing_id, day, views) VALUES ($1, current_date, 1) ON CONFLICT (listing_id, day) DO UPDATE SET views=listing_views.views+1) UPDATE listings SET views=views+1 WHERE id=$1`, [l.id]);
+  if (req.user && !own) l.offer = await openOffer(l.id, req.user.id);
   if (own) l.appeal = (await q('SELECT status, resolution FROM appeals WHERE listing_id=$1 ORDER BY created_at DESC LIMIT 1', [l.id])).rows[0] ?? null;
   else if (!staff) { delete l.removalReason; delete l.expiresAt; delete l.views; }
   delete l.userStatus;
@@ -69,10 +71,10 @@ r.get('/listings/:id/phone', auth, limit(30, 60), async (req, res) => {
   res.json(x);
 });
 
-const vals = l => [l.title, l.description, l.priceCents, l.category, l.condition, l.city, l.delivery, JSON.stringify(l.attrs)];
+const vals = l => [l.title, l.description, l.priceCents, l.category, l.condition, l.city, l.delivery, JSON.stringify(l.attrs), l.sub, l.stock, l.stock > 1, l.allowOffers];
 r.post('/listings', verified, limit(40, 60), async (req, res) => {
-  const { rows } = await q(`INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, [req.user.id, ...vals(cleanListing(req.body))]);
+  const { rows } = await q(`INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, [req.user.id, ...vals(cleanListing(req.body))]);
   res.status(201).json(rows[0]);
 });
 /** Užrakina savo skelbimą, kad jo nepakeistų lygiagretus užsakymas. */
@@ -86,7 +88,7 @@ r.patch('/listings/:id', auth, async (req, res) => {
   await tx(async c => {
     const l = await own(c, req.params.id, req.user.id);
     if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Rezervuoto ar parduoto skelbimo keisti negalima.');
-    await c.query(`UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, updated_at=now() WHERE id=$1`, [l.id, ...v]);
+    await c.query(`UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, updated_at=now() WHERE id=$1`, [l.id, ...v]);
     // Apie bent 5 % kritusią kainą įsiminusiems pranešama ne dažniau kaip kartą per parą.
     if (l.status === 'active' && v[2] <= l.price_cents * .95 && !(l.price_notified_at > Date.now() - 864e5)) {
       await c.query('UPDATE listings SET price_notified_at=now() WHERE id=$1', [l.id]);
@@ -103,11 +105,21 @@ r.post('/listings/:id/status', auth, async (req, res) => {
     const l = await own(c, req.params.id, req.user.id);
     if (l.status === 'reserved') throw new HttpError(409, 'Skelbimas rezervuotas. Pirmiausia užbaikite arba atšaukite užsakymą.');
     if (to !== 'removed') {
+      if (to === 'active' && l.stock === 0 && l.multi) throw new HttpError(409, 'Prekių nebeliko. Pirmiausia nurodykite naują kiekį.');
       const { rowCount } = await c.query(`SELECT 1 FROM orders WHERE listing_id=$1 AND status='completed'`, [l.id]);
-      if (rowCount) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
+      if (rowCount && !l.multi) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
     }
     await c.query(`UPDATE listings SET status=$2, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`, [l.id, to]);
     if (to !== 'active') await closePending(c, l, req.user.id, 'Pardavėjas nebeparduoda šios prekės');
+  });
+  res.json({});
+});
+/** Papildo kiekį prekės, kuri parduodama po kelis vienetus. */
+r.post('/listings/:id/stock', auth, async (req, res) => {
+  const n = req.body.stock; if (!Number.isInteger(n) || n < 1 || n > 100000) bad('Kiekis: nuo 1 iki 100 000.');
+  await tx(async c => {
+    const l = await own(c, req.params.id, req.user.id); if (!l.multi) throw new HttpError(409, 'Šis skelbimas skirtas vienai prekei.');
+    await c.query(`UPDATE listings SET stock=$2, status=CASE WHEN status IN ('sold','reserved') THEN 'active' ELSE status END, expires_at=greatest(expires_at, now() + interval '60 days'), updated_at=now() WHERE id=$1`, [l.id, n]);
   });
   res.json({});
 });

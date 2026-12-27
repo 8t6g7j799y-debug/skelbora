@@ -1,9 +1,24 @@
 // Bendros taisyklės: jas naudoja ir serveris, ir svetainė, kad nesiskirtų.
 export const CATEGORIES = {
-  transportas: 'Transportas', elektronika: 'Elektronika', telefonai: 'Telefonai', namai: 'Baldai ir namai',
-  drabuziai: 'Drabužiai', vaikams: 'Vaikams', sportas: 'Sportas', irankiai: 'Įrankiai',
-  hobis: 'Muzika ir hobis', knygos: 'Knygos', gyvunams: 'Gyvūnams', sodas: 'Sodas',
+  transportas: 'Transportas', elektronika: 'Elektronika', telefonai: 'Telefonai', namai: 'Baldai ir namai', drabuziai: 'Drabužiai', vaikams: 'Vaikams',
+  maistas: 'Maistas', sodas: 'Sodas', ukis: 'Žemės ūkis', statyba: 'Statyba', irankiai: 'Įrankiai', sportas: 'Sportas', grozis: 'Grožis', hobis: 'Muzika',
+  knygos: 'Knygos', kolekcijos: 'Kolekcijos', gyvunams: 'Gyvūnams', nt: 'Būstas ir NT', paslaugos: 'Paslaugos', darbas: 'Darbas', verslui: 'Verslui', kita: 'Kita',
 };
+export const SUBS = {
+  transportas: { automobiliai: 'Automobiliai', dalys: 'Automobilių dalys', motociklai: 'Motociklai', dviraciai: 'Dviračiai ir paspirtukai', kitas: 'Kitas transportas' },
+  elektronika: { kompiuteriai: 'Kompiuteriai ir žaidimų įranga', garsas: 'Garsas ir vaizdas', foto: 'Foto ir video', kita: 'Kita elektronika' },
+  namai: { baldai: 'Baldai', technika: 'Buitinė technika', buitis: 'Namai ir buitis' },
+  drabuziai: { drabuziai: 'Drabužiai', avalyne: 'Avalynė', aksesuarai: 'Aksesuarai' },
+  vaikams: { kudikiams: 'Vaikams ir kūdikiams', zaislai: 'Žaislai ir žaidimai' },
+  maistas: { duona: 'Duona ir kepiniai', mesa: 'Mėsa ir mėsos gaminiai', pienas: 'Pieno produktai ir sūriai', darzoves: 'Vaisiai ir daržovės', grudai: 'Grūdai, miltai ir kruopos', saldumynai: 'Saldumynai ir užkandžiai', gerimai: 'Nealkoholiniai gėrimai', kitas: 'Kitas maistas' },
+  sodas: { augalai: 'Augalai', irankiai: 'Sodo įranga ir reikmenys' }, ukis: { technika: 'Žemės ūkio technika', pasarai: 'Trąšos, sėklos ir pašarai', kita: 'Kitos ūkio prekės' },
+  statyba: { medziagos: 'Statybinės medžiagos', remontas: 'Statyba ir remontas' }, gyvunams: { reikmenys: 'Reikmenys ir pašarai', gyvunai: 'Gyvūnai' },
+  verslui: { iranga: 'Verslo ir pramonės įranga', zaliavos: 'Gamybos žaliavos', pakuotes: 'Pakuotės ir tara', sandeliai: 'Sandėliavimo įranga', biuras: 'Biuro prekės' },
+};
+/** Skelbimai, kurių negalima įsidėti į krepšelį: žmonės susisiekia tiesiogiai. */
+export const isContact = (category, sub) => ['nt', 'paslaugos', 'darbas'].includes(category) || (category === 'gyvunams' && sub === 'gyvunai');
+/** Privalomas pardavėjo patvirtinimas. */
+export const CONFIRM = { maistas: 'Patvirtinu, kad turiu teisę parduoti šį maistą ir, jei veiklai to reikia, esu registruotas VMVT.' };
 // Papildomos savybės pagal kategoriją. type: 'num' – skaičius; options – pasirinkimas; kitaip – laisvas tekstas.
 const brand = { k: 'brand', label: 'Gamintojas' };
 export const ATTRS = {
@@ -12,11 +27,18 @@ export const ATTRS = {
   namai: [{ k: 'material', label: 'Medžiaga' }, { k: 'width', label: 'Plotis, cm', type: 'num', min: 1, max: 2000 }],
   drabuziai: [{ k: 'who', label: 'Kam', options: ['Moterims', 'Vyrams', 'Vaikams', 'Visiems'] }, { k: 'size', label: 'Dydis', options: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'] }, brand],
   vaikams: [{ k: 'age', label: 'Amžius', options: ['0–1 m.', '1–3 m.', '3–6 m.', '6–9 m.', '9–14 m.'] }], sportas: [brand], irankiai: [brand],
+  maistas: [{ k: 'amount', label: 'Kiekis arba svoris' }, { k: 'expiry', label: 'Tinka vartoti iki' }, { k: 'reg', label: 'VMVT registracijos nr.' }],
+  nt: [{ k: 'deal', label: 'Sandoris', options: ['Parduodama', 'Nuomojama'], req: true }, { k: 'type', label: 'Tipas', options: ['Butas', 'Namas', 'Sklypas', 'Patalpos', 'Garažas'], req: true }, { k: 'area', label: 'Plotas, m²', type: 'num', min: 1, max: 10000000, req: true }, { k: 'rooms', label: 'Kambariai', type: 'num', min: 1, max: 100 },
+    { k: 'energy', label: 'Energinio naudingumo klasė', options: ['A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'Sertifikatas neprivalomas'], req: v => v.type !== 'Sklypas' }],
+  darbas: [{ k: 'period', label: 'Atlyginimas (bruto) už', options: ['mėn.', 'val.'], req: true }, { k: 'work', label: 'Darbo laikas', options: ['Visa darbo diena', 'Dalis darbo dienos', 'Sezoninis', 'Pamaininis'], req: true }],
+  'gyvunams/gyvunai': [{ k: 'species', label: 'Gyvūnas', options: ['Šuo', 'Katė', 'Šeškas', 'Kitas'], req: true }, { k: 'reg', label: 'Veterinarinio patvirtinimo arba registracijos nr.', req: true }, { k: 'chip', label: 'Mikroschemos nr.', req: v => ['Šuo', 'Katė', 'Šeškas'].includes(v.species) }, { k: 'born', label: 'Gimimo data arba amžius', req: true }, { k: 'origin', label: 'Kilmės šalis', req: true }],
+  statyba: [brand], grozis: [brand],
   hobis: [], knygos: [{ k: 'author', label: 'Autorius' }, { k: 'lang', label: 'Kalba', options: ['Lietuvių', 'Anglų', 'Rusų', 'Lenkų', 'Vokiečių', 'Kita'] }], gyvunams: [], sodas: [],
 };
+export const attrsFor = (category, sub) => [...(ATTRS[category] ?? []), ...(ATTRS[`${category}/${sub}`] ?? [])];
 export const CONDITIONS = { new: 'Nauja', like_new: 'Kaip nauja', good: 'Gera', used: 'Naudota', parts: 'Dalims ar remontui' };
 export const DELIVERY = { pickup: 'Atsiėmimas vietoje', locker: 'Paštomatas', courier: 'Kurjeris' };
-export const SELLER_TYPES = { private: 'Privatus asmuo', self_employed: 'Individuali veikla', company: 'Įmonė' };
+export const SELLER_TYPES = { private: 'Privatus asmuo', self_employed: 'Individuali veikla', farmer: 'Ūkininkas', company: 'Įmonė' };
 export const LISTING_STATUS = { active: 'Aktyvus', reserved: 'Rezervuotas', hidden: 'Paslėptas', sold: 'Parduotas', removed: 'Pašalintas' };
 export const ORDER_STATUS = {
   pending: 'Laukia atsakymo', accepted: 'Priimtas', shipped: 'Išsiųstas', completed: 'Užbaigtas',
@@ -28,6 +50,8 @@ export const REPORT_REASONS = ['Draudžiama prekė', 'Įtariama apgaulė', 'Klai
 export const OPEN = ['pending', 'accepted', 'shipped', 'disputed'];
 export const MAX_IMAGES = 8;
 
+export const OFFER_STATUS = { pending: 'Laukia atsakymo', countered: 'Pardavėjas siūlo kitą kainą', accepted: 'Sutarta', declined: 'Atmesta', withdrawn: 'Atsiimta', expired: 'Baigėsi laikas', used: 'Panaudota užsakyme' };
+export const offerActions = (status, side) => ({ 'pending-seller': ['accept', 'counter', 'decline'], 'pending-buyer': ['withdraw'], 'countered-buyer': ['accept', 'decline'], 'countered-seller': ['withdraw'], 'accepted-buyer': ['withdraw'] })[`${status}-${side}`] ?? [];
 const RULES = {
   accept: { who: 'seller', from: ['pending'], to: 'accepted' },
   reject: { who: 'seller', from: ['pending'], to: 'rejected' },
@@ -60,11 +84,11 @@ export const text = (v, label, min, max) => {
   return s;
 };
 export const oneOf = (v, map, label) => (typeof v === 'string' && Object.hasOwn(map, v) ? v : fail(`Pasirinkite: ${label}.`));
-function cleanAttrs(category, raw) {
+function cleanAttrs(category, sub, raw) {
   const out = {}, src = raw && typeof raw === 'object' ? raw : {};
-  for (const a of ATTRS[category]) {
+  for (const a of attrsFor(category, sub)) {
     const v = String(src[a.k] ?? '').trim();
-    if (!v) continue;
+    if (!v) { if (typeof a.req === 'function' ? a.req(out) : a.req) fail(`Užpildykite: ${a.label}.`); continue; }
     if (a.type === 'num') { const n = Number(v); if (!Number.isInteger(n) || n < a.min || n > a.max) fail(`${a.label}: sveikasis skaičius nuo ${a.min} iki ${a.max}.`); out[a.k] = n; }
     else if (a.options) out[a.k] = a.options.includes(v) ? v : fail(`Pasirinkite: ${a.label.toLowerCase()}.`);
     else out[a.k] = text(v, a.label, 1, 60);
@@ -72,16 +96,20 @@ function cleanAttrs(category, raw) {
   return out;
 }
 export function cleanListing(b) {
-  const price = b.priceCents;
-  if (!Number.isInteger(price) || price < 0 || price > 1e8) fail('Kaina turi būti nuo 0 iki 1 000 000 €.');
-  const delivery = [...new Set(Array.isArray(b.delivery) ? b.delivery : [])];
+  const price = b.priceCents, category = oneOf(b.category, CATEGORIES, 'kategorija'), sub = b.sub ? oneOf(b.sub, SUBS[category] ?? {}, 'pogrupis') : null;
+  if (category === 'gyvunams' && !sub) fail('Pasirinkite, ar parduodate gyvūną, ar reikmenis.');
+  const contact = isContact(category, sub), max = category === 'nt' ? 1e9 : 1e8;
+  if (!Number.isInteger(price) || price < 0 || price > max) fail(`Kaina turi būti nuo 0 iki ${max === 1e9 ? '10 000 000' : '1 000 000'} €.`);
+  if (category === 'darbas' && price === 0) fail('Darbo skelbime būtina nurodyti siūlomą atlyginimą.');
+  if (CONFIRM[category] && b.confirm !== true) fail('Patvirtinkite, kad turite teisę parduoti maistą.');
+  const delivery = contact ? ['contact'] : [...new Set(Array.isArray(b.delivery) ? b.delivery : [])];
   if (!delivery.length) fail('Pasirinkite bent vieną pristatymo būdą.');
-  delivery.forEach(d => oneOf(d, DELIVERY, 'pristatymas'));
-  const category = oneOf(b.category, CATEGORIES, 'kategorija');
+  if (!contact) delivery.forEach(d => oneOf(d, DELIVERY, 'pristatymas'));
+  const stock = contact ? 1 : b.stock ?? 1; if (!Number.isInteger(stock) || stock < 1 || stock > 100000) fail('Kiekis: nuo 1 iki 100 000.');
   return {
     title: text(b.title, 'Pavadinimas', 5, 90), description: text(b.description, 'Aprašymas', 10, 4000),
-    priceCents: price, category, attrs: cleanAttrs(category, b.attrs),
-    condition: oneOf(b.condition, CONDITIONS, 'būklė'), city: text(b.city, 'miestas', 1, 60), delivery,
+    priceCents: price, category, sub, attrs: cleanAttrs(category, sub, b.attrs), stock, allowOffers: !contact && b.allowOffers !== false,
+    condition: contact ? 'na' : oneOf(b.condition, CONDITIONS, 'būklė'), city: text(b.city, 'miestas', 1, 60), delivery,
   };
 }
 export function cleanShipping(b) {

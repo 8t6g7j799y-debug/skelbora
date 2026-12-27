@@ -25,9 +25,18 @@ export async function checkSearches() {
     if (!more) return sent;
   }
 }
+/** Sekamų parduotuvių naujienos, ne dažniau kaip kartą per valandą. */
+export async function checkFollows() {
+  while (await tx(async c => {
+    const { rows: [f] } = await c.query(`SELECT * FROM follows WHERE checked_at < now() - interval '1 hour' ORDER BY checked_at LIMIT 1 FOR UPDATE SKIP LOCKED`); if (!f) return false;
+    const { rows: [n] } = await c.query(`SELECT s.name, s.slug, (SELECT count(*)::int FROM listings l WHERE l.seller_id=s.user_id AND l.status='active' AND l.created_at > (SELECT checked_at FROM follows WHERE user_id=$1 AND shop_id=$2)) AS n FROM shops s JOIN users u ON u.id=s.user_id AND u.status='active' WHERE s.user_id=$2`, [f.user_id, f.shop_id]);
+    if (n?.n) await notify(c, f.user_id, `Naujos prekės parduotuvėje „${n.name}“: ${n.n}`, `parduotuve/${n.slug}`);
+    await c.query('UPDATE follows SET checked_at=now() WHERE user_id=$1 AND shop_id=$2', [f.user_id, f.shop_id]); return true;
+  }));
+}
 export function startJobs(minutes = 5) {
   let busy = false;
-  const run = async () => { if (busy) return; busy = true; try { while (await expireListings()); await checkSearches(); await q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`); await q('DELETE FROM sessions WHERE expires_at < now()'); } catch (e) { console.error('Reguliarūs darbai:', e.message); } finally { busy = false; } };
+  const run = async () => { if (busy) return; busy = true; try { while (await expireListings()); await checkSearches(); await checkFollows(); await q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`); await q('DELETE FROM sessions WHERE expires_at < now()'); } catch (e) { console.error('Reguliarūs darbai:', e.message); } finally { busy = false; } };
   let paying = false; // pinigai ir grąžinimai neturi laukti kitų darbų
   setInterval(async () => { if (paying) return; paying = true; try { await processPayments(); } catch (e) { console.error('Mokėjimai:', e.message); } finally { paying = false; } }, 5000).unref();
   run(); return setInterval(run, minutes * 60e3);

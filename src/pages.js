@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 import { q } from './db.js';
 import { isUuid } from './lib.js';
 import { origin } from './mail.js';
-import { CATEGORIES, CONDITIONS, ATTRS } from '../web/js/shared.js';
+import { CATEGORIES, CONDITIONS, attrsFor, isContact } from '../web/js/shared.js';
 const r = Router(), html = await readFile(new URL('../web/index.html', import.meta.url), 'utf8');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'prisijungti', 'registracija', 'pamirsau', 'atkurti', 'patvirtinti', 'pakeisti-pasta', 'apeliacija', 'paieskos', 'sauga', 'statistika', 'bandomasis-mokejimas'];
+const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'prisijungti', 'registracija', 'pamirsau', 'atkurti', 'patvirtinti', 'pakeisti-pasta', 'apeliacija', 'paieskos', 'sauga', 'statistika', 'bandomasis-mokejimas', 'krepselis', 'pasiulymai', 'mano-parduotuve'];
 const short = s => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > 155 ? t.slice(0, 154) + '…' : t; };
 
 function send(res, { status = 200, title = 'SKELBORA – skelbimai Lietuvoje', desc = 'Pirkite ir parduokite Lietuvoje: skelbimai, žinutės ir užsakymai vienoje vietoje.', path = '', image, index = true, body = '', data }) {
@@ -33,9 +33,19 @@ r.get('/skelbimas/:id', async (req, res) => {
   if (!l) return send(res, { status: 404, title: 'Skelbimas nerastas – SKELBORA', index: false, body: '<h1>Skelbimas nerastas</h1>' });
   const price = (l.price_cents / 100).toFixed(2), url = `${origin()}/skelbimas/${l.id}`;
   send(res, { title: `${l.title}, ${price} €, ${l.city} – SKELBORA`, desc: short(l.description), path: 'skelbimas/' + l.id, image: l.image, index: l.status !== 'sold',
-    body: `<h1>${esc(l.title)}</h1><p>${price} €. ${CONDITIONS[l.condition]}. ${esc(l.city)}</p>${l.image ? `<img src="${l.image}" alt="${esc(l.title)}" width="600">` : ''}${Object.keys(l.attrs).length ? `<ul>${(ATTRS[l.category] ?? []).filter(a => a.k in l.attrs).map(a => `<li>${a.label}: ${esc(l.attrs[a.k])}</li>`).join('')}</ul>` : ''}<p>${esc(l.description)}</p><p>Pardavėjas: ${esc(l.seller)}</p>`,
-    data: { '@context': 'https://schema.org', '@type': 'Product', name: l.title, description: l.description, category: CATEGORIES[l.category], ...(l.image && { image: origin() + l.image }),
+    body: `<h1>${esc(l.title)}</h1><p>${price} €. ${CONDITIONS[l.condition] ? CONDITIONS[l.condition] + '. ' : ''}${esc(l.city)}</p>${l.image ? `<img src="${l.image}" alt="${esc(l.title)}" width="600">` : ''}${Object.keys(l.attrs).length ? `<ul>${attrsFor(l.category, l.sub).filter(a => a.k in l.attrs).map(a => `<li>${a.label}: ${esc(l.attrs[a.k])}</li>`).join('')}</ul>` : ''}<p>${esc(l.description)}</p><p>Pardavėjas: ${esc(l.seller)}</p>`,
+    data: isContact(l.category, l.sub) ? undefined : { '@context': 'https://schema.org', '@type': 'Product', name: l.title, description: l.description, category: CATEGORIES[l.category], ...(l.image && { image: origin() + l.image }),
       offers: { '@type': 'Offer', url, price, priceCurrency: 'EUR', availability: `https://schema.org/${l.status === 'active' ? 'InStock' : l.status === 'reserved' ? 'LimitedAvailability' : 'SoldOut'}`, itemCondition: `https://schema.org/${l.condition === 'new' ? 'NewCondition' : 'UsedCondition'}` } } });
+});
+r.get('/imones', async (req, res) => {
+  const { rows } = await q(`SELECT s.slug, s.name, u.city FROM shops s JOIN users u ON u.id=s.user_id WHERE u.status='active' ORDER BY s.name LIMIT 200`);
+  send(res, { title: 'Parduotuvės, įmonės ir ūkininkai – SKELBORA', desc: 'SKELBORA pardavėjų katalogas: Lietuvos įmonės, ūkininkai ir parduotuvės.', path: 'imones', index: !Object.keys(req.query).length, body: `<h1>Parduotuvės, įmonės ir ūkininkai</h1><ul>${rows.map(s => `<li><a href="/parduotuve/${s.slug}">${esc(s.name)}</a>, ${esc(s.city)}</li>`).join('')}</ul>` });
+});
+r.get('/parduotuve/:slug', async (req, res) => {
+  const { rows: [s] } = await q(`SELECT s.*, u.city FROM shops s JOIN users u ON u.id=s.user_id WHERE s.slug=$1 AND u.status='active'`, [req.params.slug]);
+  if (!s) return send(res, { status: 404, title: 'Parduotuvė nerasta – SKELBORA', index: false, body: '<h1>Parduotuvė nerasta</h1>' });
+  const { rows } = await q(`SELECT id, title FROM listings WHERE seller_id=$1 AND status='active' ORDER BY created_at DESC LIMIT 50`, [s.user_id]);
+  send(res, { title: `${s.name} – SKELBORA`, desc: short(s.about), path: 'parduotuve/' + s.slug, image: s.logo && '/uploads/' + s.logo, body: `<h1>${esc(s.name)}</h1><p>${esc(s.city)}</p><p>${esc(s.about)}</p><ul>${rows.map(l => `<li><a href="/skelbimas/${l.id}">${esc(l.title)}</a></li>`).join('')}</ul>` });
 });
 r.get('/taisykles', (req, res) => send(res, { title: 'Taisyklės ir privatumas – SKELBORA', path: 'taisykles' }));
 r.get('/pardavejas/:id', (req, res) => send(res, { title: 'Pardavėjas – SKELBORA', index: false })); // žmonių profilių paieškos sistemoms nesiūlome
@@ -43,7 +53,8 @@ r.get(PRIVATE.flatMap(p => [`/${p}`, `/${p}/:id`]), (req, res) => send(res, { in
 r.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nDisallow: /api/\n\nSitemap: ${origin()}/sitemap.xml\n`));
 r.get('/sitemap.xml', async (req, res) => {
   const { rows } = await q(`SELECT l.id, l.updated_at AS t FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.status='active' AND u.status='active' ORDER BY l.updated_at DESC LIMIT 45000`);
-  const urls = ['', 'paieska', 'taisykles', ...Object.keys(CATEGORIES).map(c => 'paieska?category=' + c)].map(p => `<url><loc>${origin()}/${p}</loc></url>`).concat(rows.map(l => `<url><loc>${origin()}/skelbimas/${l.id}</loc><lastmod>${l.t.toISOString()}</lastmod></url>`));
+  const shops = (await q(`SELECT s.slug FROM shops s JOIN users u ON u.id=s.user_id WHERE u.status='active' LIMIT 4000`)).rows;
+  const urls = ['', 'paieska', 'imones', 'taisykles', ...shops.map(s => 'parduotuve/' + s.slug), ...Object.keys(CATEGORIES).map(c => 'paieska?category=' + c)].map(p => `<url><loc>${origin()}/${p}</loc></url>`).concat(rows.map(l => `<url><loc>${origin()}/skelbimas/${l.id}</loc><lastmod>${l.t.toISOString()}</lastmod></url>`));
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`);
 });
 export const missing = (req, res) => send(res, { status: 404, title: 'Puslapis nerastas – SKELBORA', index: false, body: '<h1>Puslapis nerastas</h1>' });

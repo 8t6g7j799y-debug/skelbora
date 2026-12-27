@@ -2,6 +2,8 @@ ALTER TABLE users DROP CONSTRAINT users_seller_type_check;
 ALTER TABLE users ADD CONSTRAINT users_seller_type_check CHECK (seller_type IN ('private','self_employed','farmer','company'));
 
 ALTER TABLE listings ADD COLUMN sub text;
+ALTER TABLE listings DROP CONSTRAINT listings_price_cents_check;
+ALTER TABLE listings ADD CONSTRAINT listings_price_cents_check CHECK (price_cents BETWEEN 0 AND 1000000000);
 ALTER TABLE listings ADD COLUMN stock integer NOT NULL DEFAULT 1 CHECK (stock BETWEEN 0 AND 100000);
 ALTER TABLE listings ADD COLUMN multi boolean NOT NULL DEFAULT false;      -- parduodama po kelis vienetus
 ALTER TABLE listings ADD COLUMN allow_offers boolean NOT NULL DEFAULT true;

@@ -4,7 +4,7 @@ import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, uuidParam, notify } from '../lib.js';
 import { queueMail, origin } from '../mail.js';
 import { closePending } from './listings.js';
-import { event, lockOrder } from './orders.js';
+import { event, lockOrder, finishListing } from './orders.js';
 import { settle } from '../payments.js';
 import { features } from '../providers/index.js';
 const r = Router();
@@ -78,8 +78,11 @@ r.post('/admin/orders/:id/resolve', async (req, res) => {
     if (order.status !== 'disputed') throw new HttpError(409, 'Šis ginčas jau išspręstas.');
     const to = winner === 'buyer' ? 'resolved_buyer' : 'completed';
     await c.query('UPDATE orders SET status=$2, updated_at=now() WHERE id=$1', [order.id, to]);
-    await c.query('UPDATE listings SET status=$2 WHERE id=$1', [listing.id, winner === 'buyer' ? 'hidden' : 'sold']);
-    await closePending(c, listing, null, 'Prekė nebeparduodama', order.id);
+    if (winner === 'seller') await finishListing(c, listing, order);
+    else if (listing.status === 'reserved') { // grąžintą prekę pardavėjas patikrina ir aktyvina pats
+      await c.query(`UPDATE listings SET stock=stock+$2, status='hidden' WHERE id=$1`, [listing.id, order.quantity]);
+      await closePending(c, listing, null, 'Prekė nebeparduodama', order.id);
+    }
     await settle(c, order, to);
     await event(c, order.id, null, to, reason);
     for (const u of [order.buyer_id, order.seller_id]) await notify(c, u, `Ginčas išspręstas: ${order.title}`, `uzsakymas/${order.id}`);
