@@ -1,4 +1,6 @@
 // Skelbimas, jo įdėjimas ir redagavimas.
+import { loadDraft } from '../components/draft.js';
+import { hint } from '../components/hint.js';
 import { api, features } from '../api.js';
 import { art, icon } from '../art.js';
 import { drawPics, listingForm } from '../components/listing-form.js';
@@ -86,8 +88,16 @@ export default {
       };
     return () => {
       state.view = { files: [], images: [] };
-      page(listingForm({ delivery: ['pickup'], city: state.me.city, condition: 'good' }), 'narrow');
+      const d = loadDraft();
+      page(
+        (d
+          ? `<div class="buy row sp"><span>Tęsiate nebaigtą skelbimą. Nuotraukas pridėkite iš naujo.</span>${act('draft-new', 'Pradėti iš naujo', 'b alt')}</div>`
+          : '') + listingForm(d ?? { delivery: ['pickup'], city: state.me.city, condition: 'good' }),
+        'narrow',
+      );
+      state.view.draft = true;
       drawPics();
+      if (d) hint(document.querySelector('[data-form=listing]'), true);
     };
   },
   async redaguoti(id) {

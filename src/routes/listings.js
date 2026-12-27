@@ -1,17 +1,18 @@
 import express, { Router } from 'express';
 import { q, tx } from '../db.js';
-import { cleanListing, fold, MAX_IMAGES, IMPORT_MAX, Invalid } from '../../web/js/shared.js';
+import { cleanListing, fold, MAX_IMAGES, IMPORT_MAX, Invalid, CATEGORIES, SUBS, isContact } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, pageOf, verified, notify } from '../lib.js';
 import { openOffer } from './offers.js';
 import { filters } from '../search.js';
 import { sniff, saveImage, removeFiles } from '../files.js';
+import { makeThumb } from '../thumbs.js';
 const r = Router();
 r.param('id', uuidParam);
 r.param('imageId', uuidParam);
 const PER = 24,
   MAX_COUNT = 10000;
 export const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, coalesce(l.attrs->>'period', CASE WHEN l.attrs->>'deal'='Nuomojama' THEN 'mėn.' END) AS period, l.stock, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
-  (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
+  (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
   EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1) AS favorite,
   (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs`;
 
@@ -39,6 +40,44 @@ r.get('/suggest', limit(300, 5), async (req, res) => {
     [...like, like[0].slice(1)],
   );
   res.json({ items: rows.map(x => x.title) });
+});
+/** Patarimas įkeliant: tikėtina kategorija ir panašių prekių kainos. */
+r.get('/listing-hint', auth, limit(120, 5), async (req, res) => {
+  const str = k => (typeof req.query[k] === 'string' ? req.query[k] : ''),
+    category = Object.hasOwn(CATEGORIES, str('category')) ? str('category') : '',
+    sub = category && Object.hasOwn(SUBS[category] ?? {}, str('sub')) ? str('sub') : '',
+    // Lietuviškos galūnės nupjaunamos: „kėdė“, „kėdės“ ir „kėdžių“ turi tą pačią pradžią.
+    stems = [
+      ...new Set(
+        fold(str('title').slice(0, 90))
+          .split(/[^\p{L}\p{N}]+/u)
+          .filter(w => w.length >= 3)
+          .map(w => w.slice(0, Math.max(3, Math.min(6, w.length - 2)))),
+      ),
+    ].slice(0, 6);
+  if (!stems.length) return res.json({ category: null, price: null });
+  const like = stems.map(w => `%${w}%`),
+    hits = like.map((_, k) => `(fold_lt(l.title) LIKE $${k + 1})::int`).join('+'),
+    args = [...like, Math.ceil(stems.length / 2), category || null, sub || null],
+    n = like.length;
+  const { rows } = await q(
+    `WITH c AS MATERIALIZED (SELECT l.category, l.price_cents, l.seller_id, ${hits} AS hits FROM listings l JOIN users u ON u.id=l.seller_id
+      WHERE u.status='active' AND l.status IN ('active','reserved','sold') AND l.created_at > now() - interval '1 year' AND (${like.map((_, k) => `l.search LIKE $${k + 1}`).join(' OR ')})
+      AND ($${n + 2}::text IS NULL OR l.category=$${n + 2}) AND ($${n + 3}::text IS NULL OR l.sub=$${n + 3}) ORDER BY l.created_at DESC LIMIT 1000),
+    m AS (SELECT * FROM c WHERE hits >= $${n + 1})
+    SELECT category, count(*)::int AS n, count(*) FILTER (WHERE price_cents > 0)::int AS priced, count(DISTINCT seller_id) FILTER (WHERE price_cents > 0)::int AS sellers,
+      percentile_disc(ARRAY[0.25,0.5,0.75]) WITHIN GROUP (ORDER BY price_cents) FILTER (WHERE price_cents > 0) AS p FROM m GROUP BY category ORDER BY n DESC`,
+    args,
+  );
+  const [top] = rows,
+    all = rows.reduce((a, x) => a + x.n, 0),
+    sure = top && top.n >= 3 && top.n / all >= 0.6,
+    [low, mid, high] = top?.p ?? [];
+  res.json({
+    category: !category && sure ? top.category : null,
+    // Vieno pardavėjo kainos dar nėra rinkos kaina.
+    price: sure && top.priced >= 5 && top.sellers >= 3 && !isContact(top.category, sub) ? { low, mid, high, n: top.priced } : null,
+  });
 });
 /** Kai tiksliai nieko nerasta: panašiai rašomi žodžiai (klaida ar kita galūnė), kiti filtrai galioja. */
 async function near(p, userId) {
@@ -109,8 +148,8 @@ r.get('/listings/:id', async (req, res) => {
   } = await q(
     `SELECT ${COLS}, l.description, l.attrs, l.multi, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
     u.company_name AS "companyName", u.company_code AS "companyCode", u.business_address AS "businessAddress", CASE WHEN u.seller_type<>'private' THEN u.email END AS "businessEmail", u.created_at AS "sellerSince", u.phone<>'' AS "hasPhone", u.status AS "userStatus",
-    (SELECT round(avg(rating),1)::float FROM reviews WHERE seller_id=u.id AND status='visible') AS rating,
-    (SELECT count(*)::int FROM reviews WHERE seller_id=u.id AND status='visible') AS "reviewCount"
+    (SELECT round(avg(rating),1)::float FROM reviews WHERE subject_id=u.id AND about='seller' AND status='visible') AS rating,
+    (SELECT count(*)::int FROM reviews WHERE subject_id=u.id AND about='seller' AND status='visible') AS "reviewCount"
     FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$2`,
     [req.user?.id ?? null, req.params.id],
   );
@@ -303,7 +342,9 @@ r.post('/listings/:id/images', auth, limit(120, 60), express.raw({ type: 'image/
   const ext = sniff(req.body);
   if (!ext) bad('Tinka tik JPEG, PNG arba WebP nuotraukos.');
   const file = await saveImage(req.body, ext);
+  let thumb = null;
   try {
+    thumb = await makeThumb(req.body);
     const out = await tx(async c => {
       const l = await own(c, req.params.id, req.user.id);
       if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Šio skelbimo keisti negalima.');
@@ -313,14 +354,14 @@ r.post('/listings/:id/images', auth, limit(120, 60), express.raw({ type: 'image/
       if (n.n >= MAX_IMAGES) throw new HttpError(409, `Daugiausia ${MAX_IMAGES} nuotraukos.`);
       return (
         await c.query(
-          `INSERT INTO listing_images (listing_id, file, position) VALUES ($1,$2,(SELECT coalesce(max(position),0)+1 FROM listing_images WHERE listing_id=$1)) RETURNING id, '/uploads/'||file AS url`,
-          [l.id, file],
+          `INSERT INTO listing_images (listing_id, file, thumb, position) VALUES ($1,$2,$3,(SELECT coalesce(max(position),0)+1 FROM listing_images WHERE listing_id=$1)) RETURNING id, '/uploads/'||file AS url`,
+          [l.id, file, thumb],
         )
       ).rows[0];
     });
     res.status(201).json(out);
   } catch (e) {
-    await removeFiles([file]);
+    await removeFiles([file, thumb].filter(Boolean));
     throw e;
   }
 });
@@ -336,15 +377,15 @@ r.put('/listings/:id/images/:imageId/main', auth, async (req, res) => {
   res.json({});
 });
 r.delete('/listings/:id/images/:imageId', auth, async (req, res) => {
-  const file = await tx(async c => {
+  const files = await tx(async c => {
     const l = await own(c, req.params.id, req.user.id);
     if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Šio skelbimo keisti negalima.');
-    return (
-      (await c.query('DELETE FROM listing_images WHERE id=$1 AND listing_id=$2 RETURNING file', [req.params.imageId, l.id])).rows[0]
-        ?.file ?? notFound()
-    );
+    const {
+      rows: [x],
+    } = await c.query('DELETE FROM listing_images WHERE id=$1 AND listing_id=$2 RETURNING file, thumb', [req.params.imageId, l.id]);
+    return x ? [x.file, x.thumb].filter(Boolean) : notFound();
   });
-  await removeFiles([file]);
+  await removeFiles(files);
   res.json({});
 });
 

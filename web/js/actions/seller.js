@@ -1,4 +1,5 @@
 // Skelbimų valdymas, atostogos, įkėlimas iš lentelės.
+import { dropDraft } from '../components/draft.js';
 import { api } from '../api.js';
 import { drawPics } from '../components/listing-form.js';
 import { nav, render } from '../router.js';
@@ -101,6 +102,10 @@ export default {
           'Patvirtinti',
           run,
         );
+  },
+  'draft-new'() {
+    dropDraft();
+    render();
   },
   'rm-new'(b) {
     URL.revokeObjectURL(state.view.files[b.dataset.k].url);

@@ -1,5 +1,6 @@
 // Skelbimas, parduotuvė ir įkėlimas iš lentelės.
 import { api } from '../api.js';
+import { dropDraft } from '../components/draft.js';
 import { formState } from '../components/listing-form.js';
 import { esc, euros, priceOf } from '../format.js';
 import { nav, render } from '../router.js';
@@ -38,8 +39,11 @@ export default {
     if (f.stock != null && !/^\d+$/.test(f.stock.trim())) throw new Error('Kiekį įveskite sveikuoju skaičiumi.');
     const body = { ...f, ...st, priceCents: euros(f.price), confirm: f.confirm === 'on' },
       isNew = !state.view.id;
-    if (isNew) state.view.id = (await api('POST', '/listings', body)).id;
-    else await api('PATCH', '/listings/' + state.view.id, body);
+    if (isNew) {
+      state.view.id = (await api('POST', '/listings', body)).id;
+      dropDraft();
+      state.view.draft = false;
+    } else await api('PATCH', '/listings/' + state.view.id, body);
     while (state.view.files.length) {
       // įkėlus dalį nuotraukų ir nutrūkus ryšiui, galima tęsti nuo tos pačios vietos
       const x = state.view.files[0];

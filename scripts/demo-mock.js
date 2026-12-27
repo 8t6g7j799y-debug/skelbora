@@ -92,8 +92,13 @@ globalThis.SKELBORA_DEMO = (() => {
     favs: l.favs.size,
   });
   const rate = id => {
-    const r = reviews.filter(x => x.sellerId === id && !x.hidden);
-    return { rating: r.length ? Math.round((r.reduce((a, x) => a + x.rating, 0) / r.length) * 10) / 10 : null, reviewCount: r.length };
+    const of = about => {
+        const r = reviews.filter(x => x.subjectId === id && x.about === about && !x.hidden);
+        return [r.length ? Math.round((r.reduce((a, x) => a + x.rating, 0) / r.length) * 10) / 10 : null, r.length];
+      },
+      [rating, reviewCount] = of('seller'),
+      [buyerRating, buyerReviewCount] = of('buyer');
+    return { rating, reviewCount, buyerRating, buyerReviewCount };
   };
   const closeP = (l, detail, except) =>
     orders
@@ -284,6 +289,22 @@ globalThis.SKELBORA_DEMO = (() => {
     rating: rate(s.id).rating,
   });
   const R = [
+    [
+      'GET',
+      /^\/listing-hint$/,
+      (_, b, p) => {
+        const ws = fold(p.get('title') ?? '')
+            .split(/\s+/)
+            .filter(w => w.length > 2)
+            .map(w => w.slice(0, Math.max(3, Math.min(6, w.length - 2)))),
+          hit = ws.length
+            ? listings.filter(
+                l => ['active', 'reserved', 'sold'].includes(l.status) && ws.filter(w => fold(l.title).includes(w)).length >= ws.length / 2,
+              )
+            : [];
+        return { category: !p.get('category') && hit.length ? hit[0].category : null, price: null };
+      },
+    ],
     [
       'GET',
       /^\/suggest$/,
@@ -890,7 +911,7 @@ globalThis.SKELBORA_DEMO = (() => {
       /^\/users\/(\w+)$/,
       id => ({
         user: { ...U(id), away: !!U(id).awaySince, ...rate(id), blocked: blocks.some(b => b[0] === cur && b[1] === id) },
-        reviews: reviews.filter(r => r.sellerId === id && !r.hidden).map(r => ({ ...r, author: U(r.by).name })),
+        reviews: reviews.filter(r => r.subjectId === id && !r.hidden).map(r => ({ ...r, author: U(r.by).name })),
       }),
     ],
     [
@@ -1093,7 +1114,9 @@ globalThis.SKELBORA_DEMO = (() => {
             otherPhone: deal ? U(v.otherId).phone : '',
             actions: allowedActions(o, v.side),
             events: o.events.map(e => ({ ...e, actor: e.by === cur ? 'Jūs' : e.by === v.otherId ? v.otherName : 'SKELBORA' })),
-            review: reviews.find(r => r.orderId === id),
+            reviews: reviews.filter(r => r.orderId === id && !r.hidden),
+            canReview: o.status === 'completed' && !reviews.some(r => r.orderId === id && r.by === cur),
+            buyerRating: v.side === 'seller' ? { rating: rate(o.buyerId).buyerRating, count: rate(o.buyerId).buyerReviewCount } : undefined,
           },
         };
       },
@@ -1221,18 +1244,21 @@ globalThis.SKELBORA_DEMO = (() => {
       'POST',
       /^\/orders\/(\w+)\/review$/,
       (id, b) => {
-        const o = Or(id);
+        const o = Or(id),
+          about = o.buyerId === cur ? 'seller' : 'buyer',
+          subjectId = o[about + 'Id'];
         reviews.unshift({
           id: uid(),
           orderId: id,
-          sellerId: o.sellerId,
+          about,
+          subjectId,
           by: cur,
           rating: b.rating,
           body: b.text,
           reply: '',
           createdAt: now(),
         });
-        note(o.sellerId, `Naujas atsiliepimas: ${o.title}`, 'uzsakymas/' + id);
+        note(subjectId, `Naujas atsiliepimas: ${o.title}`, 'uzsakymas/' + id);
         return {};
       },
     ],

@@ -24,7 +24,7 @@ async function add(c, id, sender, body, image = null) {
 r.get('/conversations', auth, async (req, res) => {
   const { rows } = await q(
     `SELECT c.id, l.title, l.category, c.last_at AS "lastAt", o.name AS "otherName",
-    (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
+    (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
     m.body AS last, m.sender_id=$1 AS "lastMine",
     m.sender_id<>$1 AND m.created_at > CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END AS unread
     FROM conversations c JOIN listings l ON l.id=c.listing_id

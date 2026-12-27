@@ -25,7 +25,7 @@ r.param('id', uuidParam);
 const COLS = `o.id, o.listing_id AS "listingId", o.title, o.price_cents AS "priceCents", o.quantity, o.status, o.delivery, o.created_at AS "createdAt", o.updated_at AS "updatedAt",
   o.pay_required AS "payRequired", o.status='accepted' AND o.pay_required AND NOT EXISTS (SELECT 1 FROM payments y WHERE y.order_id=o.id AND y.status IN ('paid','release_pending','released')) AS unpaid,
   CASE WHEN o.buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, l.category, p.id AS "otherId", p.name AS "otherName",
-  (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image`;
+  (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image`;
 const FROM = `FROM orders o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id = CASE WHEN o.buyer_id=$1 THEN o.seller_id ELSE o.buyer_id END`;
 export const event = (c, orderId, actorId, status, detail = '') =>
   c.query('INSERT INTO order_events (order_id, actor_id, status, detail) VALUES ($1,$2,$3,$4)', [orderId, actorId, status, detail]);
@@ -269,11 +269,21 @@ r.get('/orders/:id', auth, async (req, res) => {
   o.withdrawn = w?.status === 'declared';
   o.canWithdraw =
     o.side === 'buyer' && !w ? await withdrawInfo({ query: q }, { id: o.id, status: o.status, seller_type: o.sellerType }) : null;
-  const {
-    rows: [review],
-  } = await q('SELECT id, rating, body, reply FROM reviews WHERE order_id=$1', [o.id]);
+  const { rows: reviews } = await q(
+    `SELECT id, about, rating, body, reply FROM reviews WHERE order_id=$1 AND status='visible' ORDER BY about DESC`,
+    [o.id],
+  );
+  o.canReview =
+    o.status === 'completed' && !(await q('SELECT 1 FROM reviews WHERE order_id=$1 AND author_id=$2', [o.id, req.user.id])).rowCount;
+  if (o.side === 'seller')
+    o.buyerRating = (
+      await q(
+        `SELECT round(avg(rating),1)::float AS rating, count(*)::int AS count FROM reviews WHERE subject_id=$1 AND about='buyer' AND status='visible'`,
+        [o.otherId],
+      )
+    ).rows[0];
   o.issue = issueActions({ ...o, single: items.length === 1 }, o.side);
-  res.json({ order: { ...o, items, actions: allowedActions(o, o.side), events, review: review ?? null } });
+  res.json({ order: { ...o, items, actions: allowedActions(o, o.side), events, reviews } });
 });
 r.post('/orders/:id/actions', auth, async (req, res) => {
   const { action } = req.body;
@@ -493,20 +503,22 @@ r.post('/orders/:id/review', auth, async (req, res) => {
   await tx(async c => {
     const {
       rows: [o],
-    } = await c.query(`SELECT * FROM orders WHERE id=$1 AND buyer_id=$2`, [req.params.id, req.user.id]);
+    } = await c.query(`SELECT * FROM orders WHERE id=$1 AND $2 IN (buyer_id, seller_id)`, [req.params.id, req.user.id]);
     if (!o) notFound('Užsakymas nerastas.');
     if (o.status !== 'completed') throw new HttpError(409, 'Įvertinti galima tik užbaigtą užsakymą.');
+    // Pirkėjas vertina pardavėją, pardavėjas – pirkėją.
+    const [subject, about] = o.buyer_id === req.user.id ? [o.seller_id, 'seller'] : [o.buyer_id, 'buyer'];
     const { rowCount } = await c.query(
-      'INSERT INTO reviews (order_id, seller_id, author_id, rating, body) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
-      [o.id, o.seller_id, req.user.id, rating, body],
+      'INSERT INTO reviews (order_id, subject_id, author_id, rating, body, about) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',
+      [o.id, subject, req.user.id, rating, body, about],
     );
     if (!rowCount) throw new HttpError(409, 'Šį užsakymą jau įvertinote.');
-    await notify(c, o.seller_id, `Naujas atsiliepimas: ${o.title}`, `uzsakymas/${o.id}`);
+    await notify(c, subject, `Naujas atsiliepimas: ${o.title}`, `uzsakymas/${o.id}`);
   });
   res.status(201).json({});
 });
 r.post('/reviews/:id/reply', auth, async (req, res) => {
-  const { rowCount } = await q('UPDATE reviews SET reply=$3 WHERE id=$1 AND seller_id=$2', [
+  const { rowCount } = await q('UPDATE reviews SET reply=$3 WHERE id=$1 AND subject_id=$2', [
     req.params.id,
     req.user.id,
     text(req.body.text, 'atsakymas', 1, 1000),

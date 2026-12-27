@@ -142,6 +142,7 @@ Skelbimų nuotraukos.
 | file | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
 | position | integer | ne |  |
+| thumb | text | taip |  |
 
 ## listing_prices
 
@@ -371,13 +372,14 @@ Atsiliepimai.
 |---|---|---|---|
 | id | uuid | ne |  |
 | order_id | uuid | ne | orders |
-| seller_id | uuid | ne | users |
+| subject_id | uuid | ne | users |
 | author_id | uuid | ne | users |
 | rating | smallint | ne |  |
 | body | text | ne |  |
 | reply | text | ne |  |
 | status | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
+| about | text | ne |  |
 
 ## saved_searches
 

@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-alpha.16 (2026-12-27)
+
+- Sąrašuose rodomos sumažintos nuotraukos. Anksčiau įkeltos sumažinamos automatiškai. Nauja priklausomybė `sharp`; jei ji kompiuteryje neveikia, rodomos pilnos nuotraukos.
+- Įkeliant skelbimą pagal pavadinimą parenkama kategorija ir parodoma, kiek kainuoja panašios prekės (kai jų bent 5 iš bent 3 pardavėjų).
+- Nebaigto skelbimo tekstas išsaugomas naudotojo įrenginyje 14 dienų.
+- Abipusiai atsiliepimai: pardavėjas vertina pirkėją. Pardavėjo ir pirkėjo įvertinimai skaičiuojami atskirai.
+- Nauja migracija `016_thumbs_reviews.sql`.
+
 ## 1.0.0-alpha.15 (2026-12-27)
 
 - Tikrų mokėjimų jungtis „Stripe Connect“ (`PAYMENTS=stripe`). Patikrinta su netikru serveriu, su tikra paskyra dar ne.

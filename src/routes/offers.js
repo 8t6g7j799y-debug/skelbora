@@ -31,7 +31,7 @@ r.get('/offers', auth, async (req, res) => {
   const side = req.query.side === 'seller' ? 'seller' : 'buyer';
   const { rows } = await q(
     `SELECT o.id, o.listing_id AS "listingId", o.amount_cents AS "amountCents", CASE WHEN o.status IN ('pending','countered','accepted') AND o.expires_at < now() THEN 'expired' ELSE o.status END AS status, o.expires_at AS "expiresAt",
-    l.title, l.category, l.price_cents AS "priceCents", p.name AS "otherName", p.id AS "otherId", (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
+    l.title, l.category, l.price_cents AS "priceCents", p.name AS "otherName", p.id AS "otherId", (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
     FROM offers o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id=o.${side === 'seller' ? 'buyer' : 'seller'}_id WHERE o.${side}_id=$1 ORDER BY o.updated_at DESC LIMIT 100`,
     [req.user.id],
   );

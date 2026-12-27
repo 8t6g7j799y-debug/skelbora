@@ -8,7 +8,7 @@ const r = Router();
 r.param('id', uuidParam);
 const COLS = `s.user_id AS id, s.slug, s.name, s.about, s.field, s.website, '/uploads/'||s.logo AS logo, u.city, u.seller_type AS "sellerType",
   (SELECT count(*)::int FROM follows f WHERE f.shop_id=s.user_id) AS followers, (SELECT count(*)::int FROM listings l WHERE l.seller_id=s.user_id AND l.status='active') AS listings,
-  (SELECT round(avg(rating),1)::float FROM reviews WHERE seller_id=s.user_id AND status='visible') AS rating`;
+  (SELECT round(avg(rating),1)::float FROM reviews WHERE subject_id=s.user_id AND about='seller' AND status='visible') AS rating`;
 r.get('/shops', async (req, res) => {
   const args = [],
     where = [`u.status='active'`],
@@ -131,7 +131,7 @@ r.delete('/follows/:id', auth, async (req, res) => {
 r.get('/cart', auth, async (req, res) => {
   const { rows } = await q(
     `SELECT l.id, l.title, l.price_cents AS "priceCents", l.category, l.delivery, l.stock, l.multi, c.quantity, u.id AS "sellerId", u.name AS "sellerName", l.status='active' AND u.status='active' AND l.stock >= c.quantity AS available,
-    (SELECT '/uploads/'||file FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image, (SELECT amount_cents FROM offers o WHERE o.listing_id=l.id AND o.buyer_id=$1 AND o.status='accepted' AND o.expires_at > now()) AS "agreedCents"
+    (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image, (SELECT amount_cents FROM offers o WHERE o.listing_id=l.id AND o.buyer_id=$1 AND o.status='accepted' AND o.expires_at > now()) AS "agreedCents"
     FROM cart_items c JOIN listings l ON l.id=c.listing_id JOIN users u ON u.id=l.seller_id WHERE c.user_id=$1 ORDER BY u.name, u.id, c.created_at`,
     [req.user.id],
   );

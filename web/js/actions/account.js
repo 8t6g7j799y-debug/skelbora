@@ -1,4 +1,5 @@
 // Paskyra, dviejų žingsnių prisijungimas, blokavimas, išsaugotos paieškos.
+import { dropDraft } from '../components/draft.js';
 import { api } from '../api.js';
 import { esc } from '../format.js';
 import { nav, needLogin, render } from '../router.js';
@@ -86,6 +87,7 @@ export default {
   },
   async logout() {
     await api('POST', '/auth/logout', {});
+    dropDraft();
     nav('');
   },
   async resend() {

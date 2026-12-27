@@ -1,4 +1,6 @@
 // Svetainės pradžia: naršyklės įvykiai nukreipiami į veiksmus (actions/) ir formas (forms/).
+import { saveDraft } from './components/draft.js';
+import { hint } from './components/hint.js';
 import A from './actions/index.js';
 import { api } from './api.js';
 import { drawPics, dynFields, formState } from './components/listing-form.js';
@@ -14,6 +16,11 @@ import { toast } from './ui.js';
 
 document.addEventListener('input', e => {
   if (e.target.hasAttribute('data-suggest')) suggest(e.target);
+  const f = e.target.form;
+  if (f?.dataset.form === 'listing') {
+    if (state.view.draft) saveDraft(formState(f));
+    if (e.target.name === 'title') hint(f);
+  }
 });
 
 document.addEventListener('focusout', e => {
@@ -80,6 +87,7 @@ document.addEventListener('change', async e => {
     state.view.delivery = st.delivery;
     document.getElementById('dyn').innerHTML = dynFields({ ...st, ...(t.id === 'f-category' && { sub: '', attrs: {} }) });
     document.getElementById(t.id)?.focus();
+    if (['f-category', 'f-sub'].includes(t.id)) hint(t.form, true);
   }
   if (['f-category', 'f-sub'].includes(t.id) && t.closest('.filters')) {
     if (t.id === 'f-category')

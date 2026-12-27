@@ -636,3 +636,103 @@ test('paieška: pasiūlymai, rašybos klaidos ir neseniai žiūrėti', async () 
   );
   assert.deepEqual((await b.get('/listings?ids=blogas')).items, []);
 });
+test('sumažintos nuotraukos: sąraše mažoji, skelbime pilna, trinant dingsta abi', async () => {
+  const { default: sharp } = await import('sharp'),
+    { makeMissingThumbs } = await import('../src/thumbs.js'),
+    { readdirSync, statSync } = await import('node:fs'),
+    dir = process.env.UPLOAD_DIR,
+    // Triukšmo nuotrauka, kad dydžių skirtumas būtų tikras.
+    big = await sharp({
+      create: { width: 1600, height: 1200, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 40 }, background: '#888' },
+    })
+      .jpeg({ quality: 85 })
+      .toBuffer(),
+    s = await user(),
+    l = await s.post('/listings', { ...hintItem('Mėlyna vaza', 1500) });
+  assert.equal(l.status, 201, l.error);
+  const send = buf => s.req('POST', `/listings/${l.id}/images`, buf, 'image/jpeg');
+  const up = await send(big);
+  assert.equal(up.status, 201, up.error);
+  const small = (await s.get('/listings?mine=1')).items[0].image,
+    full = (await s.get('/listings/' + l.id)).listing.images[0].url;
+  assert.notEqual(small, full);
+  const meta = await sharp(path.join(dir, path.basename(small))).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 747, 560]);
+  assert.ok(statSync(path.join(dir, path.basename(small))).size * 3 < big.length);
+  // Sugadinta nuotrauka priimama, tik sąraše rodoma ji pati.
+  const broken = await send(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 7)]));
+  assert.equal(broken.status, 201);
+  // Senesnės nuotraukos sumažinamos vėliau, dingęs failas netrukdo.
+  await q('UPDATE listing_images SET thumb=NULL');
+  await makeMissingThumbs();
+  assert.equal((await q('SELECT 1 FROM listing_images WHERE thumb IS NULL')).rowCount, 0);
+  const file = (await q('SELECT file, thumb FROM listing_images WHERE id=$1', [up.id])).rows[0];
+  assert.equal((await s.req('DELETE', `/listings/${l.id}/images/${up.id}`)).status, 200);
+  const left = readdirSync(dir);
+  assert.ok(!left.includes(file.file) && !left.includes(file.thumb));
+});
+test('patarimas įkeliant: kategorija ir kaina tik kai panašių pakanka', async () => {
+  const me = await user(),
+    ask = (title, x = '') => me.get(`/listing-hint?title=${encodeURIComponent(title)}${x}`);
+  const sellers = [await user(), await user(), await user()];
+  const add = async (i, title, price, x = {}) =>
+    assert.equal((await sellers[i % 3].post('/listings', { ...hintItem(title, price), ...x })).status, 201);
+  for (const [i, p] of [1000, 2000, 3000, 4000].entries()) await add(i, 'Medinė virtuvės kėdė', p);
+  assert.deepEqual((await ask('Virtuvės kėdės')).price, null, 'keturių per mažai');
+  await add(4, 'Virtuvės kėdžių komplektas', 9000);
+  await add(5, 'Virtuvės kėdė dovanai', 0);
+  const r = await ask('Parduodu virtuvines kėdes');
+  assert.equal(r.category, 'namai');
+  assert.deepEqual(r.price, { low: 2000, mid: 3000, high: 4000, n: 5 }, 'dovanojami kainos nemažina');
+  assert.equal((await ask('virtuvės kėdė', '&category=namai')).category, null, 'pasirinktos kategorijos nesiūlome keisti');
+  assert.equal((await ask('virtuvės kėdė', '&category=sportas')).price, null);
+  assert.deepEqual(await ask('%%% ___'), { status: 200, category: null, price: null });
+  assert.equal((await ask('raketa į mėnulį')).category, null);
+  for (let i = 0; i < 6; i++) assert.equal((await sellers[0].post('/listings', hintItem('Porcelianinis arbatinukas', 5000))).status, 201);
+  assert.equal((await ask('Porcelianinis arbatinukas')).price, null, 'vieno pardavėjo kaina ne rinkos');
+});
+test('atsiliepimai abipusiai: pardavėjas vertina pirkėją, reitingai nesimaišo', async () => {
+  const s = await user('Pardavėja'),
+    b = await user('Pirkėjas'),
+    x = await user(),
+    l = await s.post('/listings', { ...hintItem('Sena radija', 2500), delivery: ['pickup'] }),
+    o = await b.post('/orders', { listingId: l.id, delivery: 'pickup', priceCents: 2500 });
+  assert.equal(o.status, 201, o.error);
+  const act = (c, action) => c.post(`/orders/${o.id}/actions`, { action }),
+    rate = (c, rating) => c.post(`/orders/${o.id}/review`, { rating, text: 'Gerai' }),
+    see = async c => (await c.get('/orders/' + o.id)).order;
+  assert.equal((await act(s, 'accept')).status, 200);
+  assert.equal((await rate(s, 5)).status, 409, 'per anksti');
+  assert.equal((await act(b, 'confirm')).status, 200);
+  assert.equal((await rate(x, 1)).status, 404);
+  assert.deepEqual([(await see(s)).canReview, (await see(b)).canReview], [true, true]);
+  assert.deepEqual((await Promise.all([rate(s, 3), rate(s, 3)])).map(r => r.status).sort(), [201, 409]);
+  assert.equal((await rate(b, 5)).status, 201);
+  const o2 = await see(s);
+  assert.equal(o2.canReview, false);
+  assert.deepEqual(
+    o2.reviews.map(r => [r.about, r.rating]),
+    [
+      ['seller', 5],
+      ['buyer', 3],
+    ],
+  );
+  assert.deepEqual(o2.buyerRating, { rating: 3, count: 1 });
+  assert.equal((await see(b)).buyerRating, undefined);
+  const { user: u, reviews } = await x.get('/users/' + b.id);
+  assert.deepEqual([u.rating, u.reviewCount, u.buyerRating, u.buyerReviewCount], [null, 0, 3, 1]);
+  assert.equal((await s.post(`/reviews/${reviews[0].id}/reply`, { text: 'ne' })).status, 404, 'atsako tik įvertintasis');
+  assert.equal((await b.post(`/reviews/${reviews[0].id}/reply`, { text: 'Ačiū' })).status, 200);
+  assert.equal((await x.get('/users/' + s.id)).user.rating, 5);
+});
+function hintItem(title, priceCents) {
+  return {
+    title,
+    description: 'Tvarkinga, naudota namuose.',
+    priceCents,
+    category: 'namai',
+    condition: 'good',
+    city: 'Vilnius',
+    delivery: ['pickup'],
+  };
+}

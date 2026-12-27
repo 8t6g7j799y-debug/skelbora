@@ -175,7 +175,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
       await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at,
       CASE WHEN buyer_id=$1 OR status IN ('accepted','shipped','disputed','completed') THEN address ELSE '' END AS address FROM orders WHERE $1 IN (buyer_id, seller_id)`),
     messagesSent: await all('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1'),
-    reviewsWritten: await all('SELECT rating, body, created_at FROM reviews WHERE author_id=$1'),
+    reviewsWritten: await all('SELECT about, rating, body, created_at FROM reviews WHERE author_id=$1'),
     favorites: await all('SELECT listing_id, created_at FROM favorites WHERE user_id=$1'),
     savedSearches: await all('SELECT label, query, created_at FROM saved_searches WHERE user_id=$1'),
     appeals: await all('SELECT body, status, resolution, created_at FROM appeals WHERE user_id=$1'),
@@ -212,7 +212,7 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
     );
     if (waits.rowCount) throw new HttpError(409, 'Dar neužbaigti jūsų pinigų pervedimai. Uždarykite paskyrą, kai jie pasieks sąskaitą.');
     const imgs = await c.query(
-      'DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file',
+      'DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file, i.thumb',
       [id],
     );
     await c.query(`UPDATE listings SET status='removed' WHERE seller_id=$1 AND status<>'sold'`, [id]);
@@ -243,7 +243,7 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
       company_name='', company_code='', business_address='', role='user', status='closed' WHERE id=$1`,
       [id],
     );
-    return imgs.rows.map(x => x.file);
+    return imgs.rows.flatMap(x => [x.file, x.thumb]).filter(Boolean);
   });
   await removeFiles([...files, ...logo]);
   await removeFiles(shots, PRIVATE_DIR);
@@ -261,17 +261,18 @@ r.get('/users/:id', async (req, res) => {
   );
   if (!u) notFound('Naudotojas nerastas.');
   const { rows: reviews } = await q(
-    `SELECT r.id, r.rating, r.body, r.reply, r.created_at AS "createdAt", a.name AS author
-    FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.seller_id=$1 AND r.status='visible' ORDER BY r.created_at DESC LIMIT 50`,
+    `SELECT r.id, r.about, r.rating, r.body, r.reply, r.created_at AS "createdAt", a.name AS author
+    FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.subject_id=$1 AND r.status='visible' ORDER BY r.created_at DESC LIMIT 50`,
     [u.id],
   );
   const {
     rows: [s],
-  } = await q(`SELECT round(avg(rating),1)::float AS rating, count(*)::int AS count FROM reviews WHERE seller_id=$1 AND status='visible'`, [
-    u.id,
-  ]);
+  } = await q(
+    `SELECT round(avg(rating) FILTER (WHERE about='seller'),1)::float AS rating, (count(*) FILTER (WHERE about='seller'))::int AS "reviewCount", round(avg(rating) FILTER (WHERE about='buyer'),1)::float AS "buyerRating", (count(*) FILTER (WHERE about='buyer'))::int AS "buyerReviewCount" FROM reviews WHERE subject_id=$1 AND status='visible'`,
+    [u.id],
+  );
   const blocked = !!req.user && (await q('SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2', [req.user.id, u.id])).rowCount > 0;
-  res.json({ user: { ...u, rating: s.rating, reviewCount: s.count, blocked }, reviews });
+  res.json({ user: { ...u, ...s, blocked }, reviews });
 });
 
 r.get('/notifications', auth, async (req, res) => {
