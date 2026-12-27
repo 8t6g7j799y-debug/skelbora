@@ -103,7 +103,7 @@ r.get('/stats', auth, async (req, res) => {
   } = await q(
     `SELECT (SELECT count(*)::int FROM listings WHERE seller_id=$1 AND status='active') AS active, (SELECT coalesce(sum(v.views),0)::int FROM listing_views v JOIN listings l ON l.id=v.listing_id WHERE l.seller_id=$1 AND v.day > current_date - 30) AS views,
     (SELECT count(*)::int FROM conversations WHERE seller_id=$1 AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=conversations.id AND m.created_at > current_date - 29)) AS chats,
-    (SELECT count(*)::int FROM orders WHERE seller_id=$1 AND created_at >= current_date - 29) AS orders, count(*)::int AS sold, coalesce(sum(price_cents),0)::int AS "soldCents" FROM orders o WHERE seller_id=$1 AND status='completed' AND updated_at >= current_date - 29`,
+    (SELECT count(*)::int FROM orders WHERE seller_id=$1 AND created_at >= current_date - 29) AS orders, count(*)::int AS sold, coalesce(sum(price_cents),0)::float AS "soldCents" FROM orders o WHERE seller_id=$1 AND status='completed' AND updated_at >= current_date - 29`,
     me,
   );
   const { rows: days } = await q(

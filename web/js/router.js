@@ -81,6 +81,9 @@ export async function render(keep) {
     document.title = name && h ? `${h.textContent} – SKELBORA` : 'SKELBORA – skelbimai Lietuvoje';
     state.onPage?.();
   } catch (e) {
-    if (my === state.turn) page(empty(esc(e.message), act('retry', 'Bandyti dar kartą') + go('', 'Į pradžią')));
+    if (my === state.turn)
+      page(
+        '<h1 class="sr">Puslapio parodyti nepavyko</h1>' + empty(esc(e.message), act('retry', 'Bandyti dar kartą') + go('', 'Į pradžią')),
+      );
   }
 }

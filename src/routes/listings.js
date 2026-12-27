@@ -256,6 +256,11 @@ r.patch('/listings/:id', auth, async (req, res) => {
       `UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, updated_at=now() WHERE id=$1`,
       [l.id, ...v],
     );
+    // Atpigus iki sutartos ar siūlytos kainos, derybos nebetenka prasmės: perkama už skelbimo kainą.
+    await c.query(
+      `UPDATE offers SET status='expired', updated_at=now() WHERE listing_id=$1 AND status IN ('pending','countered','accepted') AND amount_cents >= $2`,
+      [l.id, v[2]],
+    );
     // Apie bent 5 % kritusią kainą įsiminusiems pranešama ne dažniau kaip kartą per parą.
     if (l.status === 'active' && v[2] <= l.price_cents * 0.95 && !(l.price_notified_at > Date.now() - 864e5)) {
       await c.query('UPDATE listings SET price_notified_at=now() WHERE id=$1', [l.id]);
@@ -274,12 +279,9 @@ r.post('/listings/:id/status', auth, async (req, res) => {
     const l = await own(c, req.params.id, req.user.id);
     if (l.status === 'reserved') throw new HttpError(409, 'Skelbimas rezervuotas. Pirmiausia užbaikite arba atšaukite užsakymą.');
     if (to !== 'removed') {
-      if (to === 'active' && l.stock === 0 && l.multi) throw new HttpError(409, 'Prekių nebeliko. Pirmiausia nurodykite naują kiekį.');
-      const { rowCount } = await c.query(
-        `SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.status='completed'`,
-        [l.id],
-      );
-      if (rowCount && !l.multi) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
+      // Per SKELBORĄ parduotos ar pirkėjui paliktos prekės likutis visada lygus nuliui.
+      if (l.stock === 0 && l.multi && to === 'active') throw new HttpError(409, 'Prekių nebeliko. Pirmiausia nurodykite naują kiekį.');
+      if (l.stock === 0 && !l.multi) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
     }
     await c.query(
       `UPDATE listings SET status=$2, away=false, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`,

@@ -101,7 +101,7 @@ r.get('/skelbimas/:id', async (req, res) => {
     rows: [l],
   } = isUuid(req.params.id)
     ? await q(
-        `SELECT l.*, u.name AS seller, u.seller_type, (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images WHERE listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
+        `SELECT l.*, u.name AS seller, u.seller_type, (SELECT '/uploads/'||file FROM listing_images WHERE listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
     FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1 AND l.status IN ('active','reserved','sold') AND u.status='active'`,
         [req.params.id],
       )

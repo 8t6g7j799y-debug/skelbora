@@ -22,7 +22,7 @@ self.addEventListener('push', e => {
     (async () => {
       const open = await self.clients.matchAll({ type: 'window' });
       // Žmogus jau žiūri būtent į tą puslapį: ten naujiena atsirado pati.
-      if (open.some(c => c.focused && new URL(c.url).pathname === '/' + link)) return;
+      if (open.some(c => c.focused && c.url === new URL('/' + link, self.location.origin).href)) return;
       await self.registration.showNotification('SKELBORA', {
         body: String(d.body ?? 'Turite naujieną.'),
         icon: '/icon-192.png',
@@ -43,7 +43,7 @@ self.addEventListener('notificationclick', e => {
       const [c] = await self.clients.matchAll({ type: 'window' });
       if (!c) return self.clients.openWindow(url.href);
       await c.focus();
-      c.postMessage({ go: url.pathname.slice(1) });
+      c.postMessage({ go: (url.pathname + url.search).slice(1) });
     })(),
   );
 });

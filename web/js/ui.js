@@ -109,6 +109,12 @@ export function badges() {
   else navigator.clearAppBadge?.().catch(() => {});
 }
 
+/** Mygtukas „Rodyti daugiau“. draw nupiešia vieną įrašą, url – tas pats sąrašas be puslapio numerio. */
+export function moreBtn(d, url, draw) {
+  state.view.more = { url, draw, page: 1, pages: d.pages };
+  return d.pages > 1 ? `<div>${act('more', 'Rodyti daugiau', 'b alt')}</div>` : '';
+}
+
 export const page = (html, cls = '') => shell(`<div class="w stack ${cls}">${html}</div>`);
 
 export const logo = s => `<span class="logoimg">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : art(s.field)}</span>`;

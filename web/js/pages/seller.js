@@ -3,14 +3,17 @@ import { api, features } from '../api.js';
 import { day, esc, eur, when } from '../format.js';
 import { CONFIRM, IMPORT_MAX, LISTING_STATUS, PAYMENT_STATUS } from '../shared.js';
 import { DEMO, state } from '../state.js';
-import { TEST, act, empty, go, page, pic } from '../ui.js';
+import { TEST, act, empty, go, moreBtn, page, pic } from '../ui.js';
+
+const mineRow = l =>
+  `<div class="li">${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div>${eur(l.priceCents)}</div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div></div><span class="tag">${l.away && l.status === 'hidden' ? 'Atostogos' : LISTING_STATUS[l.status]}</span></div>`;
 
 export default {
   async mano() {
     const d = await api('GET', '/listings?mine=1');
     return () =>
       page(
-        `<div class="row sp"><h1>Mano skelbimai</h1><div class="row">${state.me.sellerType === 'private' ? '' : go('importas', 'Įkelti iš lentelės', 'b alt')}${go('ikelti', 'Įdėti skelbimą', 'b')}</div></div><section class="buy row sp"><div><b>${state.me.awaySince ? `Atostogaujate nuo ${day(state.me.awaySince)}` : 'Atostogų režimas'}</b><p class="small">${state.me.awaySince ? 'Skelbimai laikinai paslėpti.' : 'Išvykstate? Vienu paspaudimu paslėpkite skelbimus, o grįžę vėl juos parodykite.'}</p></div>${act('away', state.me.awaySince ? 'Grįžau, rodyti skelbimus' : 'Išvykstu', state.me.awaySince ? 'b' : 'b alt', `data-on="${state.me.awaySince ? '' : 1}"`)}</section>${d.items.length ? `<div class="list">${d.items.map(l => `<div class="li">${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div>${eur(l.priceCents)}</div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div></div><span class="tag">${l.away && l.status === 'hidden' ? 'Atostogos' : LISTING_STATUS[l.status]}</span></div>`).join('')}</div>` : empty('Skelbimų dar neturite.', '', 'hobis')}`,
+        `<div class="row sp"><h1>Mano skelbimai</h1><div class="row">${state.me.sellerType === 'private' ? '' : go('importas', 'Įkelti iš lentelės', 'b alt')}${go('ikelti', 'Įdėti skelbimą', 'b')}</div></div><section class="buy row sp"><div><b>${state.me.awaySince ? `Atostogaujate nuo ${day(state.me.awaySince)}` : 'Atostogų režimas'}</b><p class="small">${state.me.awaySince ? 'Skelbimai laikinai paslėpti.' : 'Išvykstate? Vienu paspaudimu paslėpkite skelbimus, o grįžę vėl juos parodykite.'}</p></div>${act('away', state.me.awaySince ? 'Grįžau, rodyti skelbimus' : 'Išvykstu', state.me.awaySince ? 'b' : 'b alt', `data-on="${state.me.awaySince ? '' : 1}"`)}</section>${d.items.length ? `<div class="list" id="results">${d.items.map(mineRow).join('')}</div>${moreBtn(d, '/listings?mine=1', mineRow)}` : empty('Skelbimų dar neturite.', '', 'hobis')}`,
       );
   },
   async balansas() {

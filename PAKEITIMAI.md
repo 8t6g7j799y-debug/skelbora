@@ -1,5 +1,18 @@
 # Pakeitimai
 
+## 1.0.0-alpha.19 (2026-12-27)
+
+Klaidų paieška. Kiekviena pataisyta klaida turi testą (`test/bugs.test.js`):
+
+- Atsisakius sutarties prekė likdavo amžinai rezervuota. Dabar grįžta pardavėjui, ir jis gali ją vėl aktyvinti.
+- Parduotos prekės skelbimą kai kuriais atvejais buvo galima aktyvinti su nuliniu likučiu.
+- Atpigus prekei, anksčiau sutarta didesnė kaina likdavo galioti. Dabar tokie pasiūlymai baigiasi.
+- „Mano skelbimai“, įsiminti ir pardavėjo skelbimai rodė tik pirmus 24, užsakymai – 100. Atsirado „Rodyti daugiau“.
+- Statistika sugesdavo, kai pardavimų suma viršydavo 21 mln. €.
+- Paspaudus pranešimą telefone, dingdavo paieškos filtrai. Apie sutarties atsisakymą pardavėjui telefone nepranešdavo.
+- Dalijantis skelbimu socialiniuose tinkluose vėl rodoma pilno dydžio nuotrauka.
+- Pardavėjui, turinčiam kelis vienetus, primenama padidinti kiekį, kai prekė grąžinama.
+
 ## 1.0.0-alpha.18 (2026-12-27)
 
 - Žinutės, užsakymų būsenos ir skaičiukai atsinaujina iš karto, puslapio perkrauti nereikia.

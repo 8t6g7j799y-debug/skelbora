@@ -14,7 +14,7 @@ import {
   partialFee,
   addWorkDays,
 } from '../../web/js/shared.js';
-import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, notify, verified, checkBlock } from '../lib.js';
+import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, notify, verified, checkBlock, pageOf } from '../lib.js';
 import { closePending } from './listings.js';
 import { agreed } from './offers.js';
 import { payments, courier, FEE } from '../providers/index.js';
@@ -27,6 +27,7 @@ const COLS = `o.id, o.listing_id AS "listingId", o.title, o.price_cents AS "pric
   CASE WHEN o.buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, l.category, p.id AS "otherId", p.name AS "otherName",
   (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image`;
 const FROM = `FROM orders o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id = CASE WHEN o.buyer_id=$1 THEN o.seller_id ELSE o.buyer_id END`;
+const PER = 50;
 export const event = (c, orderId, actorId, status, detail = '') =>
   c.query('INSERT INTO order_events (order_id, actor_id, status, detail) VALUES ($1,$2,$3,$4)', [orderId, actorId, status, detail]);
 
@@ -61,7 +62,17 @@ const release = async (c, items) => {
 /** Pas pardavėją grįžusią prekę jis patikrina ir aktyvina pats. */
 export async function takeBack(c, items, order) {
   for (const { listing, quantity } of items) {
-    if (listing.status !== 'reserved') continue;
+    if (!['reserved', 'sold'].includes(listing.status) || listing.stock > 0) {
+      // Likusios prekės tebeparduodamos: nepatikrinto grąžinto kiekio patys nepridedame, tik primename.
+      if (listing.multi && listing.status !== 'removed')
+        await notify(
+          c,
+          listing.seller_id,
+          `Jums grąžinta ${quantity} vnt.: ${listing.title}. Jei prekė tvarkinga, padidinkite skelbimo kiekį.`,
+          `skelbimas/${listing.id}`,
+        );
+      continue;
+    }
     await c.query(`UPDATE listings SET stock=stock+$2, status='hidden' WHERE id=$1`, [listing.id, quantity]);
     await closePending(c, listing, null, `Nebeparduodama: ${listing.title}`, order.id);
   }
@@ -95,7 +106,14 @@ export async function finishListings(c, items, order) {
 }
 r.get('/orders', auth, async (req, res) => {
   const side = req.query.side === 'seller' ? 'seller_id' : 'buyer_id';
-  res.json({ items: (await q(`SELECT ${COLS} ${FROM} WHERE o.${side}=$1 ORDER BY o.updated_at DESC LIMIT 100`, [req.user.id])).rows });
+  const page = pageOf(req.query.page),
+    [{ rows }, count] = await Promise.all([
+      q(`SELECT ${COLS} ${FROM} WHERE o.${side}=$1 ORDER BY o.updated_at DESC, o.id LIMIT ${PER} OFFSET ${(page - 1) * PER}`, [
+        req.user.id,
+      ]),
+      q(`SELECT count(*)::int AS n FROM orders WHERE ${side}=$1`, [req.user.id]),
+    ]);
+  res.json({ items: rows, page, pages: Math.ceil(count.rows[0].n / PER) });
 });
 const itemError = (status, message, listingId) => Object.assign(new HttpError(status, message), { listingId });
 /** Sukuria vieną užklausą vienam pardavėjui. Kainos visada paimamos iš bazės: skelbimo arba sutartos derybose. */
@@ -468,24 +486,21 @@ r.post('/orders/:id/withdraw', auth, limit(20, 60), async (req, res) => {
       'Pirkėjas atsisakė sutarties',
       `Sveiki, ${s.name},\n\npirkėjas atsisakė sutarties. Gavę grąžintą prekę, užsakyme pažymėkite, kad pinigai grąžinti.\n\n${body}`,
     );
-    await c.query('INSERT INTO notifications (user_id, body, link) VALUES ($1,$2,$3)', [
-      s.id,
-      `Pirkėjas atsisakė sutarties: ${o.title}`,
-      `uzsakymas/${o.id}`,
-    ]);
+    await notify(c, s.id, `Pirkėjas atsisakė sutarties: ${o.title}`, `uzsakymas/${o.id}`, false); // laiškas jau išsiųstas aukščiau
   });
   res.status(201).json({});
 });
 /** Pardavėjas gavo prekę atgal. Dar laikomi pinigai grąžinami automatiškai, jau pervestus pardavėjas grąžina pats. */
 r.post('/orders/:id/withdraw/settle', auth, async (req, res) => {
   await tx(async c => {
-    const { order: o } = await lockOrder(c, req.params.id);
+    const { items, order: o } = await lockOrder(c, req.params.id);
     if (o.seller_id !== req.user.id) notFound('Užsakymas nerastas.');
     const { rowCount } = await c.query(
       `UPDATE withdrawals SET status='settled', settled_at=now() WHERE order_id=$1 AND status='declared'`,
       [o.id],
     );
     if (!rowCount) throw new HttpError(409, 'Atviro sutarties atsisakymo nėra.');
+    await takeBack(c, items, o);
     if (['shipped', 'disputed'].includes(o.status)) {
       await c.query(`UPDATE orders SET status='resolved_buyer', updated_at=now() WHERE id=$1`, [o.id]);
       await settle(c, o, 'resolved_buyer');

@@ -3,7 +3,7 @@ import { api, features } from '../api.js';
 import { day, esc, eur, stars, when } from '../format.js';
 import { DELIVERY, EVENTS, PAYMENT_STATUS, partialFee } from '../shared.js';
 import { DEMO, H, state } from '../state.js';
-import { TEST, act, empty, go, page, pic, tone } from '../ui.js';
+import { TEST, act, empty, go, moreBtn, page, pic, tone } from '../ui.js';
 
 /** Pervedus rodoma tai, ką gauna pardavėjas, o ne visa pirkėjo sumokėta suma. */
 const toSeller = o =>
@@ -13,11 +13,13 @@ const partialBack = o => partialFee(o.partialCents, o.priceCents, o.protectionCe
 export default {
   async uzsakymai(_, sp) {
     const side = sp.get('side') === 'seller' ? 'seller' : 'buyer',
-      d = await api('GET', '/orders?side=' + side);
+      d = await api('GET', '/orders?side=' + side),
+      row = o =>
+        `<a class="li" href="${H}uzsakymas/${o.id}" data-go="uzsakymas/${o.id}">${pic(o)}<div><b>${esc(o.title)}</b><div>${eur(o.priceCents)}${o.quantity > 1 ? `, ${o.quantity} vnt.` : ''}</div><div class="mute small">${side === 'buyer' ? 'Pardavėjas' : 'Pirkėjas'}: ${esc(o.otherName)}</div></div>${tone(o.status, o.unpaid, o.payRequired)}</a>`;
     return () =>
       page(
         `<h1>Užsakymai</h1><nav class="seg" aria-label="Užsakymų rūšis"><a href="${H}uzsakymai" data-go="uzsakymai"${side === 'buyer' ? ' aria-current="page"' : ''}>Perku</a><a href="${H}uzsakymai?side=seller" data-go="uzsakymai?side=seller"${side === 'seller' ? ' aria-current="page"' : ''}>Parduodu</a></nav>
-      ${d.items.length ? `<div class="list">${d.items.map(o => `<a class="li" href="${H}uzsakymas/${o.id}" data-go="uzsakymas/${o.id}">${pic(o)}<div><b>${esc(o.title)}</b><div>${eur(o.priceCents)}${o.quantity > 1 ? `, ${o.quantity} vnt.` : ''}</div><div class="mute small">${side === 'buyer' ? 'Pardavėjas' : 'Pirkėjas'}: ${esc(o.otherName)}</div></div>${tone(o.status, o.unpaid, o.payRequired)}</a>`).join('')}</div>` : empty(side === 'buyer' ? 'Pirkimų dar neturite.' : 'Pirkimo užklausų dar negavote.', side === 'buyer' ? go('paieska', 'Naršyti skelbimus', 'b') : go('ikelti', 'Įdėti skelbimą', 'b'), 'elektronika')}`,
+      ${d.items.length ? `<div class="list" id="results">${d.items.map(row).join('')}</div>${moreBtn(d, '/orders?side=' + side, row)}` : empty(side === 'buyer' ? 'Pirkimų dar neturite.' : 'Pirkimo užklausų dar negavote.', side === 'buyer' ? go('paieska', 'Naršyti skelbimus', 'b') : go('ikelti', 'Įdėti skelbimą', 'b'), 'elektronika')}`,
         'narrow',
       );
   },

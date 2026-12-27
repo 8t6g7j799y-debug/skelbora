@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { text, CATEGORIES } from '../../web/js/shared.js';
-import { HttpError, bad, notFound, auth, limit, uuidParam, checkPassword } from '../lib.js';
+import { HttpError, bad, notFound, auth, limit, uuidParam, checkPassword, sharedLimit } from '../lib.js';
 import { FILTER_KEYS } from '../search.js';
 const r = Router();
 r.param('id', uuidParam);
@@ -95,7 +95,7 @@ r.post('/listings/:id/appeal', auth, limit(10, 60), async (req, res) => {
   res.status(201).json({});
 });
 /** Apribota paskyra prisijungti negali, todėl tapatybė patvirtinama slaptažodžiu. */
-r.post('/appeals/account', limit(10, 60), async (req, res) => {
+r.post('/appeals/account', sharedLimit('appeal', 10, 60), async (req, res) => {
   const body = text(req.body.text, 'Apeliacija', 10, 2000);
   const {
     rows: [u],

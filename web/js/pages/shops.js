@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { day, esc, opts, stars } from '../format.js';
 import { CATEGORIES, SELLER_TYPES } from '../shared.js';
 import { H, state } from '../state.js';
-import { act, card, empty, field, go, logo, page } from '../ui.js';
+import { act, card, empty, field, go, logo, moreBtn, page } from '../ui.js';
 
 export default {
   async pardavejas(id) {
@@ -11,7 +11,7 @@ export default {
       u = d.user;
     return () =>
       page(`<h1>${esc(u.name)}</h1><p><span class="tag">${SELLER_TYPES[u.sellerType]}</span> ${esc(u.city)}</p>${u.sellerType === 'company' ? `<p>${esc(u.companyName)}, įmonės kodas ${esc(u.companyCode)} <span class="mute">(nurodė pardavėjas, netikrinta)</span></p>` : ''}<p class="mute">Narys nuo ${day(u.createdAt)}</p>${u.away ? '<p><span class="tag">Atostogauja</span> Dalis skelbimų laikinai paslėpta.</p>' : ''}
-      <h2>Skelbimai</h2>${ls.items.length ? `<div class="grid">${ls.items.map(card).join('')}</div>` : '<p class="mute">Aktyvių skelbimų nėra.</p>'}
+      <h2>Skelbimai</h2>${ls.items.length ? `<div class="grid" id="results">${ls.items.map(card).join('')}</div>${moreBtn(ls, '/listings?seller=' + id, card)}` : '<p class="mute">Aktyvių skelbimų nėra.</p>'}
       <h2>Atsiliepimai</h2>${u.rating ? `<p>${stars(u.rating)} ${u.rating} iš 5, atsiliepimų: ${u.reviewCount}</p>` : u.buyerRating ? '' : '<p class="mute">Atsiliepimų dar nėra.</p>'}${u.buyerRating ? `<p>Kaip pirkėjas: ${stars(u.buyerRating)} ${u.buyerRating} iš 5, atsiliepimų: ${u.buyerReviewCount}</p>` : ''}<div class="list">${d.reviews.map(r => `<div class="li plain"><div>${stars(r.rating)} <b>${esc(r.author)}</b>${r.about === 'buyer' ? ' <span class="tag">kaip pirkėją</span>' : ''} <span class="mute small">${day(r.createdAt)}</span><p class="pre">${esc(r.body)}</p>${r.reply ? `<p class="mute pre">Atsakymas: ${esc(r.reply)}</p>` : ''}</div>${state.me?.role === 'admin' ? act('adm-review', 'Paslėpti', 'b red', `data-id="${r.id}"`) : ''}</div>`).join('')}</div>
       ${state.me?.id === u.id ? '' : `<div class="row">${act('report', 'Pranešti apie naudotoją', 'b alt', `data-user="${u.id}"`)}${act('block', u.blocked ? 'Atblokuoti' : 'Blokuoti', 'b alt', `data-id="${u.id}" data-on="${u.blocked ? '' : 1}"`)}</div>`}`);
   },
@@ -27,7 +27,7 @@ export default {
       [ls, u] = await Promise.all([api('GET', '/listings?seller=' + s.id), api('GET', '/users/' + s.id)]);
     return () =>
       page(`<div class="shead">${logo(s)}<div class="stack" style="gap:8px"><h1>${esc(s.name)}</h1><p><span class="tag">${SELLER_TYPES[s.sellerType]}</span> ${esc(s.city)}. Sekėjų: ${s.followers}</p>${s.companyName ? `<p class="small mute">${esc(s.companyName)}, įmonės kodas ${esc(s.companyCode)} (nurodė pardavėjas, netikrinta)</p>` : ''}<div class="row">${s.own ? go('mano-parduotuve', 'Redaguoti', 'b') : act('follow', s.following ? 'Nebesekti' : 'Sekti', s.following ? 'b alt' : 'b', `data-id="${s.id}" data-on="${s.following ? '' : 1}"`)}${go('pardavejas/' + s.id, 'Pardavėjo profilis', 'b alt')}</div></div></div>
-      <p class="pre">${esc(s.about)}</p>${s.website ? `<p><a href="${esc(s.website)}" target="_blank" rel="nofollow ugc noopener">${esc(s.website.replace(/^https?:\/\/|\/$/g, ''))}</a></p>` : ''}<h2>Prekės</h2>${ls.items.length ? `<div class="grid">${ls.items.map(card).join('')}</div>` : '<p class="mute">Aktyvių skelbimų nėra.</p>'}<h2>Atsiliepimai</h2>${u.user.rating ? `<p>${stars(u.user.rating)} ${u.user.rating} iš 5 (${u.user.reviewCount})</p>` : '<p class="mute">Atsiliepimų dar nėra.</p>'}`);
+      <p class="pre">${esc(s.about)}</p>${s.website ? `<p><a href="${esc(s.website)}" target="_blank" rel="nofollow ugc noopener">${esc(s.website.replace(/^https?:\/\/|\/$/g, ''))}</a></p>` : ''}<h2>Prekės</h2>${ls.items.length ? `<div class="grid" id="results">${ls.items.map(card).join('')}</div>${moreBtn(ls, '/listings?seller=' + s.id, card)}` : '<p class="mute">Aktyvių skelbimų nėra.</p>'}<h2>Atsiliepimai</h2>${u.user.rating ? `<p>${stars(u.user.rating)} ${u.user.rating} iš 5 (${u.user.reviewCount})</p>` : '<p class="mute">Atsiliepimų dar nėra.</p>'}`);
   },
   async 'mano-parduotuve'() {
     const { shop: s } = await api('GET', '/me/shop');

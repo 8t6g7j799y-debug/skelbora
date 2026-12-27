@@ -5,7 +5,7 @@ import { esc } from '../format.js';
 import { nav, needLogin, render } from '../router.js';
 import { REPORT_REASONS } from '../shared.js';
 import { root, state } from '../state.js';
-import { area, ask, card, toast } from '../ui.js';
+import { area, ask, toast } from '../ui.js';
 
 export default {
   retry: () => render(),
@@ -19,11 +19,12 @@ export default {
     b.ariaLabel = b.ariaLabel.replace(/, įsiminė \d+$/, '') + (n ? `, įsiminė ${n}` : '');
   },
   async more(b) {
-    const sp = new URLSearchParams(state.view.sp);
-    sp.set('page', ++state.view.page);
-    const d = await api('GET', '/listings?' + sp);
-    document.getElementById('results').insertAdjacentHTML('beforeend', d.items.map(card).join(''));
-    if (state.view.page >= d.pages) b.remove();
+    const m = state.view.more,
+      d = await api('GET', `${m.url}&page=${m.page + 1}`);
+    if (m !== state.view.more) return;
+    m.page++;
+    document.getElementById('results').insertAdjacentHTML('beforeend', d.items.map(m.draw).join(''));
+    if (m.page >= d.pages) b.remove();
   },
   async share() {
     const { l } = state.view,

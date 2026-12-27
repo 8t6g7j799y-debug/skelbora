@@ -1,0 +1,177 @@
+// Rastos ir ištaisytos klaidos: kiekviena turi testą, kad negrįžtų.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+const url = process.env.TEST_DATABASE_URL;
+if (!url || !new URL(url).pathname.includes('test')) throw new Error('Reikia TEST_DATABASE_URL su „test“ pavadinime.');
+const root = mkdtempSync(path.join(tmpdir(), 'skelbora-'));
+Object.assign(process.env, {
+  DATABASE_URL: url,
+  UPLOAD_DIR: path.join(root, 'up'),
+  RATE_LIMIT: 'off',
+  NODE_ENV: 'test',
+  PUBLIC_ORIGIN: '',
+  PAYMENTS: 'sandbox',
+  COURIER: 'sandbox',
+});
+const { pool, q } = await import('../src/db.js'),
+  { migrate } = await import('../src/migrate.js'),
+  { app } = await import('../src/app.js'),
+  { hashPassword } = await import('../src/lib.js');
+let server,
+  base,
+  hash,
+  n = 0;
+async function user(type = 'private') {
+  const email = `x${++n}@example.com`,
+    {
+      rows: [u],
+    } = await q(
+      `INSERT INTO users (email, password_hash, name, city, seller_type, business_address, email_verified_at) VALUES ($1,$2,$3,'Vilnius',$4,'Vilnius, Bandymų g. 1',now()) RETURNING id`,
+      [email, hash, 'Testas ' + n, type],
+    );
+  const c = { id: u.id, cookie: '' };
+  c.req = async (method, p, body) => {
+    const r = await fetch(base + p, {
+        method,
+        headers: { 'x-skelbora': '1', cookie: c.cookie, ...(body && { 'content-type': 'application/json' }) },
+        body: body && JSON.stringify(body),
+      }),
+      k = r.headers.get('set-cookie');
+    if (k) c.cookie = k.split(';')[0];
+    return { status: r.status, ...(await r.json()) };
+  };
+  c.get = p => c.req('GET', p);
+  c.post = (p, b = {}) => c.req('POST', p, b);
+  assert.equal((await c.post('/auth/login', { email, password: 'slaptazodis-1' })).status, 200);
+  return c;
+}
+const item = (x = {}) => ({
+  title: 'Stalinė lempa',
+  description: 'Veikia gerai, balta.',
+  priceCents: 10000,
+  category: 'namai',
+  condition: 'good',
+  city: 'Vilnius',
+  delivery: ['pickup', 'courier'],
+  ...x,
+});
+const act = (c, id, action, x = {}) => c.post(`/orders/${id}/actions`, { action, ...x });
+const listing = async id => (await q('SELECT status, stock FROM listings WHERE id=$1', [id])).rows[0];
+before(async () => {
+  await q('DROP SCHEMA public CASCADE');
+  await q('CREATE SCHEMA public');
+  await migrate(() => {});
+  hash = await hashPassword('slaptazodis-1');
+  server = app.listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://localhost:${server.address().port}/api`;
+});
+after(async () => {
+  server.close();
+  server.closeAllConnections();
+  await pool.end();
+  rmSync(root, { recursive: true });
+});
+
+test('atsisakius sutarties ir grąžinus prekę, skelbimas nelieka amžinai rezervuotas', async () => {
+  const s = await user('company'),
+    b = await user(),
+    l = await s.post('/listings', item()),
+    o = await b.post('/orders', { listingId: l.id, delivery: 'courier', address: 'Vilnius, Bandymų g. 1', priceCents: 10000 }),
+    pid = (await b.post(`/orders/${o.id}/pay`)).url.split('/').pop();
+  await b.post('/sandbox/payments/' + pid, { ok: true });
+  await s.post(`/orders/${o.id}/shipment`);
+  assert.equal((await act(s, o.id, 'ship')).status, 200);
+  assert.equal((await b.post(`/orders/${o.id}/withdraw`, { name: 'Vardas Pavardenis', confirm: true })).status, 201);
+  assert.equal((await s.post(`/orders/${o.id}/withdraw/settle`)).status, 200);
+  assert.deepEqual(await listing(l.id), { status: 'hidden', stock: 1 }, 'pardavėjas prekę gali vėl aktyvinti');
+  assert.equal((await s.post(`/listings/${l.id}/status`, { status: 'active' })).status, 200);
+});
+test('grąžinus pinigus be prekės, skelbimo su nuliniu likučiu aktyvinti negalima', async () => {
+  const s = await user(),
+    b = await user(),
+    l = await s.post('/listings', item()),
+    o = await b.post('/orders', { listingId: l.id, delivery: 'courier', address: 'Vilnius, Bandymų g. 1', priceCents: 10000 }),
+    pid = (await b.post(`/orders/${o.id}/pay`)).url.split('/').pop();
+  await b.post('/sandbox/payments/' + pid, { ok: true });
+  await s.post(`/orders/${o.id}/shipment`);
+  await act(s, o.id, 'ship');
+  await act(b, o.id, 'dispute', { reason: 'Atkeliavo sudužusi' });
+  assert.equal((await s.post(`/orders/${o.id}/issue`, { action: 'refund' })).status, 200);
+  assert.equal((await s.post(`/listings/${l.id}/status`, { status: 'active' })).status, 409);
+  assert.notEqual((await listing(l.id)).status, 'active');
+});
+test('atsisakius jau užbaigto pirkimo, grąžintą prekę galima parduoti iš naujo', async () => {
+  const s = await user('company'),
+    b = await user(),
+    l = await s.post('/listings', item()),
+    many = await s.post('/listings', item({ stock: 5 }));
+  for (const [id, want] of [
+    [l.id, { status: 'hidden', stock: 1 }],
+    [many.id, { status: 'active', stock: 4 }],
+  ]) {
+    const o = await b.post('/orders', { listingId: id, delivery: 'pickup', priceCents: 10000 });
+    await act(s, o.id, 'accept');
+    await act(b, o.id, 'confirm');
+    await b.post(`/orders/${o.id}/withdraw`, { name: 'Vardas Pavardenis', confirm: true });
+    assert.equal((await s.post(`/orders/${o.id}/withdraw/settle`)).status, 200);
+    assert.deepEqual(await listing(id), want);
+  }
+  assert.equal((await s.post(`/listings/${l.id}/status`, { status: 'active' })).status, 200);
+  assert.ok(
+    (await s.get('/notifications')).items.some(x => /Jums grąžinta 1 vnt/.test(x.body)),
+    'apie kiekį primenama',
+  );
+});
+test('atpigus prekei, pirkėjas nemoka brangiau už skelbimo kainą dėl senos sutartos', async () => {
+  const s = await user(),
+    b = await user(),
+    c = await user(),
+    l = await s.post('/listings', item()),
+    offer = async (who, amountCents) => (await who.post(`/listings/${l.id}/offers`, { amountCents })).id,
+    one = await offer(b, 8000);
+  await offer(c, 6000);
+  assert.equal((await s.post(`/offers/${one}/actions`, { action: 'accept' })).status, 200);
+  assert.equal((await s.req('PATCH', '/listings/' + l.id, item({ priceCents: 7000 }))).status, 200);
+  assert.equal((await b.get('/listings/' + l.id)).listing.offer, null);
+  assert.equal((await b.post('/orders', { listingId: l.id, delivery: 'pickup', priceCents: 7000 })).status, 201);
+  assert.equal((await c.get('/listings/' + l.id)).listing.offer.amountCents, 6000, 'mažesnis pasiūlymas lieka galioti');
+});
+test('pardavėjas mato visus savo skelbimus ir užsakymus, ne tik pirmus', async () => {
+  const s = await user(),
+    b = await user();
+  await q(
+    `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery) SELECT $1, 'Prekė '||i, 'Aprašymas prekės', 1000, 'namai', 'good', 'Vilnius', '{pickup}' FROM generate_series(1,60) i`,
+    [s.id],
+  );
+  await q(
+    `INSERT INTO orders (listing_id, buyer_id, seller_id, title, price_cents, delivery, seller_type, status) SELECT id, $2, $1, title, 1000, 'pickup', 'private', 'cancelled' FROM listings, generate_series(1,2) WHERE seller_id=$1`,
+    [s.id, b.id],
+  );
+  const all = async p => {
+    const seen = new Set();
+    for (let page = 1, pages = 1; page <= pages; page++) {
+      const d = await s.get(`${p}&page=${page}`);
+      pages = d.pages;
+      d.items.forEach(x => seen.add(x.id));
+    }
+    return seen.size;
+  };
+  assert.equal(await all('/listings?mine=1'), 60);
+  assert.equal(await all('/orders?side=seller'), 120);
+});
+test('didelės pardavimų sumos statistikos nesugadina', async () => {
+  const s = await user(),
+    b = await user(),
+    l = await s.post('/listings', item());
+  await q(
+    `INSERT INTO orders (listing_id, buyer_id, seller_id, title, price_cents, delivery, seller_type, status) SELECT $1,$2,$3,'Brangu',1000000000,'pickup','private','completed' FROM generate_series(1,3)`,
+    [l.id, b.id, s.id],
+  );
+  const d = await s.get('/stats');
+  assert.equal(d.status, 200);
+  assert.equal(d.totals.soldCents, 3e9);
+});

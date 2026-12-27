@@ -4,14 +4,14 @@ import { canInstall, installed, isIos, pushState } from '../components/device.js
 import { profileFields } from '../components/profile-form.js';
 import { esc, when } from '../format.js';
 import { DEMO, H, state } from '../state.js';
-import { act, card, empty, field, go, page } from '../ui.js';
+import { act, card, empty, field, go, moreBtn, page } from '../ui.js';
 
 export default {
   async megstami() {
     const d = await api('GET', '/listings?fav=1');
     return () =>
       page(
-        `<h1>Įsiminti skelbimai</h1>${d.items.length ? `<div class="grid">${d.items.map(card).join('')}</div>` : empty('Paspauskite širdelę prie skelbimo, ir jis atsiras čia.', go('paieska', 'Naršyti skelbimus', 'b'), 'transportas')}`,
+        `<h1>Įsiminti skelbimai</h1>${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>${moreBtn(d, '/listings?fav=1', card)}` : empty('Paspauskite širdelę prie skelbimo, ir jis atsiras čia.', go('paieska', 'Naršyti skelbimus', 'b'), 'transportas')}`,
       );
   },
   async pranesimai() {

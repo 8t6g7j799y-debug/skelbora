@@ -132,11 +132,11 @@ export const sharedLimit = (name, max, minutes, keyOf) => async (req, res, next)
   const n = await countHit(name, keyOf?.(req) || req.user?.id || req.ip, minutes);
   next(n > max ? new HttpError(429, 'Per daug bandymų. Palaukite kelias minutes.') : undefined);
 };
-export async function notify(c, userId, body, link) {
+export async function notify(c, userId, body, link, mail = true) {
   await c.query('INSERT INTO notifications (user_id, body, link) VALUES ($1,$2,$3)', [userId, body, link]);
   await ping(c, userId, 'note', link);
   await queuePush(c, userId, body, link);
-  await mailUser(c, userId, body, link);
+  if (mail) await mailUser(c, userId, body, link);
 }
 /** Laiškas tik patvirtintu adresu ir tik jei naudotojas jų neišjungė. */
 export async function mailUser(c, userId, body, link) {

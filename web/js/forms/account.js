@@ -24,7 +24,8 @@ export default {
         el.code.focus();
         if (first) return;
       }
-      if (e.suspended) el.querySelector('.err').insertAdjacentHTML('afterend', `<p>${go('apeliacija', 'Pateikti apeliaciją')}</p>`);
+      if (e.suspended && !el.querySelector('[data-go=apeliacija]'))
+        el.querySelector('.err').insertAdjacentHTML('afterend', `<p>${go('apeliacija', 'Pateikti apeliaciją')}</p>`);
       throw e;
     }
     await entered();
