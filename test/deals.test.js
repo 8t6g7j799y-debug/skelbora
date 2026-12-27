@@ -71,3 +71,12 @@ test('statistika skaičiuoja tik savo skelbimus ir nesumuoja to paties lankytojo
   const d = await deal(), y = await user(); const v0 = (await d.s.get('/stats')).totals.views; await y.get(`/listings/${d.listingId}`); await y.get(`/listings/${d.listingId}`); await d.s.get(`/listings/${d.listingId}`);
   const s = await d.s.get('/stats'); assert.equal(s.totals.views, v0 + 1); assert.equal(s.days.length, 30); assert.equal(s.days.at(-1).views, v0 + 1); assert.equal(s.top[0].orders, 1); assert.equal((await y.get('/stats')).totals.views, 0);
 });
+test('recenzija: pas kurjerį esančios siuntos atšaukti negalima, net jei pardavėjas jos nepažymėjo', async () => {
+  const d = await deal(); await d.b.post(`/sandbox/payments/${await d.pay()}`, { ok: true }); await d.s.post(`/orders/${d.id}/shipment`); await hook('courier', { id: 'r1', ref: 'ship_' + d.id, status: 'in_transit' });
+  const o = await d.see(d.b); assert.equal(o.status, 'shipped'); assert.ok(o.tracking); assert.equal((await act(d.b, d.id, 'cancel')).status, 409); assert.equal((await d.ref()).status, 'paid'); assert.equal((await act(d.b, d.id, 'confirm')).status, 200);
+  const c = await deal(); await c.b.post(`/sandbox/payments/${await c.pay()}`, { ok: true }); await c.s.post(`/orders/${c.id}/shipment`); await act(c.b, c.id, 'cancel'); await hook('courier', { id: 'r2', ref: 'ship_' + c.id, status: 'delivered' }); assert.equal((await c.see(c.b)).status, 'cancelled');
+});
+test('recenzija: apribojus pirkėją administratorius gali užbaigti išsiųstą užsakymą', async () => {
+  const d = await deal(), a = await user(); await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]); await d.b.post(`/sandbox/payments/${await d.pay()}`, { ok: true }); assert.equal((await a.post(`/admin/orders/${d.id}/resolve`, { winner: 'seller', reason: 'Dar neišsiųsta' })).status, 409);
+  await d.s.post(`/orders/${d.id}/shipment`); await act(d.s, d.id, 'ship'); await a.post(`/admin/users/${d.b.id}/status`, { status: 'suspended', reason: 'Pažeidimai' }); assert.ok((await a.get('/admin/overview')).stale.some(o => o.id === d.id)); assert.equal((await a.post(`/admin/orders/${d.id}/resolve`, { winner: 'seller', reason: 'Siunta pristatyta' })).status, 200); await P.processPayments(); assert.equal((await d.ref()).status, 'released');
+});

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import QR from 'qrcode';
 import { randomUUID } from 'node:crypto';
-import { q } from '../db.js';
+import { q, tx } from '../db.js';
+import { lockOrder } from './orders.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam } from '../lib.js';
 import { payments, courier, features } from '../providers/index.js';
 import { startPayment, paymentWebhook, courierWebhook, currentPayment, processPayments, PAID } from '../payments.js';
@@ -20,7 +21,11 @@ r.post('/orders/:id/shipment', auth, limit(30, 60), async (req, res) => {
   if (!PAID.includes((await currentPayment({ query: q }, o.id))?.status)) throw new HttpError(409, 'Palaukite, kol pirkėjas apmokės.');
   if (!(await q('SELECT 1 FROM shipments WHERE order_id=$1', [o.id])).rowCount) {
     const s = await courier.create({ key: o.id, order: o });
-    await q('INSERT INTO shipments (order_id, provider, provider_ref, carrier, tracking) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [o.id, courier.name, s.ref, courier.carrier, s.tracking]);
+    await tx(async c => { // kol kvietėme kurjerį, užsakymas galėjo būti atšauktas
+      const { order } = await lockOrder(c, o.id);
+      if (order.status !== 'accepted' || !PAID.includes((await currentPayment(c, o.id))?.status)) throw new HttpError(409, 'Užsakymas ką tik pasikeitė. Atnaujinkite puslapį.');
+      await c.query('INSERT INTO shipments (order_id, provider, provider_ref, carrier, tracking) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [o.id, courier.name, s.ref, courier.carrier, s.tracking]);
+    });
   }
   res.status(201).json({});
 });

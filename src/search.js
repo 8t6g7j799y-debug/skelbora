@@ -3,7 +3,7 @@ import { fold, CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../web/j
 const like = s => s.replace(/[\\%_]/g, '\\$&');
 /** Prideda filtrus į where; reikšmės visada keliauja kaip parametrai per add(). */
 export function filters(p, where, add) {
-  const str = k => (typeof p[k] === 'string' ? p[k].trim().slice(0, 100) : ''), num = k => { const n = Number(str(k)); return str(k) && Number.isFinite(n) && n >= 0 ? n : null; };
+  const str = k => (typeof p[k] === 'string' ? p[k].replaceAll('\0', '').trim().slice(0, 100) : ''), num = k => { const n = Number(str(k)); return str(k) && Number.isFinite(n) && n >= 0 ? n : null; };
   for (const w of fold(str('q')).split(/\s+/).filter(Boolean).slice(0, 8)) where.push(`l.search LIKE ${add(`%${like(w.slice(0, 40))}%`)}`);
   const cat = Object.hasOwn(CATEGORIES, str('category')) ? str('category') : '';
   if (cat) where.push(`l.category=${add(cat)}`);

@@ -284,3 +284,8 @@ test('pagrindinė nuotrauka', async () => {
   const s = await user(), id = await list(s); await s.req('POST', `/listings/${id}/images`, png, 'image/png'); const two = await s.req('POST', `/listings/${id}/images`, png, 'image/png');
   assert.equal((await s.req('PUT', `/listings/${id}/images/${two.id}/main`)).status, 200); assert.equal((await s.get(`/listings/${id}`)).listing.images[0].id, two.id); assert.equal((await s.get('/listings?mine=1')).items[0].image, two.url);
 });
+test('recenzija: slaptažodžio keitimas nutraukia svetimą el. pašto keitimą; 2FA atjungia kitus įrenginius', async () => {
+  const { codeAt, stepNow } = await import('../src/totp.js'), a = await user(), password = 'labai-slaptas-1', g = new Client(); await a.post('/me/email', { email: 'isibrovelis@example.com', password }); const t = await link('isibrovelis@example.com'); await a.post('/me/password', { current: password, password: 'naujas-saugus-3' });
+  assert.equal((await g.post('/auth/email', { token: t })).status, 400); assert.equal((await a.get('/me')).user.email, a.email);
+  await g.post('/auth/login', { email: a.email, password: 'naujas-saugus-3' }); const { secret } = await a.post('/me/2fa/setup', { password: 'naujas-saugus-3' }); await a.post('/me/2fa/enable', { code: codeAt(secret, stepNow()) }); assert.equal((await g.get('/me')).user, null); assert.ok((await a.get('/me')).user);
+});

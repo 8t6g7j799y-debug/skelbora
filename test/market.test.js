@@ -67,3 +67,24 @@ test('parduotuvės: adresas, katalogas, sekimas, logotipas, saugi nuoroda', asyn
   await add(s); await q(`UPDATE follows SET checked_at=now()-interval '2 hours'`); await jobs.checkFollows(); await jobs.checkFollows(); assert.equal((await b.get('/notifications')).items.filter(x => x.body.startsWith('Naujos prekės')).length, 1);
   const site = base.replace('/api', ''); assert.match(await (await fetch(site + '/parduotuve/azuolo-sodas')).text(), /Kitas vardas/); assert.equal((await fetch(site + '/parduotuve/nera')).status, 404); assert.equal((await fetch(site + '/imones')).status, 200);
 });
+test('recenzija: eksportas nerodo adreso iki priėmimo; paskyros uždarymas nesikerta su užsakymu', async () => {
+  const s = await user(), b = await user(), { id } = await add(s, { delivery: ['courier'] }), o = await b.post('/orders', { listingId: id, delivery: 'courier', address: 'Slapta g. 7', priceCents: 10000 }), addr = async c => (await c.get('/me/export')).orders[0].address;
+  assert.equal(await addr(s), ''); assert.equal(await addr(b), 'Slapta g. 7'); await act(s, o.id, 'accept'); assert.equal(await addr(s), 'Slapta g. 7');
+  for (let i = 0; i < 12; i++) { const x = await user(), y = await user(), l = await add(x); await Promise.all([y.req('DELETE', '/me', { password: 'slaptazodis-1' }), buy(y, l.id)]); const z = await user(), m = await add(z), w = await user(); await Promise.all([z.req('DELETE', '/me', { password: 'slaptazodis-1' }), buy(w, m.id)]); }
+  assert.equal((await q(`SELECT count(*)::int AS n FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='pending' AND 'closed' IN (b.status, s.status)`)).rows[0].n, 0);
+});
+test('recenzija: krepšelis ir užsakymo priėmimas vienu metu neužstringa', async () => {
+  for (let i = 0; i < 15; i++) { const s = await user(), b = await user(), { id } = await add(s, { stock: 5 }), o = await buy(b, id); const rs = await Promise.all([act(s, o.id, 'accept'), b.put('/cart/' + id, { quantity: 1 }), b.put('/cart/' + id, { quantity: 2 })]); assert.ok(rs.every(r => r.status === 200), JSON.stringify(rs)); }
+});
+test('recenzija: administratorius pašalina rezervuotą skelbimą; apeliacija parduoto neatgaivina', async () => {
+  const s = await user(), b = await user(), a = await user(); await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]); const { id } = await add(s), o = await buy(b, id), why = { reason: 'Draudžiama prekė' }; await act(s, o.id, 'accept'); assert.equal((await a.post(`/admin/listings/${id}/remove`, why)).status, 200); assert.equal((await b.get(`/listings/${id}`)).status, 404);
+  await act(b, o.id, 'confirm'); assert.equal((await row(id)).status, 'removed'); await s.post(`/listings/${id}/appeal`, { text: 'Prekė buvo leidžiama' }); const ap = (await a.get('/admin/overview')).appeals.find(x => x.listingId === id); await a.post(`/admin/appeals/${ap.id}`, { accepted: true, reason: 'Apsirikome' }); assert.deepEqual(await row(id), { status: 'sold', stock: 0 });
+});
+test('recenzija: keistos reikšmės nesukelia 500 ir nesustabdo darbų', async () => {
+  const b = await user(), s = await user(); for (const p of ['/listings?sort=constructor', '/listings?category=constructor&a_x=1', '/shops?field=constructor']) assert.equal((await b.get(p)).status, 200, p); assert.equal((await b.get('/listings?q=%00')).status, 400); assert.equal((await b.post('/conversations', { listingId: '\0', text: 'a\0b' })).status, 400);
+  assert.ok((await b.post('/searches', { query: 'category=constructor' })).status < 500); assert.ok((await b.post('/searches', { query: 'category=transportas&a_make=%00' })).status < 500);
+  await q(`DELETE FROM saved_searches`); await q(`INSERT INTO saved_searches (user_id, query, label, checked_at) VALUES ($1,'category=darbas&a_period=x','A',now()-interval '2 days'), ($1,'q=ypatingas','B',now()-interval '1 day')`, [b.id]); await add(s, { title: 'Ypatingas suolas' }); await jobs.checkSearches(); assert.equal((await b.get('/notifications')).items.filter(x => x.body.includes('„B“')).length, 1);
+});
+test('recenzija: nutrūkęs DB ryšys serverio neišjungia', async () => {
+  const { tx } = await import('../src/db.js'); await assert.rejects(tx(async c => { const { rows: [p] } = await c.query('SELECT pg_backend_pid() AS id'); await q('SELECT pg_terminate_backend($1)', [p.id]); await new Promise(r => setTimeout(r, 100)); await c.query('SELECT 1'); })); assert.equal((await fetch(base + '/health/ready')).status, 200);
+});

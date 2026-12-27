@@ -7,10 +7,12 @@ export const q = (sql, args) => pool.query(sql, args);
 /** Vykdo fn vienoje transakcijoje; klaidos atveju viskas atšaukiama. */
 export async function tx(fn) {
   const c = await pool.connect();
+  const lost = e => console.error('DB ryšys nutrūko:', e.message); // be šito nutrūkęs ryšys išjungtų visą serverį
+  c.on('error', lost);
   try {
     await c.query('BEGIN');
     const r = await fn(c);
     await c.query('COMMIT');
     return r;
-  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.off('error', lost); c.release(); }
 }

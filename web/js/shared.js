@@ -35,7 +35,7 @@ export const ATTRS = {
   statyba: [brand], grozis: [brand],
   hobis: [], knygos: [{ k: 'author', label: 'Autorius' }, { k: 'lang', label: 'Kalba', options: ['Lietuvių', 'Anglų', 'Rusų', 'Lenkų', 'Vokiečių', 'Kita'] }], gyvunams: [], sodas: [],
 };
-export const attrsFor = (category, sub) => [...(ATTRS[category] ?? []), ...(ATTRS[`${category}/${sub}`] ?? [])];
+export const attrsFor = (category, sub) => [category, `${category}/${sub}`].flatMap(k => (Object.hasOwn(ATTRS, k) ? ATTRS[k] : []));
 export const CONDITIONS = { new: 'Nauja', like_new: 'Kaip nauja', good: 'Gera', used: 'Naudota', parts: 'Dalims ar remontui' };
 export const DELIVERY = { pickup: 'Atsiėmimas vietoje', locker: 'Paštomatas', courier: 'Kurjeris' };
 export const SELLER_TYPES = { private: 'Privatus asmuo', self_employed: 'Individuali veikla', farmer: 'Ūkininkas', company: 'Įmonė' };

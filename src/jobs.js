@@ -17,7 +17,10 @@ export async function checkSearches() {
       if (!s) return false;
       const args = [s.user_id, s.id], where = [`l.status='active'`, `u.status='active'`, 'l.seller_id<>$1', 'l.created_at > (SELECT checked_at FROM saved_searches WHERE id=$2)', 'l.created_at <= now()'];
       filters(Object.fromEntries(new URLSearchParams(s.query)), where, v => `$${args.push(v)}`);
-      const { rows: [n] } = await c.query(`SELECT count(*)::int AS n FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`, args);
+      let n = { n: 0 };
+      await c.query('SAVEPOINT s'); // viena sugadinta paieška negali sustabdyti visų kitų
+      try { n = (await c.query(`SELECT count(*)::int AS n FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`, args)).rows[0]; }
+      catch (e) { console.error(`Išsaugota paieška ${s.id}:`, e.message); await c.query('ROLLBACK TO SAVEPOINT s'); }
       if (n.n) { await notify(c, s.user_id, `Nauji skelbimai pagal paiešką „${s.label}“: ${n.n}`, `paieska?${s.query}`); sent++; }
       await c.query('UPDATE saved_searches SET checked_at=now() WHERE id=$1', [s.id]);
       return true;
@@ -36,7 +39,8 @@ export async function checkFollows() {
 }
 export function startJobs(minutes = 5) {
   let busy = false;
-  const run = async () => { if (busy) return; busy = true; try { while (await expireListings()); await checkSearches(); await checkFollows(); await q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`); await q('DELETE FROM sessions WHERE expires_at < now()'); } catch (e) { console.error('Reguliarūs darbai:', e.message); } finally { busy = false; } };
+  const all = [async () => { while (await expireListings()); }, checkSearches, checkFollows, () => q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`), () => q('DELETE FROM sessions WHERE expires_at < now()')];
+  const run = async () => { if (busy) return; busy = true; for (const job of all) try { await job(); } catch (e) { console.error('Reguliarūs darbai:', e.message); } busy = false; };
   let paying = false; // pinigai ir grąžinimai neturi laukti kitų darbų
   setInterval(async () => { if (paying) return; paying = true; try { await processPayments(); } catch (e) { console.error('Mokėjimai:', e.message); } finally { paying = false; } }, 5000).unref();
   run(); return setInterval(run, minutes * 60e3);

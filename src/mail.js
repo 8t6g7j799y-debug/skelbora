@@ -15,7 +15,7 @@ const KINDS = {
 };
 /** Išsiunčia vienkartinę nuorodą. Vienai paskyrai – ne daugiau kaip 3 per valandą. */
 export async function sendLink(c, user, kind, newEmail = null) {
-  await c.query('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [user.id]);
+  await c.query('SELECT 1 FROM users WHERE id=$1 FOR NO KEY UPDATE', [user.id]);
   const { rows: [n] } = await c.query(`SELECT count(*)::int AS n FROM email_tokens WHERE user_id=$1 AND kind=$2 AND created_at > now() - interval '1 hour'`, [user.id, kind]);
   if (n.n >= 3) return false;
   const k = KINDS[kind], token = randomBytes(32).toString('base64url');

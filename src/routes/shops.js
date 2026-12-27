@@ -60,7 +60,7 @@ r.get('/cart', auth, async (req, res) => {
 r.put('/cart/:id', auth, async (req, res) => {
   const n = req.body.quantity ?? 1; if (!Number.isInteger(n) || n < 1 || n > 999) bad('Kiekis: nuo 1 iki 999.');
   await tx(async c => {
-    await c.query('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [req.user.id]);
+    await c.query('SELECT 1 FROM users WHERE id=$1 FOR NO KEY UPDATE', [req.user.id]);
     const { rows: [l] } = await c.query(`SELECT seller_id, stock, delivery FROM listings WHERE id=$1 AND status='active'`, [req.params.id]);
     if (!l) throw new HttpError(409, 'Skelbimas nebeaktyvus.'); if (l.seller_id === req.user.id) bad('Tai jūsų skelbimas.'); if (l.delivery.includes('contact')) bad('Šį skelbimą aptarkite su autoriumi tiesiogiai.'); if (n > l.stock) throw new HttpError(409, `Pardavėjas turi tik ${l.stock} vnt.`);
     if ((await c.query('SELECT count(*)::int AS n FROM cart_items WHERE user_id=$1 AND listing_id<>$2', [req.user.id, req.params.id])).rows[0].n >= 50) throw new HttpError(409, 'Krepšelyje gali būti iki 50 prekių.');

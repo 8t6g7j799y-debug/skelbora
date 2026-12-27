@@ -76,12 +76,18 @@ export const processPayments = async () => { while (await processNext()); };
 export async function courierWebhook(raw, headers) {
   const e = courier?.parseWebhook(raw, headers); if (!e || !['in_transit', 'delivered'].includes(e.status)) throw new HttpError(400, 'Netinkamas parašas.');
   await tx(async c => {
-    const { rows: [s] } = await c.query('SELECT * FROM shipments WHERE provider=$1 AND provider_ref=$2 FOR UPDATE', [courier.name, e.ref]);
-    if (!s) throw new HttpError(404, 'Siunta nerasta.');
+    const { rows: [k] } = await c.query('SELECT order_id FROM shipments WHERE provider=$1 AND provider_ref=$2', [courier.name, e.ref]);
+    if (!k) throw new HttpError(404, 'Siunta nerasta.');
+    const { order: o } = await lockOrder(c, k.order_id), { rows: [s] } = await c.query('SELECT * FROM shipments WHERE order_id=$1 FOR UPDATE', [k.order_id]);
     if (!(await c.query('INSERT INTO webhook_events (provider, event_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', ['courier-' + courier.name, e.id])).rowCount) return;
     const rank = { created: 0, in_transit: 1, delivered: 2 }; if (rank[e.status] <= rank[s.status]) return; // pranešimai gali ateiti ne iš eilės
     await c.query('UPDATE shipments SET status=$2, updated_at=now() WHERE order_id=$1', [s.order_id, e.status]);
-    const { rows: [o] } = await c.query('SELECT * FROM orders WHERE id=$1', [s.order_id]);
+    // Jei siunta jau pas kurjerį, užsakymas laikomas išsiųstu, net jei pardavėjas pamiršo tai pažymėti: atšaukti nebegalima.
+    if (o.status === 'accepted') {
+      await c.query(`UPDATE orders SET status='shipped', shipping_carrier=$2, tracking_code=$3, updated_at=now() WHERE id=$1`, [o.id, s.carrier, s.tracking]);
+      await event(c, o.id, null, 'shipped', `${s.carrier}, ${s.tracking}`);
+      if (e.status !== 'delivered') await notify(c, o.buyer_id, `Išsiųstas: ${o.title}`, `uzsakymas/${o.id}`);
+    }
     await event(c, o.id, null, e.status);
     if (e.status === 'delivered') await notify(c, o.buyer_id, `Siunta pristatyta: ${o.title}. Patikrinkite prekę ir patvirtinkite gavimą.`, `uzsakymas/${o.id}`);
   });

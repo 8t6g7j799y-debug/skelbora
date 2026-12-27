@@ -30,6 +30,9 @@ app.use((req, res, next) => {
 });
 app.use('/uploads', express.static(UPLOAD_DIR, { index: false, maxAge: '30d', immutable: true, fallthrough: false }));
 
+// PostgreSQL tekste nulinio simbolio nepriima, o normaliam naudotojui jo niekada nereikia.
+const noNul = (req, res, next) => next(/%00/.test(req.url) || (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body) && JSON.stringify(req.body).includes('\\u0000')) ? new HttpError(400, 'Neteisinga užklausa.') : undefined);
+app.use(noNul);
 const api = express.Router();
 // Partnerių pranešimai: vietoj prisijungimo tikrinamas parašas, todėl reikia nepakeisto turinio.
 for (const [p, fn] of [['payments', paymentWebhook], ['courier', courierWebhook]]) api.post('/webhooks/' + p, express.raw({ type: () => true, limit: '50kb' }), async (req, res) => { await fn(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '', req.headers); res.json({}); });
@@ -45,7 +48,7 @@ api.use((req, res, next) => {
 });
 api.get('/health/live', (req, res) => res.json({ ok: true }));
 api.get('/health/ready', async (req, res) => { await q('SELECT 1'); res.json({ ok: true }); });
-api.use(express.json({ limit: '50kb' }), (req, res, next) => { req.body ??= {}; next(); }, loadUser);
+api.use(express.json({ limit: '50kb' }), (req, res, next) => { req.body ??= {}; next(); }, noNul, loadUser);
 api.use(account, listings, messages, orders, security, extras, deals, offers, shops, admin);
 api.use((req, res, next) => next(new HttpError(404, 'Nerasta.')));
 app.use('/api', api);

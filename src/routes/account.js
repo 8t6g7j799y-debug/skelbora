@@ -60,6 +60,7 @@ r.post('/auth/reset', limit(20, 10), async (req, res) => {
     if (!id) bad('Nuoroda nebegalioja arba jau panaudota. Paprašykite naujos.');
     await c.query('UPDATE users SET password_hash=$2, email_verified_at=coalesce(email_verified_at, now()) WHERE id=$1', [id, hash]);
     await c.query('DELETE FROM sessions WHERE user_id=$1', [id]);
+    await c.query('DELETE FROM email_tokens WHERE user_id=$1', [id]);
   });
   res.json({});
 });
@@ -98,6 +99,7 @@ r.post('/me/password', auth, limit(10, 10), async (req, res) => {
   await tx(async c => {
     await c.query('UPDATE users SET password_hash=$2 WHERE id=$1', [req.user.id, hash]);
     await c.query('DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2', [req.user.id, sha(req.token)]);
+    await c.query(`DELETE FROM email_tokens WHERE user_id=$1 AND kind<>'verify'`, [req.user.id]); // įsibrovėlio pradėtas el. pašto keitimas nebegalioja
   });
   res.json({});
 });
@@ -106,7 +108,8 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
   res.attachment('skelbora-mano-duomenys.json').json({
     profile: mine(req.user),
     listings: await all('SELECT id, title, description, price_cents, status, created_at FROM listings WHERE seller_id=$1'),
-    orders: await all('SELECT * FROM orders WHERE $1 IN (buyer_id, seller_id)'),
+    orders: await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at,
+      CASE WHEN buyer_id=$1 OR status IN ('accepted','shipped','disputed','completed') THEN address ELSE '' END AS address FROM orders WHERE $1 IN (buyer_id, seller_id)`),
     messagesSent: await all('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1'),
     reviewsWritten: await all('SELECT rating, body, created_at FROM reviews WHERE author_id=$1'),
     favorites: await all('SELECT listing_id, created_at FROM favorites WHERE user_id=$1'),
@@ -123,7 +126,8 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
   const id = req.user.id;
   let shots = [], logo = [];
   const files = await tx(async c => {
-    await c.query('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [id]);
+    await c.query('SELECT 1 FROM users WHERE id=$1 FOR NO KEY UPDATE', [id]);
+    await c.query('SELECT 1 FROM listings WHERE seller_id=$1 ORDER BY id FOR UPDATE', [id]); // kol tikriname, naujų užsakymų atsirasti negali
     const { rowCount } = await c.query(`SELECT 1 FROM orders WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','accepted','shipped','disputed') LIMIT 1`, [id]);
     if (rowCount) throw new HttpError(409, 'Pirmiausia užbaikite arba atšaukite aktyvius užsakymus.');
     const imgs = await c.query('DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file', [id]);

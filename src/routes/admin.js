@@ -26,7 +26,10 @@ r.get('/admin/overview', async (req, res) => {
   const { rows: log } = await q(`SELECT a.action, a.target, a.reason, a.created_at AS "createdAt", u.name AS admin FROM audit_log a JOIN users u ON u.id=a.admin_id ORDER BY a.id DESC LIMIT 50`);
   const { rows: money } = await q(`SELECT status, count(*)::int AS n, sum(amount_cents)::bigint::float AS sum, sum(fee_cents)::bigint::float AS fees FROM payments GROUP BY status ORDER BY status`);
   const { rows: stuck } = await q(`SELECT id, status, amount_cents AS "amountCents", attempts, last_error AS error FROM payments WHERE status IN ('release_pending','refund_pending') AND attempts > 1 ORDER BY created_at LIMIT 50`);
-  res.json({ money: features.payments ? { rows: money, stuck, test: features.payments.test } : null, counts, reports, disputes, appeals, log });
+  // Išsiųsti, bet užstrigę: apribota kuri nors pusė arba pirkėjas 14 dienų nepatvirtina gavimo.
+  const { rows: stale } = await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.updated_at AS "createdAt", b.name AS buyer, s.name AS seller, b.status<>'active' OR s.status<>'active' AS suspended
+    FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='shipped' AND (o.updated_at < now() - interval '14 days' OR b.status<>'active' OR s.status<>'active') ORDER BY o.updated_at LIMIT 100`);
+  res.json({ stale, money: features.payments ? { rows: money, stuck, test: features.payments.test } : null, counts, reports, disputes, appeals, log });
 });
 r.get('/admin/users', async (req, res) => {
   const s = `%${fold(String(req.query.q ?? '')).slice(0, 60).replace(/[\\%_]/g, '\\$&')}%`;
@@ -51,7 +54,6 @@ r.post('/admin/users/:id/status', async (req, res) => {
 async function removeListing(c, req, id, reason) {
   const { rows: [l] } = await c.query('SELECT * FROM listings WHERE id=$1 FOR UPDATE', [id]);
   if (!l) notFound('Skelbimas nerastas.');
-  if (l.status === 'reserved') throw new HttpError(409, 'Skelbimas turi aktyvų užsakymą. Pirmiausia turi būti užbaigtas užsakymas.');
   if (l.status === 'removed') return;
   await c.query(`UPDATE listings SET status='removed', removal_reason=$2, updated_at=now() WHERE id=$1`, [id, reason]);
   await closePending(c, l, null, 'Skelbimą pašalino administracija');
@@ -75,7 +77,7 @@ r.post('/admin/orders/:id/resolve', async (req, res) => {
   if (!['buyer', 'seller'].includes(winner)) bad('Pasirinkite sprendimą.');
   await tx(async c => {
     const { listing, order } = await lockOrder(c, req.params.id);
-    if (order.status !== 'disputed') throw new HttpError(409, 'Šis ginčas jau išspręstas.');
+    if (!['disputed', 'shipped'].includes(order.status)) throw new HttpError(409, 'Šis užsakymas jau išspręstas.');
     const to = winner === 'buyer' ? 'resolved_buyer' : 'completed';
     await c.query('UPDATE orders SET status=$2, updated_at=now() WHERE id=$1', [order.id, to]);
     if (winner === 'seller') await finishListing(c, listing, order);
@@ -95,7 +97,7 @@ r.post('/admin/appeals/:id', async (req, res) => {
   await tx(async c => {
     const { rows: [a] } = await c.query(`UPDATE appeals SET status=$2, resolution=$3 WHERE id=$1 AND status='open' RETURNING *`, [req.params.id, accepted ? 'accepted' : 'rejected', reason]);
     if (!a) throw new HttpError(409, 'Apeliacija jau išnagrinėta.');
-    if (accepted && a.listing_id) await c.query(`UPDATE listings SET status='active', removal_reason=NULL, expires_at=now() + interval '60 days' WHERE id=$1 AND status='removed'`, [a.listing_id]);
+    if (accepted && a.listing_id) await c.query(`UPDATE listings SET removal_reason=NULL, expires_at=now() + interval '60 days', status=CASE WHEN stock > 0 THEN 'active' WHEN EXISTS (SELECT 1 FROM orders WHERE listing_id=$1 AND status IN ('accepted','shipped','disputed')) THEN 'reserved' ELSE 'sold' END WHERE id=$1 AND status='removed'`, [a.listing_id]);
     if (accepted && !a.listing_id) await c.query(`UPDATE users SET status='active' WHERE id=$1 AND status='suspended'`, [a.user_id]);
     const { rows: [u] } = await c.query('SELECT id, name, email FROM users WHERE id=$1', [a.user_id]), msg = `Apeliacija ${accepted ? 'patenkinta' : 'atmesta'}. Motyvas: ${reason}`;
     if (a.listing_id) await notify(c, u.id, msg, `skelbimas/${a.listing_id}`);

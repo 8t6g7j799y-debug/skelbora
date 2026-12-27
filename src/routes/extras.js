@@ -9,11 +9,11 @@ r.param('id', uuidParam);
 r.get('/searches', auth, async (req, res) => res.json({ items: (await q('SELECT id, query, label FROM saved_searches WHERE user_id=$1 ORDER BY created_at DESC', [req.user.id])).rows }));
 r.post('/searches', auth, limit(30, 60), async (req, res) => {
   const p = Object.fromEntries(new URLSearchParams(text(req.body.query ?? '', 'Paieška', 0, 1000))), sp = new URLSearchParams();
-  for (const k of FILTER_KEYS(p)) if (p[k]?.trim()) sp.set(k, p[k].trim().slice(0, 100));
+  for (const k of FILTER_KEYS(p)) if (p[k]?.replaceAll('\0', '').trim()) sp.set(k, p[k].replaceAll('\0', '').trim().slice(0, 100));
   if (!sp.size) bad('Pirmiausia pasirinkite bent vieną filtrą.');
-  const label = [p.q?.trim(), CATEGORIES[p.category], p.city?.trim(), p.max && `iki ${p.max} €`].filter(Boolean).join(', ').slice(0, 100) || 'Filtruoti skelbimai';
+  const label = [p.q?.trim(), Object.hasOwn(CATEGORIES, p.category ?? '') && CATEGORIES[p.category], p.city?.trim(), p.max && `iki ${p.max} €`].filter(Boolean).join(', ').slice(0, 100) || 'Filtruoti skelbimai';
   await tx(async c => {
-    await c.query('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [req.user.id]);
+    await c.query('SELECT 1 FROM users WHERE id=$1 FOR NO KEY UPDATE', [req.user.id]);
     if ((await c.query('SELECT count(*)::int AS n FROM saved_searches WHERE user_id=$1', [req.user.id])).rows[0].n >= 20) throw new HttpError(409, 'Galima išsaugoti iki 20 paieškų. Ištrinkite nereikalingas.');
     await c.query('INSERT INTO saved_searches (user_id, query, label) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [req.user.id, sp.toString(), label]);
   });

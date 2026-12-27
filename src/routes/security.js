@@ -2,7 +2,7 @@ import { Router } from 'express';
 import QR from 'qrcode';
 import { q, tx } from '../db.js';
 import { text } from '../../web/js/shared.js';
-import { HttpError, bad, auth, limit, checkPassword } from '../lib.js';
+import { HttpError, bad, auth, limit, checkPassword, sha } from '../lib.js';
 import { newSecret, checkCode, newRecoveryCodes } from '../totp.js';
 import { sendLink, useToken, queueMail } from '../mail.js';
 const r = Router(), slow = limit(15, 10);
@@ -17,10 +17,11 @@ r.post('/me/2fa/setup', auth, slow, async (req, res) => {
 });
 r.post('/me/2fa/enable', auth, slow, async (req, res) => {
   const codes = await tx(async c => {
-    const { rows: [u] } = await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [req.user.id]);
+    const { rows: [u] } = await c.query('SELECT * FROM users WHERE id=$1 FOR NO KEY UPDATE', [req.user.id]);
     if (u.totp_enabled) throw new HttpError(409, 'Jau įjungta.');
     if (!/^\s*\d{3}\s?\d{3}\s*$/.test(String(req.body.code)) || !await checkCode(c, u, req.body.code)) bad('Kodas netinka. Patikrinkite, ar telefono laikas nustatytas automatiškai.');
     await c.query('UPDATE users SET totp_enabled=true WHERE id=$1', [u.id]);
+    await c.query('DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2', [u.id, sha(req.token)]); // kiti įrenginiai turės prisijungti su kodu
     await queueMail(c, u, 'Įjungtas dviejų žingsnių prisijungimas', `Sveiki, ${u.name},\n\njūsų paskyroje įjungtas dviejų žingsnių prisijungimas. Jei tai ne jūs, nedelsdami pakeiskite slaptažodį.`);
     return newRecoveryCodes(c, u.id);
   });

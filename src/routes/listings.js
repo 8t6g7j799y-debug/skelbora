@@ -27,7 +27,7 @@ r.get('/listings', async (req, res) => {
     if (p.seller) { if (!isUuid(p.seller)) bad('Neteisingas pardavėjas.'); where.push(`l.seller_id=${add(p.seller)}`); }
   }
   filters(p, where, add);
-  const order = { cheap: 'l.price_cents, l.id', dear: 'l.price_cents DESC, l.id' }[p.sort] || 'l.created_at DESC, l.id';
+  const SORT = { cheap: 'l.price_cents, l.id', dear: 'l.price_cents DESC, l.id' }, order = Object.hasOwn(SORT, String(p.sort)) ? SORT[p.sort] : 'l.created_at DESC, l.id';
   const from = `FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`, page = pageOf(p.page);
   // Pirma randami tik puslapio ID, tada jiems surenkama visa informacija; skaičiuojama iki MAX_COUNT.
   // $1 nurodomas abiejose užklausose, kad parametrų numeracija sutaptų.

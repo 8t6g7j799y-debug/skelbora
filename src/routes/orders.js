@@ -44,6 +44,7 @@ export async function createOrder(user, b) {
   const address = delivery === 'pickup' ? '' : place ? place.name : text(b.address, 'Pristatymo adresas', 5, 200), note = text(b.note ?? '', 'Pastaba', 0, 500);
   if (!isUuid(b.listingId)) bad('Neteisingas skelbimas.');
   return tx(async c => {
+    if ((await c.query('SELECT status FROM users WHERE id=$1 FOR SHARE', [user.id])).rows[0]?.status !== 'active') throw new HttpError(401, 'Paskyra nebeaktyvi.');
     const { rows: [l] } = await c.query('SELECT * FROM listings WHERE id=$1 FOR UPDATE', [b.listingId]);
     if (!l || l.status !== 'active' || (await c.query('SELECT status FROM users WHERE id=$1', [l.seller_id])).rows[0].status !== 'active') throw new HttpError(409, 'Šis skelbimas nebeaktyvus.');
     if (l.seller_id === user.id) bad('Savo prekės užsisakyti negalima.');
