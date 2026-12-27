@@ -57,7 +57,7 @@ r.get('/orders/:id/label', auth, async (req, res) => {
 });
 
 /* Bandomojo partnerio mygtukai. Jie siunčia pasirašytą pranešimą tuo pačiu keliu, kuriuo ateitų tikras. */
-const sandbox = p => (req, res, next) => next(p?.test ? undefined : new HttpError(404, 'Nerasta.'));
+const sandbox = p => (req, res, next) => next(p?.name === 'sandbox' ? undefined : new HttpError(404, 'Nerasta.'));
 r.get('/sandbox/payments/:id', sandbox(payments), auth, async (req, res) => {
   const {
     rows: [p],

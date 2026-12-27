@@ -1,7 +1,7 @@
 // Reguliarūs darbai: skelbimų galiojimas ir išsaugotų paieškų pranešimai.
 import { q, tx } from './db.js';
 import { notify } from './lib.js';
-import { processPayments, currentPayment, PAID } from './payments.js';
+import { processPayments, checkPayoutAccounts, currentPayment, PAID } from './payments.js';
 import { lockOrder, autoFinish } from './routes/orders.js';
 import { filters } from './search.js';
 export const expireListings = () =>
@@ -76,8 +76,8 @@ export async function checkFollows() {
 /** Terminai: neapmokėta per valandą ir neišsiųsta laiku – atšaukiama, po pristatymo nieko nepranešta – pinigai pardavėjui. */
 export async function checkDeadlines() {
   const { rows } =
-    await q(`SELECT id FROM orders o WHERE (status='accepted' AND least(ship_by, CASE WHEN ship_by IS NULL THEN pay_by END) < now())
-    OR (status='shipped' AND complete_by < now() AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared')) ORDER BY updated_at LIMIT 500`);
+    await q(`SELECT id FROM orders o WHERE NOT EXISTS (SELECT 1 FROM payments y WHERE y.order_id=o.id AND (y.chargeback='open' OR (y.chargeback='lost' AND o.status='shipped'))) AND ((status='accepted' AND least(ship_by, CASE WHEN ship_by IS NULL THEN pay_by END) < now())
+    OR (status='shipped' AND complete_by < now() AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared'))) ORDER BY updated_at LIMIT 500`);
   for (const { id } of rows)
     try {
       await tx(async c => {
@@ -110,6 +110,7 @@ export function startJobs(minutes = 5) {
   let busy = false;
   const all = [
     checkDeadlines,
+    checkPayoutAccounts,
     async () => {
       while (await expireListings());
     },

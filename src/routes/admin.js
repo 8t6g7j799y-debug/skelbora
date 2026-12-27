@@ -39,6 +39,15 @@ r.get('/admin/overview', async (req, res) => {
   const { rows: stuck } = await q(
     `SELECT id, status, amount_cents AS "amountCents", attempts, last_error AS error FROM payments WHERE status IN ('release_pending','refund_pending') AND attempts > 1 ORDER BY created_at LIMIT 50`,
   );
+  const { rows: bank } = await q(
+    `SELECT p.id, p.amount_cents AS "amountCents", p.chargeback, p.status, o.title, o.status AS "orderStatus", b.name AS buyer, s.name AS seller FROM payments p JOIN orders o ON o.id=p.order_id JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id
+    WHERE p.chargeback IN ('open','lost') ORDER BY p.chargeback='open' DESC, p.updated_at DESC LIMIT 50`,
+  );
+  const {
+    rows: [waiting],
+  } = await q(
+    `SELECT count(*)::int AS n, coalesce(sum(p.payout_cents),0)::float AS sum FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.status='release_pending' AND NOT EXISTS (SELECT 1 FROM payout_accounts a WHERE a.user_id=o.seller_id AND a.ready)`,
+  );
   // Išsiųsti, bet užstrigę: apribota kuri nors pusė arba pirkėjas 14 dienų nepatvirtina gavimo.
   const { rows: stale } =
     await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.updated_at AS "createdAt", b.name AS buyer, s.name AS seller, b.status<>'active' OR s.status<>'active' AS suspended
@@ -49,7 +58,9 @@ r.get('/admin/overview', async (req, res) => {
   res.json({
     feedback,
     stale,
-    money: features.payments ? { rows: money, stuck, test: features.payments.test } : null,
+    money: features.payments
+      ? { rows: money, stuck, bank, waiting: features.payments.accounts ? waiting : null, test: features.payments.test }
+      : null,
     counts,
     reports,
     disputes,

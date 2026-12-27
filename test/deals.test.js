@@ -540,10 +540,9 @@ test('dalinis grąžinimas: prekė lieka pirkėjui, pinigai padalijami tiksliai'
     calls,
     [
       ['refund', 'par-' + p.id, 543],
-      ['refund', 'par-' + p.id, 543],
       ['release', 'rel-' + p.id, 1500],
     ],
-    'kartojant naudojamas tas pats raktas',
+    'nepavykus pervedimui, atliktas grąžinimas nekartojamas',
   );
   const o = await d.see(d.b);
   assert.deepEqual(

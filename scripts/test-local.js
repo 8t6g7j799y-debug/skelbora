@@ -1,5 +1,5 @@
 // Testai be Docker ir be įdiegtos PostgreSQL: laikina bazė sukuriama ir po testų ištrinama.
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -23,20 +23,17 @@ const db = new EmbeddedPostgres({
   onLog: () => {},
   onError: () => {},
 });
+const files = (await readdir('test')).filter(f => f.endsWith('.test.js')).map(f => 'test/' + f);
 let code;
 try {
   await db.initialise();
   await db.start();
   await db.createDatabase('skelbora_test');
   code = await new Promise((ok, no) =>
-    spawn(
-      process.execPath,
-      ['--test', '--test-concurrency=1', 'test/shared.test.js', 'test/api.test.js', 'test/deals.test.js', 'test/market.test.js'],
-      {
-        stdio: 'inherit',
-        env: { ...process.env, TEST_DATABASE_URL: `postgres://skelbora:test@127.0.0.1:${port}/skelbora_test` },
-      },
-    )
+    spawn(process.execPath, ['--test', '--test-concurrency=1', ...files], {
+      stdio: 'inherit',
+      env: { ...process.env, TEST_DATABASE_URL: `postgres://skelbora:test@127.0.0.1:${port}/skelbora_test` },
+    })
       .on('error', no)
       .on('exit', ok),
   );

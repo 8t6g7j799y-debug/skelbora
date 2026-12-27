@@ -155,6 +155,9 @@ export const EVENTS = {
   extended: 'Išsiuntimo terminas pratęstas',
   return_requested: 'Pardavėjas prašo grąžinti prekę',
   return_sent: 'Prekė išsiųsta atgal',
+  chargeback_open: 'Pirkėjas ginčija mokėjimą banke',
+  chargeback_won: 'Banko ginčas išspręstas pardavėjo naudai',
+  chargeback_lost: 'Banko ginčas išspręstas pirkėjo naudai',
   partial_offered: 'Pasiūlytas dalinis grąžinimas',
   partial_declined: 'Dalinio grąžinimo atsisakyta',
   partial_refunded: 'Dalis pinigų grąžinta pirkėjui',
@@ -167,6 +170,7 @@ export const PAYMENT_STATUS = {
   refund_pending: 'Grąžinama pirkėjui',
   refunded: 'Grąžinta pirkėjui',
   failed: 'Nepavyko arba atšaukta',
+  lost: 'Bankas grąžino pirkėjui',
 };
 export const REPORT_REASONS = ['Draudžiama prekė', 'Įtariama apgaulė', 'Klaidinanti informacija', 'Įžeidžiantis turinys', 'Kita'];
 export const OPEN = ['pending', 'accepted', 'shipped', 'disputed'];

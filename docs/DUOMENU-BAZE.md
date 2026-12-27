@@ -321,6 +321,22 @@ Mokėjimai, pervedimai ir grąžinimai.
 | created_at | timestamp with time zone | ne |  |
 | updated_at | timestamp with time zone | ne |  |
 | refund_cents | integer | ne |  |
+| provider_charge | text | taip |  |
+| chargeback | text | taip |  |
+| part_refunded | boolean | ne |  |
+
+## payout_accounts
+
+Pardavėjų sąskaitos pas mokėjimų partnerį.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| provider | text | ne |  |
+| ref | text | ne |  |
+| ready | boolean | ne |  |
+| checked_at | timestamp with time zone | ne |  |
+| created_at | timestamp with time zone | ne |  |
 
 ## recovery_codes
 

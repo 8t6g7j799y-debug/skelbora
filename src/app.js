@@ -50,7 +50,7 @@ for (const [p, fn] of [
   ['payments', paymentWebhook],
   ['courier', courierWebhook],
 ])
-  api.post('/webhooks/' + p, express.raw({ type: () => true, limit: '50kb' }), async (req, res) => {
+  api.post('/webhooks/' + p, express.raw({ type: () => true, limit: '500kb' }), async (req, res) => {
     await fn(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '', req.headers);
     res.json({});
   });

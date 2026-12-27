@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.14
+# SKELBORA 1.0.0-alpha.15
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -112,18 +112,20 @@ Formos reikalauja šių duomenų. Pagrindą patikrinau internete 2026-12-27, bet
 
 Įvestų numerių sistema netikrina VMVT ar kituose registruose.
 
-## Bandomieji mokėjimai ir kurjeris
+## Mokėjimai ir kurjeris
+
+Tikri mokėjimai per „Stripe“ aprašyti [docs/MOKEJIMAI.md](docs/MOKEJIMAI.md): kodas parašytas ir patikrintas su netikru serveriu, su tikra paskyra dar ne. Visi likę darbai: [docs/PLANAS.md](docs/PLANAS.md).
 
 `.env` faile `PAYMENTS=sandbox` ir `COURIER=sandbox` įjungia visą kelią: pirkimas, apmokėjimas, siunta, etiketė, sekimas, gavimas, pervedimas arba grąžinimas. `off` grąžina paprastą režimą, kai dėl pinigų susitariama tiesiogiai. Produkcijoje su `sandbox` serveris nepasileidžia. Pirkėjo apsaugos mokestis: `BUYER_FEE_PERCENT` ir `BUYER_FEE_CENTS`.
 
-Tikras partneris prijungiamas parašant failą `src/providers/` kataloge (reikalingos funkcijos aprašytos `src/providers/index.js`). Taisyklės jau įgyvendintos:
+Kitas partneris prijungiamas parašant failą `src/providers/` kataloge (reikalingos funkcijos aprašytos `src/providers/index.js`). Taisyklės jau įgyvendintos:
 
 - apmokėta tik gavus partnerio pasirašytą pranešimą su teisinga suma ir valiuta, naršyklės grįžimas nieko nereiškia;
 - pranešimai apdorojami kartą, pervedimai ir grąžinimai kartojami su tuo pačiu idempotency raktu;
 - pinigai pervedami tik patvirtinus gavimą, ginčo metu nejuda, atšaukus grąžinami;
 - pavėluotas mokėjimas už atšauktą užsakymą grąžinamas automatiškai.
 
-Terminai: 60 min. apmokėti, 5 darbo dienos išsiųsti, 2 dienos (iš verslininko 14) pranešti apie problemą. Juos kas 5 minutes tikrina `checkDeadlines` (`src/jobs.js`). Banko ginčų (chargeback) kodas dar neapima.
+Terminai: 60 min. apmokėti, 5 darbo dienos išsiųsti, 2 dienos (iš verslininko 14) pranešti apie problemą. Juos kas 5 minutes tikrina `checkDeadlines` (`src/jobs.js`). Kol vyksta banko ginčas, terminai ir pinigai sustabdyti.
 
 ## Priimti sprendimai
 

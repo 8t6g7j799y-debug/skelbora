@@ -761,6 +761,9 @@ ol.steps li:last-child::before {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
+.narrow .nums {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .nums div {
   background: var(--soft);
   border-radius: 12px;

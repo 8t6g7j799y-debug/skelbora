@@ -18,7 +18,13 @@ export default {
       z = c => eur(c).replace('Atiduodu', '0 €');
     return () =>
       page(
-        `<h1>Mano pinigai</h1>${f.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : f.payments ? '' : '<p>Mokėjimas platformoje šiuo metu neveikia.</p>'}<div class="nums"><div><b>${z(d.held)}</b>laikoma, kol pirkėjas patvirtins</div><div><b>${z(d.released)}</b>pervesta jums</div></div>
+        `<h1>Mano pinigai</h1>${f.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : f.payments ? '' : '<p>Mokėjimas platformoje šiuo metu neveikia.</p>'}<div class="nums"><div><b>${z(d.held)}</b>laikoma, kol pirkėjas patvirtins</div><div><b>${z(d.released)}</b>pervesta jums</div></div>${
+          d.account
+            ? d.account.ready
+              ? '<p><span class="tag ok">Sąskaita patvirtinta</span> Pinigai pervedami automatiškai.</p>'
+              : `<section class="buy stack"><h2>${d.account.started ? 'Užbaikite sąskaitos patvirtinimą' : 'Kur pervesti pinigus?'}</h2><p>${d.account.started ? 'Mokėjimų partneris dar tikrina duomenis arba jų trūksta.' : 'Kad gautumėte pinigus, patvirtinkite tapatybę ir nurodykite banko sąskaitą. Tai reikia padaryti vieną kartą.'}</p><p class="small mute">Duomenis renka ir tikrina mokėjimų partneris „Stripe“. SKELBORA jūsų dokumentų ir banko sąskaitos nemato. Parduoti galite ir nepatvirtinę, pinigai palauks.</p><div>${act('payout-account', d.account.started ? 'Tęsti patvirtinimą' : 'Nurodyti sąskaitą')}</div></section>`
+            : ''
+        }
       ${d.items.length ? `<div class="list">${d.items.map(x => `<div class="li plain"><div>${go('uzsakymas/' + x.id, `<b>${esc(x.title)}</b>`)}<div class="small mute">${PAYMENT_STATUS[x.status]}, ${when(x.updatedAt)}</div></div><b>${z(x.payoutCents)}</b></div>`).join('')}</div>` : empty('Kai pirkėjas apmokės jūsų prekę, suma atsiras čia.', '', 'kolekcijos')}`,
         'narrow',
       );

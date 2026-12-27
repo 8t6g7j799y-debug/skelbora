@@ -280,6 +280,8 @@ r.post('/orders/:id/actions', auth, async (req, res) => {
   await tx(async c => {
     const { items, order } = await lockOrder(c, req.params.id);
     const side = order.buyer_id === req.user.id ? 'buyer' : order.seller_id === req.user.id ? 'seller' : notFound('Užsakymas nerastas.');
+    if (action === 'ship' && (await c.query(`SELECT 1 FROM payments WHERE order_id=$1 AND chargeback='open'`, [order.id])).rowCount)
+      throw new HttpError(409, 'Pirkėjas ginčija mokėjimą banke. Kol kas prekės nesiųskite.');
     order.unpaid = order.pay_required && !PAID.includes((await currentPayment(c, order.id))?.status);
     order.returnState = order.return_state;
     order.withdrawn = (await c.query(`SELECT 1 FROM withdrawals WHERE order_id=$1 AND status='declared'`, [order.id])).rowCount > 0;

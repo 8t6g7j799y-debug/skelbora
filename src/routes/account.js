@@ -188,6 +188,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     payments: await all(
       'SELECT p.amount_cents, p.currency, p.status, p.created_at FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.buyer_id=$1',
     ),
+    payoutAccount: await all('SELECT provider, ready, created_at FROM payout_accounts WHERE user_id=$1'),
     feedback: await all('SELECT task, body, created_at FROM feedback WHERE user_id=$1'),
     reports: await all('SELECT reason, detail, status, created_at FROM reports WHERE reporter_id=$1'),
   });
@@ -205,13 +206,18 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
       [id],
     );
     if (rowCount) throw new HttpError(409, 'Pirmiausia užbaikite arba atšaukite aktyvius užsakymus.');
+    const waits = await c.query(
+      `SELECT 1 FROM payments p JOIN orders o ON o.id=p.order_id WHERE (o.seller_id=$1 AND p.status='release_pending') OR (o.buyer_id=$1 AND p.status='refund_pending') OR ($1 IN (o.buyer_id, o.seller_id) AND p.chargeback='open') LIMIT 1`,
+      [id],
+    );
+    if (waits.rowCount) throw new HttpError(409, 'Dar neužbaigti jūsų pinigų pervedimai. Uždarykite paskyrą, kai jie pasieks sąskaitą.');
     const imgs = await c.query(
       'DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file',
       [id],
     );
     await c.query(`UPDATE listings SET status='removed' WHERE seller_id=$1 AND status<>'sold'`, [id]);
     await c.query('DELETE FROM sessions WHERE user_id=$1', [id]);
-    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks', 'cart_items', 'follows', 'feedback'])
+    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks', 'cart_items', 'follows', 'feedback', 'payout_accounts'])
       await c.query(`DELETE FROM ${t} WHERE user_id=$1`, [id]);
     await c.query(
       `UPDATE offers SET status='withdrawn' WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','countered','accepted')`,

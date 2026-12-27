@@ -1,7 +1,8 @@
 // Pardavėjo ir pirkėjo patogumai: atostogų režimas, pinigų suvestinė, asmeniniai pasiūlymai.
 import { Router } from 'express';
 import { q, tx } from '../db.js';
-import { auth, limit } from '../lib.js';
+import { openPayoutAccount, refreshPayoutAccount } from '../payments.js';
+import { auth, limit, verified } from '../lib.js';
 import { COLS } from './listings.js';
 const r = Router();
 /** Paslepia aktyvius skelbimus ir vėliau grąžina tik juos. Skelbimai su laukiančia užklausa lieka: pirkėjas laukia atsakymo. */
@@ -47,11 +48,12 @@ r.get('/balance', auth, async (req, res) => {
   );
   const { rows } = await q(
     `SELECT o.id, o.title, p.status, p.payout_cents AS "payoutCents", p.updated_at AS "updatedAt" FROM payments p JOIN orders o ON o.id=p.order_id
-    WHERE o.seller_id=$1 AND p.status IN ('paid','release_pending','released','refund_pending','refunded') ORDER BY p.updated_at DESC LIMIT 100`,
+    WHERE o.seller_id=$1 AND p.status IN ('paid','release_pending','released','refund_pending','refunded','lost') ORDER BY p.updated_at DESC LIMIT 100`,
     [req.user.id],
   );
-  res.json({ ...t, items: rows });
+  res.json({ ...t, items: rows, account: await refreshPayoutAccount(req.user.id) });
 });
+r.post('/me/payout-account', verified, limit(10, 60), async (req, res) => res.json({ url: await openPayoutAccount(req.user) }));
 /** Pasiūlymai pagal įsimintų skelbimų kategorijas ir sekamas parduotuves. Kitų duomenų nenaudojama. */
 r.get('/for-me', auth, async (req, res) => {
   const { rows } = await q(

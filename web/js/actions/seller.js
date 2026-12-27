@@ -7,6 +7,9 @@ import { DEMO, state } from '../state.js';
 import { area, ask, toast } from '../ui.js';
 
 export default {
+  async 'payout-account'() {
+    location.assign((await api('POST', '/me/payout-account', {})).url);
+  },
   away(b) {
     const on = !!b.dataset.on,
       run = async () => {

@@ -1,5 +1,14 @@
 # Pakeitimai
 
+## 1.0.0-alpha.15 (2026-12-27)
+
+- Tikrų mokėjimų jungtis „Stripe Connect“ (`PAYMENTS=stripe`). Patikrinta su netikru serveriu, su tikra paskyra dar ne.
+- Pardavėjas „Mano pinigai“ puslapyje nurodo, kur pervesti pinigus. Parduoti galima ir anksčiau, pinigai palaukia.
+- Banko ginčai: pinigai, terminai ir siuntimas sustabdomi, kol bankas nusprendžia. Administratorius mato sąrašą.
+- Dalinis grąžinimas pirkėjui nebelaukia pervedimo pardavėjui.
+- Paskyros negalima uždaryti, kol jos pinigai dar keliauja.
+- Nauja migracija `015_real_payments.sql`, dokumentai `docs/MOKEJIMAI.md` ir `docs/PLANAS.md`.
+
 ## 1.0.0-alpha.14 (2026-12-27)
 
 - Paieška rodo pasiūlymus rašant ir supranta rašybos klaidas bei kitas žodžių galūnes.

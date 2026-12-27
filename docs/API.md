@@ -141,6 +141,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 |---|---|---|---|
 | POST | `/me/away` | prisijungęs | Atostogų režimas |
 | GET | `/balance` | prisijungęs | Pardavėjo pinigų suvestinė |
+| POST | `/me/payout-account` | patvirtintas | Pardavėjo sąskaita pas mokėjimų partnerį. Grąžina { url } |
 | GET | `/for-me` | prisijungęs | Asmeniniai pasiūlymai |
 
 ## shops (`src/routes/shops.js`)
