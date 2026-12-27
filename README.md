@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.10
+# SKELBORA 1.0.0-alpha.11
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -91,7 +91,7 @@ Formos reikalauja šių duomenų. Pagrindą patikrinau internete 2026-12-27, bet
 
 ## Bandomieji mokėjimai ir kurjeris
 
-`.env` faile `PAYMENTS=sandbox` ir `COURIER=sandbox` įjungia visą kelią: užklausa, apmokėjimas, siunta, etiketė, sekimas, gavimas, pervedimas arba grąžinimas. `off` grąžina paprastą režimą, kai dėl pinigų susitariama tiesiogiai. Produkcijoje su `sandbox` serveris nepasileidžia. `FEE_PERCENT` – komisinis nuo prekės kainos, dabar 0.
+`.env` faile `PAYMENTS=sandbox` ir `COURIER=sandbox` įjungia visą kelią: pirkimas, apmokėjimas, siunta, etiketė, sekimas, gavimas, pervedimas arba grąžinimas. `off` grąžina paprastą režimą, kai dėl pinigų susitariama tiesiogiai. Produkcijoje su `sandbox` serveris nepasileidžia. Pirkėjo apsaugos mokestis: `BUYER_FEE_PERCENT` ir `BUYER_FEE_CENTS`.
 
 Tikras partneris prijungiamas parašant failą `src/providers/` kataloge (reikalingos funkcijos aprašytos `src/providers/index.js`). Taisyklės jau įgyvendintos:
 
@@ -100,14 +100,14 @@ Tikras partneris prijungiamas parašant failą `src/providers/` kataloge (reikal
 - pinigai pervedami tik patvirtinus gavimą, ginčo metu nejuda, atšaukus grąžinami;
 - pavėluotas mokėjimas už atšauktą užsakymą grąžinamas automatiškai.
 
-Prieš jungiant tikrą partnerį reikia nuspręsti: kas moka už grąžintos siuntos pristatymą, kiek laiko laukti nepatvirtinto gavimo ir kas nagrinėja banko ginčus (chargeback). Šių atvejų kodas dar neapima.
+Terminai: 60 min. apmokėti, 5 darbo dienos išsiųsti, 2 dienos (iš verslininko 14) pranešti apie problemą. Juos kas 5 minutes tikrina `checkDeadlines` (`src/jobs.js`). Banko ginčų (chargeback) kodas dar neapima.
 
 ## Priimti sprendimai
 
 - JavaScript, Express ir `pg`, kaip vėlesnėje dokumento šakoje. Prisma ir TypeScript nenaudojami.
 - Vietoj JWT naudojamos sesijos duomenų bazėje su `HttpOnly` slapuku: jas galima atšaukti iš karto.
-- Priėmus užsakymą prekė rezervuojama. Duomenų bazė neleidžia jos parduoti dviem pirkėjams.
-- Adresą pardavėjas mato tik priėmęs užsakymą.
+- Siunčiama prekė rezervuojama perkant, atsiimama vietoje – pardavėjui priėmus užklausą. Duomenų bazė neleidžia jos parduoti dviem pirkėjams.
+- Adresą pardavėjas mato tik po apmokėjimo arba, atsiimant vietoje, priėmęs užklausą.
 - Nuotraukos prieš siunčiant sumažinamos naršyklėje, kartu pašalinama vietos informacija.
 - Skelbti, pirkti ir rašyti galima tik patvirtinus el. paštą.
 - Pardavėjų profiliai paieškos sistemoms nerodomi, skelbimai rodomi.
@@ -118,7 +118,7 @@ Prieš jungiant tikrą partnerį reikia nuspręsti: kas moka už grąžintos siu
 - Būstas, darbas, paslaugos ir gyvūnai parduodami ne per krepšelį, o susisiekiant tiesiogiai.
 - Derybose sutarta kaina galioja 48 val. ir tik tam pirkėjui.
 - To paties pardavėjo prekės tuo pačiu pristatymo būdu tampa vienu užsakymu su viena siunta.
-- Komisinis pagal nutylėjimą 0, nes dokumente jis dar nepatvirtintas.
+- Pirkimo taisyklės sudarytos pagal „Vinted“ modelį: pardavėjas nemoka, pirkėjas moka apsaugos mokestį.
 - Pokalbių nuotraukos laikomos atskirai (`uploads-private`) ir rodomos tik pokalbio dalyviams.
 
 - Įspėjimai dėl apgavysčių yra patarimas pagal raktažodžius: jie nepagauna visko ir žinučių nestabdo.

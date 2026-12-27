@@ -44,7 +44,7 @@ export const ORDER_STATUS = {
   pending: 'Laukia atsakymo', accepted: 'Priimtas', shipped: 'Išsiųstas', completed: 'Užbaigtas',
   rejected: 'Atmestas', cancelled: 'Atšauktas', disputed: 'Pateikta pretenzija', resolved_buyer: 'Išspręsta pirkėjo naudai',
 };
-export const EVENTS = { ...ORDER_STATUS, paid: 'Apmokėta', released: 'Pinigai pervesti pardavėjui', refunded: 'Pinigai grąžinti pirkėjui', in_transit: 'Siunta pakeliui', delivered: 'Siunta pristatyta', withdrawn: 'Pirkėjas atsisakė sutarties', withdrawal_settled: 'Grąžinimas užbaigtas' };
+export const EVENTS = { ...ORDER_STATUS, paid: 'Apmokėta', released: 'Pinigai pervesti pardavėjui', refunded: 'Pinigai grąžinti pirkėjui', in_transit: 'Siunta pakeliui', delivered: 'Siunta pristatyta', withdrawn: 'Pirkėjas atsisakė sutarties', withdrawal_settled: 'Grąžinimas užbaigtas', ordered: 'Nupirkta', extended: 'Išsiuntimo terminas pratęstas', return_requested: 'Pardavėjas prašo grąžinti prekę', return_sent: 'Prekė išsiųsta atgal' };
 export const PAYMENT_STATUS = { created: 'Laukiama apmokėjimo', paid: 'Apmokėta, pinigai laikomi', release_pending: 'Pervedama pardavėjui', released: 'Pervesta pardavėjui', refund_pending: 'Grąžinama pirkėjui', refunded: 'Grąžinta pirkėjui', failed: 'Nepavyko arba atšaukta' };
 export const REPORT_REASONS = ['Draudžiama prekė', 'Įtariama apgaulė', 'Klaidinanti informacija', 'Įžeidžiantis turinys', 'Kita'];
 export const OPEN = ['pending', 'accepted', 'shipped', 'disputed'];
@@ -52,6 +52,18 @@ export const MAX_IMAGES = 8;
 
 export const OFFER_STATUS = { pending: 'Laukia atsakymo', countered: 'Pardavėjas siūlo kitą kainą', accepted: 'Sutarta', declined: 'Atmesta', withdrawn: 'Atsiimta', expired: 'Baigėsi laikas', used: 'Panaudota užsakyme' };
 export const offerActions = (status, side) => ({ 'pending-seller': ['accept', 'counter', 'decline'], 'pending-buyer': ['withdraw'], 'countered-buyer': ['accept', 'decline'], 'countered-seller': ['withdraw'], 'accepted-buyer': ['withdraw'] })[`${status}-${side}`] ?? [];
+/** Pirkėjo apsaugos mokestis: procentas nuo prekių kainos ir pastovi dalis. Pardavėjas nemoka nieko. */
+export const protectionFor = (cents, fee) => (fee && cents > 0 ? Math.round(cents * fee.percent / 100) + fee.cents : 0);
+const easterMonday = y => { const a = y % 19, b = y / 100 | 0, c = y % 100, d = (19 * a + b - (b / 4 | 0) - ((b - ((b + 8) / 25 | 0) + 1) / 3 | 0) + 15) % 30, e = (32 + 2 * (b % 4) + 2 * (c / 4 | 0) - d - c % 4) % 7, f = d + e - 7 * ((a + 11 * d + 22 * e) / 451 | 0) + 114; return new Date(Date.UTC(y, (f / 31 | 0) - 1, f % 31 + 2)).toISOString().slice(5, 10); };
+const HOLIDAYS = ['01-01', '02-16', '03-11', '05-01', '06-24', '07-06', '08-15', '11-01', '11-02', '12-24', '12-25', '12-26'];
+/** Prideda darbo dienas prie datos „YYYY-MM-DD“ (Lietuvos šventės praleidžiamos). */
+export function addWorkDays(date, n) {
+  const d = new Date(date + 'T00:00:00Z');
+  while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); const md = d.toISOString().slice(5, 10); if (d.getUTCDay() % 6 && !HOLIDAYS.includes(md) && md !== easterMonday(d.getUTCFullYear())) n--; }
+  return d.toISOString().slice(0, 10);
+}
+/** Ką galima daryti sprendžiant problemą dėl platformoje apmokėtos prekės. */
+export const issueActions = (o, side) => (o.status !== 'disputed' || !o.payRequired ? [] : side === 'seller' ? (o.returnState === 'sent' ? ['return_ok'] : o.returnState ? ['refund'] : ['ask_return', 'refund']) : o.returnState === 'requested' ? ['return_sent'] : []);
 const RULES = {
   accept: { who: 'seller', from: ['pending'], to: 'accepted' },
   reject: { who: 'seller', from: ['pending'], to: 'rejected' },
@@ -66,7 +78,7 @@ export function allowedActions(order, side) {
     if (r.who !== 'any' && r.who !== side) return false;
     if (name === 'ship' && order.delivery === 'pickup') return false;
     if (name === 'ship' && order.unpaid) return false; // pirmiausia turi būti apmokėta
-    if (name === 'confirm' && order.withdrawn) return false; // vyksta grąžinimas
+    if (name === 'confirm' && (order.withdrawn || order.returnState === 'sent')) return false; // vyksta grąžinimas
     if (name === 'cancel' && side === 'seller' && order.status === 'pending') return false; // tam yra „atmesti“
     // Atsiimant vietoje siuntos nėra, tad pirkėjas patvirtina iškart po priėmimo.
     if (name === 'confirm' && order.delivery === 'pickup' && order.status === 'accepted') return true;

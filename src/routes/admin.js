@@ -4,7 +4,7 @@ import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, uuidParam, notify } from '../lib.js';
 import { queueMail, origin } from '../mail.js';
 import { closePending } from './listings.js';
-import { event, lockOrder, finishListings } from './orders.js';
+import { event, lockOrder, finishListings, takeBack } from './orders.js';
 import { settle } from '../payments.js';
 import { features } from '../providers/index.js';
 const r = Router();
@@ -28,7 +28,7 @@ r.get('/admin/overview', async (req, res) => {
   const { rows: stuck } = await q(`SELECT id, status, amount_cents AS "amountCents", attempts, last_error AS error FROM payments WHERE status IN ('release_pending','refund_pending') AND attempts > 1 ORDER BY created_at LIMIT 50`);
   // Išsiųsti, bet užstrigę: apribota kuri nors pusė arba pirkėjas 14 dienų nepatvirtina gavimo.
   const { rows: stale } = await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.updated_at AS "createdAt", b.name AS buyer, s.name AS seller, b.status<>'active' OR s.status<>'active' AS suspended
-    FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='shipped' AND (o.updated_at < now() - interval '14 days' OR b.status<>'active' OR s.status<>'active' OR EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared' AND w.created_at < now() - interval '14 days')) ORDER BY o.updated_at LIMIT 100`);
+    FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='shipped' AND ((o.updated_at < now() - interval '14 days' AND o.complete_by IS NULL) OR b.status<>'active' OR s.status<>'active' OR EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared' AND w.created_at < now() - interval '14 days')) ORDER BY o.updated_at LIMIT 100`);
   const { rows: feedback } = await q(`SELECT f.id, f.task, f.body, f.device, f.created_at AS "createdAt", u.name AS author FROM feedback f LEFT JOIN users u ON u.id=f.user_id WHERE NOT f.done ORDER BY f.created_at DESC LIMIT 200`);
   res.json({ feedback, stale, money: features.payments ? { rows: money, stuck, test: features.payments.test } : null, counts, reports, disputes, appeals, log });
 });
@@ -82,11 +82,7 @@ r.post('/admin/orders/:id/resolve', async (req, res) => {
     const to = winner === 'buyer' ? 'resolved_buyer' : 'completed';
     await c.query('UPDATE orders SET status=$2, updated_at=now() WHERE id=$1', [order.id, to]);
     if (winner === 'seller') await finishListings(c, items, order);
-    else for (const { listing, quantity } of items) { // grąžintą prekę pardavėjas patikrina ir aktyvina pats
-      if (listing.status !== 'reserved') continue;
-      await c.query(`UPDATE listings SET stock=stock+$2, status='hidden' WHERE id=$1`, [listing.id, quantity]);
-      await closePending(c, listing, null, `Nebeparduodama: ${listing.title}`, order.id);
-    }
+    else await takeBack(c, items, order);
     await settle(c, order, to);
     await c.query(`UPDATE withdrawals SET status='settled', settled_at=now() WHERE order_id=$1`, [order.id]);
     await event(c, order.id, null, to, reason);

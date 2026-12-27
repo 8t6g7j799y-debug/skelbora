@@ -15,6 +15,9 @@ const pick = (env, map) => {
 export const payments = pick('PAYMENTS', { sandbox: sandboxPay });
 export const courier = pick('COURIER', { sandbox: sandboxCourier });
 if (courier && !payments) throw new Error('COURIER veikia tik kartu su PAYMENTS: siuntimą turi apmokėti pirkėjas.');
-export const FEE_PERCENT = Number(process.env.FEE_PERCENT || 0);
-if (!(FEE_PERCENT >= 0 && FEE_PERCENT <= 50)) throw new Error('FEE_PERCENT turi būti nuo 0 iki 50.');
-export const features = { payments: payments && { test: payments.test }, courier: courier && { test: courier.test, carrier: courier.carrier, prices: { locker: courier.price('locker'), courier: courier.price('courier') } } };
+if (Number(process.env.FEE_PERCENT || 0)) throw new Error('FEE_PERCENT nebenaudojamas: pardavėjai nemoka. Nustatykite BUYER_FEE_PERCENT ir BUYER_FEE_CENTS.');
+/** Pirkėjo apsaugos mokestis. Taikomas tik platformoje apmokamiems užsakymams. */
+const percent = Number(process.env.BUYER_FEE_PERCENT || 5), cents = Number(process.env.BUYER_FEE_CENTS || 70);
+if (!(percent >= 0 && percent <= 50) || !Number.isInteger(cents) || cents < 0 || cents > 10000) throw new Error('Patikrinkite BUYER_FEE_PERCENT (0–50) ir BUYER_FEE_CENTS (sveikasis skaičius).');
+export const FEE = payments ? { percent, cents } : null;
+export const features = { fee: FEE, payments: payments && { test: payments.test }, courier: courier && { test: courier.test, carrier: courier.carrier, prices: { locker: courier.price('locker'), courier: courier.price('courier') } } };

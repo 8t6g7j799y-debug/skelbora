@@ -79,9 +79,9 @@ r.post('/cart/checkout', verified, limit(15, 60), async (req, res) => {
   }
   for (let group of groups.values()) while (group.length) {
     try {
-      const orderId = await createOrder(req.user, { ...group[0], items: group }), done = group.map(x => x.listingId);
+      const { id: orderId, pay } = await createOrder(req.user, { ...group[0], items: group }), done = group.map(x => x.listingId);
       await q('DELETE FROM cart_items WHERE user_id=$1 AND listing_id=ANY($2)', [req.user.id, done]);
-      results.push(...done.map(listingId => ({ listingId, orderId }))); break;
+      results.push(...done.map(listingId => ({ listingId, orderId, pay }))); break;
     } catch (e) { // netinkama prekė atidedama, likusios užsakomos be jos
       if (!e.status && e.constructor.name !== 'Invalid') throw e;
       const out = e.listingId ? group.filter(x => x.listingId === e.listingId) : group;

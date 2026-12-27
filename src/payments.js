@@ -1,9 +1,14 @@
 // Pinigų būsenos. Taisyklė: apmokėta tik tada, kai tai pasirašytu pranešimu patvirtina partneris, o ne naršyklė.
 import { q, tx } from './db.js';
 import { HttpError, notify } from './lib.js';
-import { payments, courier, FEE_PERCENT } from './providers/index.js';
+import { payments, courier } from './providers/index.js';
 import { event, lockOrder } from './routes/orders.js';
 import { origin } from './mail.js';
+import { addWorkDays } from '../web/js/shared.js';
+export const PAY_MINUTES = 60, SHIP_DAYS = 5, CHECK_DAYS = 2;
+export const today = (d = new Date()) => new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Vilnius' }).format(d);
+/** Terminas baigiasi nurodytos dienos pabaigoje Lietuvos laiku. */
+export const setShipBy = (c, orderId, day) => c.query(`UPDATE orders SET ship_by=($2::date + 1)::timestamp AT TIME ZONE 'Europe/Vilnius', ship_reminded=false WHERE id=$1`, [orderId, day]);
 export const PAID = ['paid', 'release_pending', 'released'];
 export const currentPayment = async (c, orderId) => (await c.query(`SELECT * FROM payments WHERE order_id=$1 ORDER BY (status IN ('created','paid','release_pending','released')) DESC, created_at DESC LIMIT 1`, [orderId])).rows[0];
 
@@ -13,12 +18,13 @@ export async function startPayment(orderId, buyerId) {
     const { order } = await lockOrder(c, orderId);
     if (order.buyer_id !== buyerId) throw new HttpError(404, 'Užsakymas nerastas.');
     if (!order.pay_required || order.status !== 'accepted') throw new HttpError(409, 'Šio užsakymo dabar apmokėti negalima.');
+    if (order.pay_by && order.pay_by < new Date()) throw new HttpError(409, 'Apmokėjimo laikas baigėsi. Pirkite iš naujo.');
     const cur = await currentPayment(c, orderId);
     if (cur && PAID.includes(cur.status)) throw new HttpError(409, 'Užsakymas jau apmokėtas.');
     if (cur?.status === 'created') return cur;
-    const fee = Math.round(order.price_cents * FEE_PERCENT / 100);
+    // Visą prekės kainą gauna pardavėjas, platformai lieka tik pirkėjo sumokėtas apsaugos mokestis.
     return (await c.query('INSERT INTO payments (order_id, provider, amount_cents, fee_cents, payout_cents) VALUES ($1,$2,$3,$4,$5) RETURNING *',
-      [orderId, payments.name, order.price_cents + order.shipping_cents, fee, order.price_cents - fee])).rows[0];
+      [orderId, payments.name, order.price_cents + order.shipping_cents + order.protection_cents, order.protection_cents, order.price_cents])).rows[0];
   });
   if (p.checkout_url) return p.checkout_url;
   // Partneris kviečiamas ne transakcijoje. Nutrūkus ryšiui, bandant vėl naudojamas tas pats raktas.
@@ -49,7 +55,7 @@ export async function paymentWebhook(raw, headers) {
     // Pavėluotas mokėjimas už atšauktą ar jau kitaip apmokėtą užsakymą automatiškai grąžinamas.
     const ok = p.status === 'created' && order.status === 'accepted';
     await c.query('UPDATE payments SET status=$2, next_at=now(), updated_at=now() WHERE id=$1', [p.id, ok ? 'paid' : 'refund_pending']);
-    if (ok) { await event(c, order.id, order.buyer_id, 'paid'); await notify(c, order.seller_id, `Užsakymas apmokėtas, galite siųsti: ${order.title}`, `uzsakymas/${order.id}`); }
+    if (ok) { await setShipBy(c, order.id, addWorkDays(today(), SHIP_DAYS)); await event(c, order.id, order.buyer_id, 'paid'); await notify(c, order.seller_id, `Jūsų prekę nupirko ir apmokėjo. Išsiųskite per ${SHIP_DAYS} darbo dienas: ${order.title}`, `uzsakymas/${order.id}`); }
   });
 }
 /** Atlieka vieną laukiantį pervedimą arba grąžinimą. Nepavykus kartoja vis rečiau. */
@@ -89,6 +95,9 @@ export async function courierWebhook(raw, headers) {
       if (e.status !== 'delivered') await notify(c, o.buyer_id, `Išsiųstas: ${o.title}`, `uzsakymas/${o.id}`);
     }
     await event(c, o.id, null, e.status);
-    if (e.status === 'delivered') await notify(c, o.buyer_id, `Siunta pristatyta: ${o.title}. Patikrinkite prekę ir patvirtinkite gavimą.`, `uzsakymas/${o.id}`);
+    if (e.status === 'delivered') { // perkant iš verslininko pinigai laikomi visą 14 dienų atsisakymo terminą
+      await c.query(`UPDATE orders SET complete_by=CASE WHEN seller_type='private' THEN now() + $2 * interval '1 day' ELSE (date_trunc('day', now() AT TIME ZONE 'Europe/Vilnius') + interval '15 days') AT TIME ZONE 'Europe/Vilnius' END WHERE id=$1`, [o.id, CHECK_DAYS]);
+      await notify(c, o.buyer_id, `Siunta pristatyta: ${o.title}. Per ${o.seller_type === 'private' ? CHECK_DAYS : 14} dienas patikrinkite prekę ir praneškite, jei kas negerai.`, `uzsakymas/${o.id}`);
+    }
   });
 }

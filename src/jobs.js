@@ -1,7 +1,8 @@
 // Reguliarūs darbai: skelbimų galiojimas ir išsaugotų paieškų pranešimai.
 import { q, tx } from './db.js';
 import { notify } from './lib.js';
-import { processPayments } from './payments.js';
+import { processPayments, currentPayment, PAID } from './payments.js';
+import { lockOrder, autoFinish } from './routes/orders.js';
 import { filters } from './search.js';
 export const expireListings = () => tx(async c => {
   const { rows } = await c.query(`UPDATE listings SET status='hidden', updated_at=now() WHERE id IN (SELECT id FROM listings l WHERE status='active' AND expires_at < now()
@@ -37,9 +38,26 @@ export async function checkFollows() {
     await c.query('UPDATE follows SET checked_at=now() WHERE user_id=$1 AND shop_id=$2', [f.user_id, f.shop_id]); return true;
   }));
 }
+/** Terminai: neapmokėta per valandą ir neišsiųsta laiku – atšaukiama, po pristatymo nieko nepranešta – pinigai pardavėjui. */
+export async function checkDeadlines() {
+  const { rows } = await q(`SELECT id FROM orders o WHERE (status='accepted' AND least(ship_by, CASE WHEN ship_by IS NULL THEN pay_by END) < now())
+    OR (status='shipped' AND complete_by < now() AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared')) ORDER BY updated_at LIMIT 500`);
+  for (const { id } of rows) try {
+    await tx(async c => { // užrakinus tikrinama iš naujo: pirkėjas ar pardavėjas galėjo spėti pirmas
+      const { items, order: o } = await lockOrder(c, id), past = d => d && d < new Date();
+      if (o.status === 'accepted') {
+        const paid = PAID.includes((await currentPayment(c, id))?.status);
+        if (!paid && past(o.pay_by)) await autoFinish(c, items, o, 'cancelled', 'Neapmokėta laiku');
+        else if (paid && past(o.ship_by)) await autoFinish(c, items, o, 'cancelled', 'Pardavėjas neišsiuntė laiku, pinigai grąžinami');
+      } else if (o.status === 'shipped' && past(o.complete_by) && !(await c.query(`SELECT 1 FROM withdrawals WHERE order_id=$1 AND status='declared'`, [id])).rowCount) await autoFinish(c, items, o, 'completed', 'Pirkėjas per nustatytą laiką problemų nepranešė');
+    });
+  } catch (e) { console.error(`Užsakymo ${id} terminas:`, e.message); }
+  await tx(async c => { const { rows: late } = await c.query(`UPDATE orders SET ship_reminded=true WHERE status='accepted' AND NOT ship_reminded AND ship_by < now() + interval '36 hours' AND ship_by > now() RETURNING id, seller_id, title`); for (const o of late) await notify(c, o.seller_id, `Netrukus baigsis išsiuntimo terminas: ${o.title}`, `uzsakymas/${o.id}`); });
+  return rows.length;
+}
 export function startJobs(minutes = 5) {
   let busy = false;
-  const all = [async () => { while (await expireListings()); }, checkSearches, checkFollows, () => q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`), () => q('DELETE FROM sessions WHERE expires_at < now()')];
+  const all = [checkDeadlines, async () => { while (await expireListings()); }, checkSearches, checkFollows, () => q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`), () => q('DELETE FROM sessions WHERE expires_at < now()')];
   const run = async () => { if (busy) return; busy = true; for (const job of all) try { await job(); } catch (e) { console.error('Reguliarūs darbai:', e.message); } busy = false; };
   let paying = false; // pinigai ir grąžinimai neturi laukti kitų darbų
   setInterval(async () => { if (paying) return; paying = true; try { await processPayments(); } catch (e) { console.error('Mokėjimai:', e.message); } finally { paying = false; } }, 5000).unref();

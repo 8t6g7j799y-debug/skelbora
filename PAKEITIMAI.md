@@ -1,5 +1,16 @@
 # Pakeitimai
 
+## 1.0.0-alpha.11 (2026-12-27)
+
+Pirkimas perdarytas pagal „Vinted“ taisykles:
+
+- „Pirkti dabar“: siunčiama prekė iškart rezervuojama, pirkėjas apmoka per 60 minučių. Pardavėjui priimti nebereikia.
+- Pardavėjas nemoka nieko. Pirkėjas moka apsaugos mokestį (5 % ir 0,70 €, keičiama `BUYER_FEE_PERCENT` ir `BUYER_FEE_CENTS`), kaina su juo rodoma skelbime.
+- Neišsiuntus per 5 darbo dienas užsakymas atšaukiamas, pinigai grąžinami. Pardavėjas kartą gali prašyti 3 arba 5 dienų daugiau.
+- Po pristatymo pirkėjas turi 2 dienas pranešti apie problemą (iš verslininko – 14), tada pinigai pervedami patys.
+- Problemos: grąžinti prekę arba tik pinigus. Nesutarus sprendžia administracija.
+- `FEE_PERCENT` nebenaudojamas. Nauja migracija `013_buy_now.sql`.
+
 ## 1.0.0-alpha.10 (2026-12-27)
 
 - Atostogų režimas: vienu paspaudimu paslepiami aktyvūs skelbimai, o grįžus parodomi tik tie patys. Išvykimo laikas į galiojimą neįskaitomas.
