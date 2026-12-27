@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.6
+# SKELBORA 1.0.0-alpha.7
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -9,7 +9,22 @@ Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai n
 
 Atidarykite `dist/index.html`. Tai demonstracija su išgalvotais duomenimis, be serverio.
 
-## Paleidimas kompiuteryje
+## Lengviausias paleidimas Windows kompiuteryje
+
+1. Išskleiskite ZIP (dešinys pelės klavišas, „Išskleisti viską“).
+2. Aplanke `skelbora` dukart spustelėkite `PALEISTI.bat`. Jei reikės, jis pasiūlys įdiegti Node.js.
+3. Pirmą kartą palaukite kelias minutes. Naršyklė atsidarys pati.
+
+Docker nereikia: duomenų bazė įtaisyta. Prisijungimo vardai ir slaptažodis yra faile `PRISIJUNGIMAS.txt`, aplanke `C:\Users\JŪSŲ_VARDAS\SKELBORA-duomenys`. Ten pat kaupiami visi duomenys ir jų kopijos (daromos paleidžiant, ne dažniau kaip kartą per parą, laikomos 5).
+
+- Laiškai niekam nesiunčiami, juos rodo http://localhost:4000/vietinis-pastas.
+- Svetainė matoma tik šiame kompiuteryje.
+- Atkurti iš kopijos: sustabdykite programą, ištrinkite aplanką `baze` ir į jo vietą nukopijuokite `baze` iš `kopijos`. Jei reikia, tą patį padarykite su `nuotraukos` ir `nuotraukos-private`.
+- Atnaujinti: išskleiskite naują ZIP ir paleiskite `PALEISTI.bat` iš jo. Duomenys liks.
+
+Mac ir Linux: `npm ci && npm run local`.
+
+## Paleidimas kūrėjams
 
 Reikia [Node.js 20.12+](https://nodejs.org) ir PostgreSQL 14+ (arba Docker).
 

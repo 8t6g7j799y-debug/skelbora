@@ -1,0 +1,4 @@
+SKELBORA
+
+Dukart spustelėkite PALEISTI.bat
+Visa instrukcija: README.md

@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-alpha.7 (2026-12-27)
+
+- `PALEISTI.bat`: visa SKELBORA paleidžiama dviem spustelėjimais, be Docker. Įtaisyta duomenų bazė, automatinės kopijos.
+- Vietinis laiškų langas, kad patvirtinimo nuorodos veiktų be pašto paskyros.
+- Puslapis bandytojams su 6 užduotimis ir pastabų forma, pastabas mato administratorius.
+- Prieinamumo patikra (axe-core, WCAG 2.2 AA taisyklės): šviesi ir tamsi tema, rastas pažeidimas ištaisytas.
+- Nauja migracija `010_feedback.sql`.
+
 ## 1.0.0-alpha.6 (2026-12-27)
 
 - Kelios to paties pardavėjo prekės viename užsakyme ir vienoje siuntoje.

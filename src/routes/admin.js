@@ -29,7 +29,8 @@ r.get('/admin/overview', async (req, res) => {
   // Išsiųsti, bet užstrigę: apribota kuri nors pusė arba pirkėjas 14 dienų nepatvirtina gavimo.
   const { rows: stale } = await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.updated_at AS "createdAt", b.name AS buyer, s.name AS seller, b.status<>'active' OR s.status<>'active' AS suspended
     FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='shipped' AND (o.updated_at < now() - interval '14 days' OR b.status<>'active' OR s.status<>'active' OR EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared' AND w.created_at < now() - interval '14 days')) ORDER BY o.updated_at LIMIT 100`);
-  res.json({ stale, money: features.payments ? { rows: money, stuck, test: features.payments.test } : null, counts, reports, disputes, appeals, log });
+  const { rows: feedback } = await q(`SELECT f.id, f.task, f.body, f.device, f.created_at AS "createdAt", u.name AS author FROM feedback f LEFT JOIN users u ON u.id=f.user_id WHERE NOT f.done ORDER BY f.created_at DESC LIMIT 200`);
+  res.json({ feedback, stale, money: features.payments ? { rows: money, stuck, test: features.payments.test } : null, counts, reports, disputes, appeals, log });
 });
 r.get('/admin/users', async (req, res) => {
   const s = `%${fold(String(req.query.q ?? '')).slice(0, 60).replace(/[\\%_]/g, '\\$&')}%`;
@@ -108,6 +109,7 @@ r.post('/admin/appeals/:id', async (req, res) => {
   });
   res.json({});
 });
+r.post('/admin/feedback/:fid/done', async (req, res) => { if (!/^\d{1,18}$/.test(req.params.fid)) notFound(); await q('UPDATE feedback SET done=true WHERE id=$1', [req.params.fid]); res.json({}); });
 r.post('/admin/reviews/:id/hide', async (req, res) => {
   const reason = why(req);
   await tx(async c => {

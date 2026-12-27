@@ -120,6 +120,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     offers: await all('SELECT listing_id, amount_cents, status, created_at FROM offers WHERE buyer_id=$1'),
     shop: await all('SELECT slug, name, about, website FROM shops WHERE user_id=$1'),
     payments: await all('SELECT p.amount_cents, p.currency, p.status, p.created_at FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.buyer_id=$1'),
+    feedback: await all('SELECT task, body, created_at FROM feedback WHERE user_id=$1'),
     reports: await all('SELECT reason, detail, status, created_at FROM reports WHERE reporter_id=$1'),
   });
 });
@@ -135,7 +136,7 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
     const imgs = await c.query('DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file', [id]);
     await c.query(`UPDATE listings SET status='removed' WHERE seller_id=$1 AND status<>'sold'`, [id]);
     await c.query('DELETE FROM sessions WHERE user_id=$1', [id]);
-    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks', 'cart_items', 'follows']) await c.query(`DELETE FROM ${t} WHERE user_id=$1`, [id]);
+    for (const t of ['email_tokens', 'saved_searches', 'recovery_codes', 'blocks', 'cart_items', 'follows', 'feedback']) await c.query(`DELETE FROM ${t} WHERE user_id=$1`, [id]);
     await c.query(`UPDATE offers SET status='withdrawn' WHERE $1 IN (buyer_id, seller_id) AND status IN ('pending','countered','accepted')`, [id]);
     const { rows: [shop] } = await c.query('DELETE FROM shops WHERE user_id=$1 RETURNING logo', [id]); if (shop?.logo) logo = [shop.logo];
     shots = (await c.query('WITH o AS (SELECT id, image FROM messages WHERE sender_id=$1 AND image IS NOT NULL) UPDATE messages m SET image=NULL FROM o WHERE m.id=o.id RETURNING o.image', [id])).rows.map(x => x.image);

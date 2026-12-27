@@ -110,3 +110,7 @@ test('sutarties atsisakymas: tik iš verslininko, 14 dienų, patvirtinimas laiš
   const late = await run(); await q(`UPDATE order_events SET created_at=now()-interval '16 days' WHERE order_id=$1`, [late]); assert.equal((await w(late)).status, 409);
   const { id: l } = await add(s); const seen = (await b.get('/listings/' + l)).listing; assert.equal(seen.businessAddress, 'Vilnius, Testų g. 1'); assert.ok(seen.businessEmail);
 });
+test('bandytojų pastabos: galima ir neprisijungus, mato tik administratorius', async () => {
+  const a = await user(), b = await user(); await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]); const anon = await fetch(base + '/feedback', { method: 'POST', headers: { 'x-skelbora': '1', 'content-type': 'application/json' }, body: JSON.stringify({ body: 'Neradau mygtuko', task: 'Nusipirkite' }) }); assert.equal(anon.status, 201); assert.equal((await b.post('/feedback', { body: 'x' })).status, 400);
+  const f = (await a.get('/admin/overview')).feedback; assert.equal(f.length, 1); assert.equal((await b.post(`/admin/feedback/${f[0].id}/done`)).status, 403); await a.post(`/admin/feedback/${f[0].id}/done`); assert.equal((await a.get('/admin/overview')).feedback.length, 0); assert.equal((await fetch(base.replace('/api', '/vietinis-pastas'))).status, 404, 'laiškų langas veikia tik vietiniame režime');
+});

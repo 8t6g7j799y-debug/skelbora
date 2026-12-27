@@ -14,7 +14,7 @@ r.get('/shops', async (req, res) => {
   if (typeof p.city === 'string' && p.city.trim()) where.push(`fold_lt(u.city) LIKE ${add(like(p.city.trim()).slice(1))}`);
   if (Object.hasOwn(CATEGORIES, String(p.field))) where.push(`s.field=${add(p.field)}`);
   if (['farmer', 'company', 'self_employed'].includes(p.type)) where.push(`u.seller_type=${add(p.type)}`);
-  const page = pageOf(p.page), { rows } = await q(`SELECT ${COLS}, count(*) OVER()::int AS total FROM shops s JOIN users u ON u.id=s.user_id WHERE ${where.join(' AND ')} ORDER BY s.name, s.user_id LIMIT 30 OFFSET ${(page - 1) * 30}`, args), total = rows[0]?.total ?? 0;
+  const page = pageOf(p.page), { rows } = await q(`SELECT ${COLS}, count(*) OVER()::int AS total FROM shops s JOIN users u ON u.id=s.user_id WHERE ${where.join(' AND ')} ORDER BY fold_lt(s.name), s.user_id LIMIT 30 OFFSET ${(page - 1) * 30}`, args), total = rows[0]?.total ?? 0;
   res.json({ items: rows.map(({ total: _, ...x }) => x), total, page, pages: Math.ceil(total / 30) });
 });
 r.get('/shops/:slug', async (req, res) => {

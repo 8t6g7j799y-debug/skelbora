@@ -33,7 +33,11 @@ export async function useToken(c, token, kind) {
 }
 
 let transport;
+/** Vietiniame režime laiškai niekur nesiunčiami, juos rodo /vietinis-pastas. */
+export const LOCAL = process.env.LOCAL_MODE === '1' && process.env.NODE_ENV !== 'production' && !process.env.SMTP_URL;
+export const localMail = [];
 async function deliver(m) {
+  if (LOCAL) { localMail.unshift({ to: m.to_email, subject: m.subject, body: m.body, at: new Date() }); localMail.length = Math.min(localMail.length, 50); return; }
   if (!process.env.SMTP_URL) { console.log(`\n--- Laiškas (SMTP nenustatytas, todėl tik parodomas) ---\nKam: ${m.to_email}\nTema: ${m.subject}\n\n${m.body}\n---`); return; }
   transport ??= nodemailer.createTransport(process.env.SMTP_URL, { connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 });
   await transport.sendMail({ from: process.env.MAIL_FROM, to: { name: '', address: m.to_email }, subject: m.subject, text: m.body });
@@ -51,7 +55,7 @@ export const sendNext = (send = deliver) => tx(async c => {
   }
   return true;
 });
-export function startMailer(seconds = 5) {
+export function startMailer(seconds = LOCAL ? 1 : 5) {
   let busy = false;
   const run = async () => { if (busy) return; busy = true; try { while (await sendNext()); } catch (e) { console.error('Laiškų eilė:', e.message); } finally { busy = false; } };
   const clean = () => q(`WITH a AS (DELETE FROM email_tokens WHERE expires_at < now() - interval '1 day') DELETE FROM email_outbox WHERE created_at < now() - interval '30 days'`).catch(e => console.error(e.message));

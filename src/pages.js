@@ -3,11 +3,11 @@ import { Router } from 'express';
 import { readFile } from 'node:fs/promises';
 import { q } from './db.js';
 import { isUuid } from './lib.js';
-import { origin } from './mail.js';
+import { origin, LOCAL, localMail } from './mail.js';
 import { CATEGORIES, CONDITIONS, attrsFor, isContact } from '../web/js/shared.js';
 const r = Router(), html = await readFile(new URL('../web/index.html', import.meta.url), 'utf8');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'prisijungti', 'registracija', 'pamirsau', 'atkurti', 'patvirtinti', 'pakeisti-pasta', 'apeliacija', 'paieskos', 'sauga', 'statistika', 'bandomasis-mokejimas', 'krepselis', 'pasiulymai', 'mano-parduotuve'];
+const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'prisijungti', 'registracija', 'pamirsau', 'atkurti', 'patvirtinti', 'pakeisti-pasta', 'apeliacija', 'paieskos', 'sauga', 'statistika', 'bandomasis-mokejimas', 'krepselis', 'pasiulymai', 'mano-parduotuve', 'bandymas'];
 const short = s => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > 155 ? t.slice(0, 154) + '…' : t; };
 
 function send(res, { status = 200, title = 'SKELBORA – skelbimai Lietuvoje', desc = 'Pirkite ir parduokite Lietuvoje: skelbimai, žinutės ir užsakymai vienoje vietoje.', path = '', image, index = true, body = '', data }) {
@@ -46,6 +46,12 @@ r.get('/parduotuve/:slug', async (req, res) => {
   if (!s) return send(res, { status: 404, title: 'Parduotuvė nerasta – SKELBORA', index: false, body: '<h1>Parduotuvė nerasta</h1>' });
   const { rows } = await q(`SELECT id, title FROM listings WHERE seller_id=$1 AND status='active' ORDER BY created_at DESC LIMIT 50`, [s.user_id]);
   send(res, { title: `${s.name} – SKELBORA`, desc: short(s.about), path: 'parduotuve/' + s.slug, image: s.logo && '/uploads/' + s.logo, body: `<h1>${esc(s.name)}</h1><p>${esc(s.city)}</p><p>${esc(s.about)}</p><ul>${rows.map(l => `<li><a href="/skelbimas/${l.id}">${esc(l.title)}</a></li>`).join('')}</ul>` });
+});
+r.get('/vietinis-pastas', (req, res, next) => {
+  const mineOnly = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '');
+  if (!LOCAL || !mineOnly) return next();
+  const link = s => esc(s).replace(/http:\/\/localhost:\d+\/[\w\-/?=&#;%.]*/g, m => `<a href="${m}">${m}</a>`);
+  res.set('Cache-Control', 'no-store').type('html').send(`<!DOCTYPE html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Vietiniai laiškai</title><link rel="stylesheet" href="/style.css"><main><div class="w stack narrow"><h1>Vietiniai laiškai</h1><p>Šiame kompiuteryje laiškai niekam nesiunčiami, o rodomi čia. Uždarius programą jie dingsta.</p><p><a href="/">Į SKELBORĄ</a></p>${localMail.map(m => `<section class="buy stack"><div><b>${esc(m.subject)}</b><br><span class="mute small">Kam: ${esc(m.to)}, ${m.at.toLocaleTimeString('lt-LT')}</span></div><p class="pre">${link(m.body)}</p></section>`).join('') || '<p>Laiškų dar nėra. Atnaujinkite puslapį po kelių sekundžių.</p>'}</div></main></html>`);
 });
 r.get('/taisykles', (req, res) => send(res, { title: 'Taisyklės ir privatumas – SKELBORA', path: 'taisykles' }));
 r.get('/pardavejas/:id', (req, res) => send(res, { title: 'Pardavėjas – SKELBORA', index: false })); // žmonių profilių paieškos sistemoms nesiūlome

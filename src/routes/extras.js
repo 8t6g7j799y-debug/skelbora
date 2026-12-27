@@ -29,6 +29,11 @@ r.put('/blocks/:id', auth, async (req, res) => {
 });
 r.delete('/blocks/:id', auth, async (req, res) => { await q('DELETE FROM blocks WHERE user_id=$1 AND blocked_id=$2', [req.user.id, req.params.id]); res.json({}); });
 
+r.post('/feedback', limit(20, 60), async (req, res) => {
+  const b = req.body, body = text(b.body, 'Pastaba', 3, 3000);
+  await q('INSERT INTO feedback (user_id, task, body, page, device) VALUES ($1,$2,$3,$4,$5)', [req.user?.id ?? null, text(b.task ?? '', 'Užduotis', 0, 100), body, text(b.page ?? '', 'Puslapis', 0, 200), text(b.device ?? '', 'Įrenginys', 0, 60)]);
+  res.status(201).json({});
+});
 const save = async (userId, listingId, body) => {
   try { await q('INSERT INTO appeals (user_id, listing_id, body) VALUES ($1,$2,$3)', [userId, listingId, body]); }
   catch (e) { if (e.code === '23505') throw new HttpError(409, 'Apeliacija jau pateikta, laukite sprendimo.'); throw e; }

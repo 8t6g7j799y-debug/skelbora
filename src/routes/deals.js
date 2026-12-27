@@ -6,10 +6,11 @@ import { lockOrder } from './orders.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam } from '../lib.js';
 import { payments, courier, features } from '../providers/index.js';
 import { startPayment, paymentWebhook, courierWebhook, currentPayment, processPayments, PAID } from '../payments.js';
+import { LOCAL } from '../mail.js';
 import { sign } from '../providers/sandbox-sign.js';
 import { DELIVERY } from '../../web/js/shared.js';
 const r = Router(); r.param('id', uuidParam);
-r.get('/features', (req, res) => res.json(features));
+r.get('/features', (req, res) => res.json({ ...features, localMail: LOCAL }));
 r.get('/lockers', async (req, res) => res.json({ items: courier ? await courier.lockers() : [] }));
 r.post('/orders/:id/pay', auth, limit(30, 60), async (req, res) => res.json({ url: await startPayment(req.params.id, req.user.id) }));
 
