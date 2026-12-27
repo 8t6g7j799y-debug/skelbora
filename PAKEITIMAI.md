@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-alpha.9 (2026-12-27)
+
+- Apsauga nuo apgavysčių: gavėjas įspėjamas dėl nuorodų į kitas svetaines, prašomų kodų, avanso ir kvietimų bendrauti kitur. Banko kortelės numerio išsiųsti ar paskelbti negalima.
+- Kainų istorija: sumažinus kainą rodoma mažiausia 30 dienų iki sumažinimo kaina, todėl dirbtinės nuolaidos nepavaizduosite.
+- Verslininkai ir ūkininkai gali įkelti iki 200 prekių iš CSV failo ar nukopijuotų „Excel“ ląstelių.
+- Ilgas vardas nebelaužo viršutinio meniu.
+- Nauja migracija `011_prices.sql`.
+
 ## 1.0.0-alpha.8 (2026-12-27)
 
 - „Windows“ pakete jau yra Node.js 22.24.0 ir duomenų bazė: nieko diegti ar siųstis nereikia.

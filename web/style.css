@@ -80,3 +80,5 @@ table{border-collapse:collapse;margin-top:8px}td,th{padding:5px 24px 5px 0;text-
 @media(max-width:760px){.shopf{grid-template-columns:repeat(2,minmax(0,1fr))}.shead{flex-direction:column;align-items:flex-start}.citem{grid-template-columns:64px minmax(0,1fr)}.citem>:nth-child(3){grid-column:2;justify-self:start}.top nav a{padding:0 9px}}
 .li>.tag{justify-self:start}
 .tasks{display:grid;gap:12px;margin:0;padding:0 0 0 1.4em}.tasks li::marker{font-weight:700;color:var(--link)}
+.warn{display:flex;gap:10px;align-items:flex-start;max-width:78%;margin:0;padding:10px 14px;border-radius:12px;border:1.500px solid var(--orange);font-size:15px}.warn .i{flex:none;margin-top:2px}
+.top nav .b{white-space:nowrap}.top nav a:last-of-type .txt,.top nav a[data-go=paskyra] .txt{max-width:7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media (min-width:761px) and (max-width:1290px){.top nav a[data-go=megstami] .txt,.top nav a[data-go=pranesimai] .txt{display:none}}

@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { q, tx } from '../db.js';
-import { cleanListing, MAX_IMAGES } from '../../web/js/shared.js';
+import { cleanListing, MAX_IMAGES, IMPORT_MAX, Invalid } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, pageOf, verified, notify } from '../lib.js';
 import { openOffer } from './offers.js';
 import { filters } from '../search.js';
@@ -56,6 +56,10 @@ r.get('/listings/:id', async (req, res) => {
   if (own) l.appeal = (await q('SELECT status, resolution FROM appeals WHERE listing_id=$1 ORDER BY created_at DESC LIMIT 1', [l.id])).rows[0] ?? null;
   else if (!staff) { delete l.removalReason; delete l.expiresAt; delete l.views; }
   delete l.userStatus;
+  // Mažiausia kaina per 30 dienų iki paskutinio pakeitimo. Rodoma tik tada, kai kaina tikrai sumažinta.
+  const { rows: [h] } = await q(`WITH h AS (SELECT price_cents, created_at, lead(created_at) OVER (ORDER BY id) AS until FROM listing_prices WHERE listing_id=$1), t AS (SELECT max(created_at) AS at FROM h)
+    SELECT min(h.price_cents) AS low FROM h, t WHERE h.until > t.at - interval '30 days' AND t.at > now() - interval '30 days'`, [l.id]);
+  l.lowestBefore = h.low > l.priceCents ? h.low : null;
   res.json({ listing: { ...l, images, own: !!own, openOrderId } });
 });
 r.get('/listings/:id/similar', async (req, res) => {
@@ -76,6 +80,18 @@ r.post('/listings', verified, limit(40, 60), async (req, res) => {
   const { rows } = await q(`INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, [req.user.id, ...vals(cleanListing(req.body))]);
   res.status(201).json(rows[0]);
+});
+/** Skelbimai iš lentelės: arba įrašomi visi, arba nė vienas. */
+r.post('/listings/import', verified, limit(10, 60), async (req, res) => {
+  if (req.user.seller_type === 'private') throw new HttpError(403, 'Įkelti iš lentelės gali verslininkai ir ūkininkai. Tipą pakeisite paskyros duomenyse.');
+  const { items, publish } = req.body;
+  if (!Array.isArray(items) || !items.length || items.length > IMPORT_MAX) bad(`Vienu kartu galima įkelti nuo 1 iki ${IMPORT_MAX} prekių.`);
+  const clean = items.map((x, i) => { try { return cleanListing(x && typeof x === 'object' ? x : {}); } catch (e) { if (e instanceof Invalid) bad(`${i + 1} prekė: ${e.message}`); throw e; } });
+  await tx(async c => {
+    for (const l of clean) await c.query(`INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, status)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [req.user.id, ...vals(l), publish === true ? 'active' : 'hidden']);
+  });
+  res.status(201).json({ added: clean.length });
 });
 /** Užrakina savo skelbimą, kad jo nepakeistų lygiagretus užsakymas. */
 async function own(c, id, userId) {

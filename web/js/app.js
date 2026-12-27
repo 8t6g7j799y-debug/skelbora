@@ -1,4 +1,4 @@
-import { CATEGORIES, CONDITIONS, DELIVERY, SELLER_TYPES, LISTING_STATUS, ORDER_STATUS, REPORT_REASONS, MAX_IMAGES, EVENTS, PAYMENT_STATUS, SUBS, attrsFor, isContact, CONFIRM, OFFER_STATUS } from './shared.js';
+import { CATEGORIES, CONDITIONS, DELIVERY, SELLER_TYPES, LISTING_STATUS, ORDER_STATUS, REPORT_REASONS, MAX_IMAGES, EVENTS, PAYMENT_STATUS, SUBS, attrsFor, isContact, CONFIRM, OFFER_STATUS, riskOf, parseTable, tableToListings, IMPORT_MAX, IMPORT_COLS } from './shared.js';
 import { art, icon } from './art.js';
 
 const DEMO = globalThis.SKELBORA_DEMO, root = document.getElementById('app'), H = DEMO ? '#' : '/';
@@ -99,7 +99,7 @@ const P = {
     return () => { view = { l };
       page(`<div class="item"><div class="stack"><div class="gal" tabindex="0" role="group" aria-label="Nuotraukos">${l.images.length ? l.images.map((i, k) => `<div class="pic"><img src="${esc(i.url)}" alt="${esc(l.title)}, ${k + 1} nuotrauka"></div>`).join('') : `<div class="pic">${art(l.category)}</div>`}</div>
         ${l.images.length > 1 ? `<div class="row">${act('prev', 'Ankstesnė', 'b alt')}${act('next', 'Kita nuotrauka', 'b alt')}</div>` : ''}${l.images.length ? '' : '<p class="mute small">Pardavėjas nuotraukų nepridėjo, todėl rodoma kategorijos iliustracija.</p>'}</div>
-        <div class="stack info"><h1>${esc(l.title)}</h1><div class="buy stack"><div class="row sp"><span class="big">${priceOf(l)}</span>${l.status !== 'active' ? `<span class="tag hot">${LISTING_STATUS[l.status]}</span>` : ''}</div>
+        <div class="stack info"><h1>${esc(l.title)}</h1><div class="buy stack"><div class="row sp"><span class="big">${priceOf(l)}</span>${l.status !== 'active' ? `<span class="tag hot">${LISTING_STATUS[l.status]}</span>` : ''}</div>${l.lowestBefore ? `<p><span class="tag ok">Kaina sumažinta</span> <span class="small">Mažiausia kaina per 30 dienų iki sumažinimo: ${eur(l.lowestBefore)}</span></p>` : ''}
         <dl>${l.sub ? `<dt>Pogrupis</dt><dd>${SUBS[l.category]?.[l.sub] ?? ''}</dd>` : ''}${CONDITIONS[l.condition] ? `<dt>Būklė</dt><dd>${CONDITIONS[l.condition]}</dd>` : ''}${l.multi ? `<dt>Liko</dt><dd>${l.stock} vnt.</dd>` : ''}${attrsFor(l.category, l.sub).filter(a => l.attrs?.[a.k] != null).map(a => `<dt>${a.label}</dt><dd>${esc(l.attrs[a.k])}</dd>`).join('')}<dt>Miestas</dt><dd>${esc(l.city)}</dd>${contact ? '' : `<dt>Pristatymas</dt><dd>${l.delivery.map(d => DELIVERY[d]).join(', ')}</dd>`}<dt>Įdėta</dt><dd>${day(l.createdAt)}</dd></dl>
         ${l.own ? `${l.status === 'removed' && l.removalReason ? `<p><b>Skelbimą pašalino administracija.</b> Motyvas: ${esc(l.removalReason)}</p>${l.appeal ? `<p>${l.appeal.status === 'open' ? 'Apeliacija pateikta, laukiama sprendimo.' : `Apeliacija atmesta. Motyvas: ${esc(l.appeal.resolution)}`}</p>` : act('appeal', 'Pateikti apeliaciją')}` : `${['active', 'hidden'].includes(l.status) ? go('redaguoti/' + l.id, 'Redaguoti', 'b') : ''}${l.status === 'active' && l.expiresAt ? `<p class="small mute">Galioja iki ${day(l.expiresAt)}. Peržiūrų: ${l.views}.</p>` : ''}${ownBtns(l)}`}` : `${l.openOrderId ? go('uzsakymas/' + l.openOrderId, 'Peržiūrėti mano užsakymą', 'b') : contact ? '' : l.status === 'active' ? `${of?.status === 'accepted' ? `<p class="tag ok wrap">Sutarta kaina ${eur(of.amountCents)}, galioja iki ${when(of.expiresAt)}</p>` : of ? `<p>${of.status === 'countered' ? `Pardavėjas siūlo <b>${eur(of.amountCents)}</b>. ` : `Jūsų pasiūlymas ${eur(of.amountCents)} laukia atsakymo. `}${go('pasiulymai', 'Atidaryti')}</p>` : ''}${act('buy', 'Siųsti pirkimo užklausą')}<div class="row even">${act('to-cart', 'Į krepšelį', 'b alt')}${l.allowOffers && !of && l.priceCents > 1 ? act('offer', 'Siūlyti kainą', 'b alt') : ''}</div>` : ''}
           ${['active', 'reserved'].includes(l.status) ? act('write', 'Rašyti pardavėjui', 'b alt') + (l.hasPhone ? act('phone', 'Rodyti telefoną', 'b alt') : '') : ''}<p class="small mute">${contact ? 'Dėl šio skelbimo susisiekite tiesiogiai. Nesiųskite pinigų ar asmens dokumentų nepažįstamam žmogui.' : fs.payments ? `Siunčiamas prekes apmokate platformoje, kai pardavėjas priima užklausą. ${fs.payments.test ? 'Dabar tai bandomasis režimas, pinigai nejuda.' : ''} Atsiimdami vietoje atsiskaitote su pardavėju.` : 'Mokėjimas platformoje neveikia: dėl apmokėjimo susitariate su pardavėju tiesiogiai. Nesiųskite pinigų iš anksto nepažįstamam žmogui.'}</p>`}</div>
@@ -119,7 +119,15 @@ const P = {
   async redaguoti(id) { const { listing: l } = await api('GET', '/listings/' + id); if (!l.own) throw new Error('Tai ne jūsų skelbimas.'); return () => { view = { files: [], images: l.images, id }; page(listingForm(l), 'narrow'); drawPics(); }; },
   async mano() {
     const d = await api('GET', '/listings?mine=1');
-    return () => page(`<div class="row sp"><h1>Mano skelbimai</h1>${go('ikelti', 'Įdėti skelbimą', 'b')}</div>${d.items.length ? `<div class="list">${d.items.map(l => `<div class="li">${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div>${eur(l.priceCents)}</div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div></div><span class="tag">${LISTING_STATUS[l.status]}</span></div>`).join('')}</div>` : empty('Skelbimų dar neturite.', '', 'hobis')}`);
+    return () => page(`<div class="row sp"><h1>Mano skelbimai</h1><div class="row">${me.sellerType === 'private' ? '' : go('importas', 'Įkelti iš lentelės', 'b alt')}${go('ikelti', 'Įdėti skelbimą', 'b')}</div></div>${d.items.length ? `<div class="list">${d.items.map(l => `<div class="li">${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div>${eur(l.priceCents)}</div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div></div><span class="tag">${LISTING_STATUS[l.status]}</span></div>`).join('')}</div>` : empty('Skelbimų dar neturite.', '', 'hobis')}`);
+  },
+  async importas() {
+    return () => { view = { rows: null };
+      if (me.sellerType === 'private') return page(`<h1>Įkelti iš lentelės</h1><p>Tai skirta verslininkams, ūkininkams ir įmonėms. Pardavėjo tipą pakeisite paskyros duomenyse.</p><p>${go('paskyra', 'Atidaryti paskyrą', 'b')}</p>`, 'narrow');
+      page(`<h1>Įkelti iš lentelės</h1><p>Vienu kartu galite įkelti iki ${IMPORT_MAX} prekių. Prieš įkeldami pamatysite, ar viskas tinka.</p>
+        <ol class="tasks"><li><b>Atsisiųskite pavyzdį</b><p>Atidarykite jį „Excel“ ar kita skaičiuokle. Pirmos eilutės nekeiskite.</p>${act('imp-sample', 'Atsisiųsti pavyzdį', 'b alt')}</li><li><b>Surašykite savo prekes</b><p>Papildomoms savybėms, pvz., „Gamintojas“ ar „Dydis“, pridėkite stulpelį tokiu pat pavadinimu kaip skelbimo formoje.</p></li><li><b>Pasirinkite failą arba įklijuokite ląsteles</b></li></ol>
+        <form class="stack" data-form="import"><label class="b alt pick">Pasirinkti CSV failą<input type="file" id="imp-file" accept=".csv,.txt,.tsv,text/csv"></label><label>Arba įklijuokite ląsteles kartu su antraštėmis<textarea id="imp-text" name="text" required></textarea></label>
+        <label class="ck"><input type="checkbox" name="confirm"><span>Jei lentelėje yra maisto: ${CONFIRM.maistas[0].toLowerCase() + CONFIRM.maistas.slice(1)}</span></label><p class="err" role="alert"></p><div><button class="b">Patikrinti</button></div></form><div id="imp-out" class="stack" role="status"></div>`, 'narrow'); };
   },
   async megstami() { const d = await api('GET', '/listings?fav=1'); return () => page(`<h1>Įsiminti skelbimai</h1>${d.items.length ? `<div class="grid">${d.items.map(card).join('')}</div>` : empty('Paspauskite širdelę prie skelbimo, ir jis atsiras čia.', go('paieska', 'Naršyti skelbimus', 'b'), 'transportas')}`); },
   async zinutes() {
@@ -241,7 +249,7 @@ const P = {
   },
 };
 const TASKS = [['Raskite prekę', 'Raskite baldą Klaipėdoje, pigesnį nei 200 €.'], ['Paklauskite pardavėjo', 'Parašykite jam žinutę su klausimu apie prekę.'], ['Pasiūlykite kainą', 'Pasiūlykite mažesnę kainą už bet kurią prekę.'], ['Nusipirkite', 'Įdėkite dvi prekes į krepšelį ir išsiųskite užklausas.'], ['Įdėkite skelbimą', 'Parduokite ką nors iš savo namų, pridėkite nuotrauką.'], ['Pakeiskite nuomonę', 'Suraskite, kaip atšaukti užklausą arba grąžinti prekę.']];
-const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'sauga', 'paieskos', 'statistika', 'bandomasis-mokejimas', 'krepselis', 'pasiulymai', 'mano-parduotuve'];
+const PRIVATE = ['ikelti', 'redaguoti', 'mano', 'megstami', 'zinutes', 'pokalbis', 'uzsakymai', 'uzsakymas', 'pranesimai', 'paskyra', 'admin', 'sauga', 'paieskos', 'statistika', 'bandomasis-mokejimas', 'krepselis', 'pasiulymai', 'mano-parduotuve', 'importas'];
 const userRows = us => us.map(u => `<div class="li plain"><div><b>${esc(u.name)}</b> <span class="mute">${esc(u.email)}</span><div class="small mute">${SELLER_TYPES[u.sellerType]}, nuo ${day(u.createdAt)}</div></div>${u.role === 'admin' ? '<span class="tag">Administratorius</span>' : act('adm-user', u.status === 'active' ? 'Apriboti' : 'Atkurti', u.status === 'active' ? 'b red' : 'b alt', `data-id="${u.id}" data-to="${u.status === 'active' ? 'suspended' : 'active'}"`)}</div>`).join('') || '<p class="mute">Nieko nerasta.</p>';
 const ownBtns = l => (l.multi ? `<div>${act('stock', 'Pakeisti kiekį', 'b alt')}</div>` : '') + (l.status === 'reserved' ? '<p class="small">Skelbimas rezervuotas pagal priimtą užsakymą.</p>' : `<div class="row">${l.status === 'active' ? act('st', 'Pratęsti 60 dienų', 'b alt', 'data-to="active"') + act('st', 'Paslėpti', 'b alt', 'data-to="hidden"') + act('st', 'Parduota kitur', 'b alt', 'data-to="sold"') : act('st', 'Aktyvinti', 'b alt', 'data-to="active"')}${act('st', 'Pašalinti', 'b red', 'data-to="removed"')}</div>`);
 const profileFields = u => `${field('Vardas <small>Matomas visiems</small>', 'name', u.name, 'required minlength="2" maxlength="60" autocomplete="nickname"')}<div class="two">${field('Miestas', 'city', u.city, 'maxlength="60"')}${field('Telefonas <small>Nebūtina</small>', 'phone', u.phone, 'type="tel" maxlength="20"')}</div>
@@ -283,8 +291,9 @@ async function shrink(file) {
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Nepavyko apdoroti nuotraukos.')), 'image/jpeg', .85));
 }
 function drawChat(ms) {
+  const warn = m => { const w = m.mine || m.image ? '' : riskOf(m.body, location.host); return w && `<p class="warn">${icon('bell')}<span><b>Būkite atsargūs.</b> ${w}</span></p>`; };
   const key = ms.at(-1)?.id; if (key === view.last) return; view.last = key;
-  document.getElementById('chat').innerHTML = ms.map(m => `<div class="msg ${m.mine ? 'me' : ''}">${m.image ? `<img src="${m.url ? esc(m.url) : `/api/messages/${m.id}/image`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>`).join('');
+  document.getElementById('chat').innerHTML = ms.map(m => `<div class="msg ${m.mine ? 'me' : ''}">${m.image ? `<img src="${m.url ? esc(m.url) : `/api/messages/${m.id}/image`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>${warn(m)}`).join('');
   const end = () => scrollTo(0, document.body.scrollHeight); end(); document.querySelectorAll('#chat img').forEach(i => { i.onload = end; });
 }
 const refreshMe = async () => { const r = await api('GET', '/me'); me = r.user; unread = r.unread ?? { notifications: 0, messages: 0 }; };
@@ -323,6 +332,14 @@ const A = {
       $('b-sum').innerHTML = f.payments && d !== 'pickup' ? `Iš viso mokėsite <b>${eur(unit * qty + ship)}</b>, kai pardavėjas priims užklausą.` : 'Užklausa neįpareigoja mokėti. Dėl apmokėjimo susitarsite su pardavėju.';
     };
     $('b-delivery').onchange = upd; if ($('b-qty')) $('b-qty').oninput = upd; upd();
+  },
+  'imp-sample'() {
+    const q = v => (/[";\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v), rows = [[...IMPORT_COLS, 'Medžiaga'], ['Ąžuolinė pjaustymo lentelė', 'Rankų darbo, alyvuota. Matmenys 40 × 25 cm.', '24,90', 'Baldai ir namai', 'Namai ir buitis', 'Nauja', me.city || 'Vilnius', '12', 'Paštomatas, Kurjeris', 'Ąžuolas'], ['Medinė taburetė', 'Tvirta, tinka virtuvei ir dirbtuvėms.', '45', 'Baldai ir namai', 'Baldai', 'Nauja', me.city || 'Vilnius', '3', 'Atsiėmimas vietoje', 'Beržas']];
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); Object.assign(document.createElement('a'), { href: url, download: 'SKELBORA-prekes.csv' }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  async 'imp-go'() {
+    const publish = document.getElementById('imp-pub').checked, { added } = await api('POST', '/listings/import', { items: view.rows.map(r => r.item), publish });
+    toast(`Įkelta skelbimų: ${added}.`); nav('mano');
   },
   'all-cats'(b) { b.closest('.cats').classList.add('all'); b.remove(); },
   async 'to-cart'() { if (needLogin()) return; await api('PUT', '/cart/' + view.l.id, { quantity: 1 }); toast('Įdėta į krepšelį.'); render(true); },
@@ -393,6 +410,13 @@ const F = {
     if (DEMO) { const t = `SKELBOROS pastaba${f.task ? ` (${f.task})` : ''}: ${f.body} [ekranas ${device}]`; try { await navigator.clipboard.writeText(t); toast('Nukopijuota.'); el.reset(); } catch { throw new Error('Nepavyko nukopijuoti. Pažymėkite tekstą ir nukopijuokite patys.'); } return; }
     await api('POST', '/feedback', { ...f, device, page: path }); el.reset(); toast('Ačiū, pastabą gavome.');
   },
+  import(f) {
+    const out = document.getElementById('imp-out'); out.innerHTML = ''; view.rows = null;
+    const rows = tableToListings(parseTable(f.text), { city: me.city, confirm: f.confirm === 'on' }), bad = rows.filter(r => r.error); view.rows = rows;
+    out.innerHTML = bad.length ? `<h2>Reikia pataisyti: ${bad.length} iš ${rows.length}</h2><p>Kol yra klaidų, nieko neįkeliame. Pataisykite lentelę ir patikrinkite dar kartą.</p><div class="list">${bad.map(r => `<div class="li plain"><div><b>${r.row} eilutė${r.title ? `: ${esc(r.title)}` : ''}</b><p class="err">${esc(r.error)}</p></div></div>`).join('')}</div>`
+      : `<h2>Viskas tinka: ${rows.length}</h2><div class="list">${rows.slice(0, 50).map(({ item: l }) => `<div class="li plain"><div><b>${esc(l.title)}</b><br><span class="mute small">${CATEGORIES[l.category]}, ${esc(l.city)}${l.stock > 1 ? `, ${l.stock} vnt.` : ''}</span></div><b>${priceOf(l)}</b></div>`).join('')}</div>${rows.length > 50 ? `<p class="mute">Ir dar ${rows.length - 50}.</p>` : ''}<label class="ck"><input type="checkbox" id="imp-pub"><span>Skelbti iš karto, be nuotraukų</span></label><p class="small mute">Nepažymėjus skelbimai bus paslėpti: pridėsite nuotraukas ir aktyvinsite patys.</p><div>${act('imp-go', 'Įkelti skelbimus')}</div>`;
+    out.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  },
   shops(f) { const sp = new URLSearchParams(Object.entries(f).filter(([, v]) => v.trim())); nav('imones' + (sp.size ? '?' + sp : '')); },
   async shop(f) { await api('PUT', '/me/shop', f); toast('Išsaugota.'); render(true); },
   async checkout(f, el) {
@@ -451,6 +475,13 @@ document.addEventListener('change', async e => {
   if (['f-category', 'f-sub', 'f-attr_species', 'f-attr_type'].includes(t.id) && t.form?.dataset.form === 'listing') { const st = formState(t.form); view.delivery = st.delivery; document.getElementById('dyn').innerHTML = dynFields({ ...st, ...(t.id === 'f-category' && { sub: '', attrs: {} }) }); document.getElementById(t.id)?.focus(); }
   if (['f-category', 'f-sub'].includes(t.id) && t.closest('.filters')) { if (t.id === 'f-category') t.form.querySelectorAll('[name=sub],[name^=a_]').forEach(x => { x.disabled = true; }); t.form.requestSubmit(); }
   if (t.id === 'file') { const v = view, fs = [...t.files].slice(0, MAX_IMAGES - v.images.length - v.files.length); for (const f of fs) try { const blob = await shrink(f); v.files.push({ blob, url: URL.createObjectURL(blob) }); } catch (x) { toast(x.message); } if (v === view) drawPics(); }
+  if (t.id === 'imp-file' && t.files[0]) {
+    const buf = await t.files[0].arrayBuffer(), area = document.getElementById('imp-text'); t.value = '';
+    if (buf.byteLength > 1e6) return toast('Failas per didelis, daugiausia 1 MB.');
+    if (new Uint8Array(buf, 0, Math.min(2, buf.byteLength)).join() === '80,75') return toast('Tai „Excel“ failas. Išsaugokite jį kaip CSV arba nukopijuokite ląsteles ir įklijuokite.');
+    let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { s = new TextDecoder('windows-1257').decode(buf); } // senesnis lietuviškas „Excel“ taip saugo raides
+    if (area) { area.value = s; area.form.requestSubmit(); }
+  }
   if (t.hasAttribute('data-cart')) cartSum();
   if (t.id === 'logo-file' && t.files[0]) { try { await api('POST', '/me/shop/logo', await shrink(t.files[0]), true); toast('Logotipas pakeistas.'); render(true); } catch (x) { toast(x.message); } }
   if (t.id === 'chat-file' && t.files[0]) { const id = view.id; try { await api('POST', `/conversations/${id}/image`, await shrink(t.files[0]), true); if (view.id === id) drawChat((await api('GET', '/conversations/' + id)).messages); } catch (x) { toast(x.message); } t.value = ''; }

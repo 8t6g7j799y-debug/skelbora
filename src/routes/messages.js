@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { sniff, saveImage, removeFiles, PRIVATE_DIR } from '../files.js';
 import { q, tx } from '../db.js';
-import { text } from '../../web/js/shared.js';
+import { text, noCard } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, verified, mailUser, checkBlock } from '../lib.js';
 const r = Router();
 r.param('id', uuidParam);
@@ -27,7 +27,7 @@ r.get('/conversations', auth, async (req, res) => {
   res.json({ items: rows });
 });
 r.post('/conversations', verified, slow, async (req, res) => {
-  const body = text(req.body.text, 'žinutė', 1, 2000);
+  const body = noCard(text(req.body.text, 'žinutė', 1, 2000));
   if (!isUuid(req.body.listingId)) bad('Neteisingas skelbimas.');
   const id = await tx(async c => {
     const { rows: [l] } = await c.query(`SELECT l.id, l.seller_id, l.status, u.status AS us FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1`, [req.body.listingId]);
@@ -60,7 +60,7 @@ async function post(c, req, body, image = null) {
   await c.query('UPDATE conversations SET last_at=now() WHERE id=$1', [k.id]);
 }
 r.post('/conversations/:id/messages', auth, slow, async (req, res) => {
-  const body = text(req.body.text, 'žinutė', 1, 2000);
+  const body = noCard(text(req.body.text, 'žinutė', 1, 2000));
   await tx(c => post(c, req, body));
   res.status(201).json({});
 });

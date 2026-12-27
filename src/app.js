@@ -48,6 +48,7 @@ api.use((req, res, next) => {
 });
 api.get('/health/live', (req, res) => res.json({ ok: true }));
 api.get('/health/ready', async (req, res) => { await q('SELECT 1'); res.json({ ok: true }); });
+api.post('/listings/import', express.json({ limit: '1mb' })); // lentelė būna didesnė už kitas užklausas
 api.use(express.json({ limit: '50kb' }), (req, res, next) => { req.body ??= {}; next(); }, noNul, loadUser);
 api.use(account, listings, messages, orders, security, extras, deals, offers, shops, admin);
 api.use((req, res, next) => next(new HttpError(404, 'Nerasta.')));

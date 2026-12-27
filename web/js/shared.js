@@ -85,6 +85,21 @@ export const text = (v, label, min, max) => {
   return s;
 };
 export const oneOf = (v, map, label) => (typeof v === 'string' && Object.hasOwn(map, v) ? v : fail(`Pasirinkite: ${label}.`));
+/* ---------- apsauga nuo apgavysčių ---------- */
+const luhn = s => [...s].reverse().reduce((a, c, i) => a + (i % 2 ? (c * 2 > 9 ? c * 2 - 9 : c * 2) : +c), 0) % 10 === 0;
+/** Ar tekste yra banko kortelės numeris. IBAN, telefonai ir IMEI praleidžiami. */
+export const hasCard = s => (String(s).replace(/\b[A-Z]{2}\d{2}(?: ?\d{4}){2,7}(?: ?\d{1,4})?\b/g, ' ').match(/(?<!\d)\d(?:[ -]?\d){14,15}(?!\d)/g) ?? []).map(x => x.replace(/\D/g, '')).some(x => /^(4\d{15}|5\d{15}|2[2-7]\d{14}|6\d{15}|3[47]\d{13})$/.test(x) && luhn(x));
+export const noCard = s => (hasCard(s) ? fail('Tekste yra banko kortelės numeris. Jo niekam nesiųskite: pinigams gauti kortelės duomenų nereikia.') : s);
+/** Įspėjimas žinutės gavėjui arba ''. Tik patarimas: žinutė nestabdoma. */
+export function riskOf(body, host = '') {
+  const t = fold(body);
+  if (/\b(cvv|cvc|pin ?kod\w*|sms ?kod\w*|smart-?id|mobil\w* paras\w*|patvirtinimo kod\w*|kortel\w* (numer|duomen)\w*|bank\w* (prisijungim|duomen)\w*)\b/.test(t)) return 'Niekam nesakykite kortelės duomenų, PIN ar patvirtinimo kodų. Pinigams gauti jų nereikia.';
+  const link = [...t.matchAll(/(?:https?:\/\/|www\.)([\w.-]+)|(?<![@\w.-])((?:[a-z0-9-]+\.)+(?:com|net|org|lt|lv|ee|pl|eu|info|top|xyz|shop|site|online|link|me|ly|app|io|ru|cc|club|live|click))\b/g)].map(m => m[1] ?? m[2]);
+  if (link.some(h => h.replace(/\.$/, '') !== host.replace(/:\d+$/, ''))) return 'Žinutėje yra nuoroda į kitą svetainę. Joje neveskite banko ar kortelės duomenų, net jei puslapis atrodo kaip kurjerio ar banko.';
+  if (/\b(avans\w*|uzstat\w*|is anksto (perve|sumok|apmok)\w*|(perve|sumok|apmok)\w* is anksto)\b/.test(t)) return 'Prašoma pinigų iš anksto. Nepažįstamam žmogui jų nesiųskite.';
+  if (/\b(whats ?app\w*|viber\w*|telegram\w*)\b/.test(t)) return 'Siūloma bendrauti kitoje programėlėje. Čia likęs susirašinėjimas padės, jei kiltų ginčas.';
+  return '';
+}
 function cleanAttrs(category, sub, raw) {
   const out = {}, src = raw && typeof raw === 'object' ? raw : {};
   for (const a of attrsFor(category, sub)) {
@@ -108,7 +123,7 @@ export function cleanListing(b) {
   if (!contact) delivery.forEach(d => oneOf(d, DELIVERY, 'pristatymas'));
   const stock = contact ? 1 : b.stock ?? 1; if (!Number.isInteger(stock) || stock < 1 || stock > 100000) fail('Kiekis: nuo 1 iki 100 000.');
   return {
-    title: text(b.title, 'Pavadinimas', 5, 90), description: text(b.description, 'Aprašymas', 10, 4000),
+    title: noCard(text(b.title, 'Pavadinimas', 5, 90)), description: noCard(text(b.description, 'Aprašymas', 10, 4000)),
     priceCents: price, category, sub, attrs: cleanAttrs(category, sub, b.attrs), stock, allowOffers: !contact && b.allowOffers !== false,
     condition: contact ? 'na' : oneOf(b.condition, CONDITIONS, 'būklė'), city: text(b.city, 'miestas', 1, 60), delivery,
   };
@@ -117,4 +132,42 @@ export function cleanShipping(b) {
   const carrier = text(b.carrier, 'Vežėjas', 2, 40), tracking = text(b.tracking, 'Sekimo kodas', 3, 60);
   if (!/^[A-Za-z0-9 ._/-]+$/.test(tracking)) fail('Sekimo kode gali būti tik raidės be diakritikų, skaičiai ir . _ / -');
   return { carrier, tracking };
+}
+
+/* ---------- skelbimų įkėlimas iš lentelės ---------- */
+export const IMPORT_MAX = 200, IMPORT_COLS = ['Pavadinimas', 'Aprašymas', 'Kaina', 'Kategorija', 'Pogrupis', 'Būklė', 'Miestas', 'Kiekis', 'Pristatymas'];
+/** Skaito CSV arba iš „Excel“ nukopijuotas ląsteles. Skirtukas atpažįstamas iš pirmos eilutės. */
+export function parseTable(src) {
+  const s = String(src).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), head = s.split('\n', 1)[0], sep = ['\t', ';', ','].map(c => [c, head.split(c).length]).sort((a, b) => b[1] - a[1])[0][0], rows = [];
+  let row = [], cell = '', quoted = false;
+  const endCell = () => { row.push(cell.trim()); cell = ''; }, endRow = () => { endCell(); if (row.some(Boolean)) rows.push(row); row = []; };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted) { if (c !== '"') cell += c; else if (s[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+    else if (c === '"' && !cell.trim()) { quoted = true; cell = ''; } else if (c === sep) endCell(); else if (c === '\n') endRow(); else cell += c;
+  }
+  if (quoted) fail('Lentelėje neuždarytos kabutės. Patikrinkite aprašymus su kabutėmis.');
+  endRow(); return rows;
+}
+const keyOf = (map, v) => { const f = fold(v ?? '').trim(); return f && Object.entries(map).find(([k, t]) => k === f || fold(t) === f)?.[0]; };
+/** Lentelės eilutes paverčia skelbimais. Grąžina [{ row, item | error }], row – eilutės numeris lentelėje. */
+export function tableToListings(rows, { city = '', confirm = false } = {}) {
+  if (rows.length < 2) fail('Lentelėje reikia antraščių eilutės ir bent vienos prekės.');
+  const heads = rows[0].map(h => fold(h).trim()), missing = ['Pavadinimas', 'Aprašymas', 'Kaina', 'Kategorija'].filter(h => !heads.includes(fold(h)));
+  if (missing.length) fail(`Trūksta stulpelių: ${missing.join(', ')}.`);
+  if (rows.length - 1 > IMPORT_MAX) fail(`Vienu kartu galima įkelti iki ${IMPORT_MAX} prekių. Dabar jų ${rows.length - 1}.`);
+  const at = (r, label) => { const i = heads.indexOf(fold(label)); return i < 0 ? '' : r[i] ?? ''; };
+  return rows.slice(1).map((r, i) => {
+    const row = i + 2;
+    try {
+      const category = keyOf(CATEGORIES, at(r, 'Kategorija')) ?? fail(`Nežinoma kategorija „${at(r, 'Kategorija')}“.`), subText = at(r, 'Pogrupis');
+      const sub = subText ? keyOf(SUBS[category] ?? {}, subText) ?? fail(`Kategorijoje „${CATEGORIES[category]}“ nėra pogrupio „${subText}“.`) : '';
+      const price = at(r, 'Kaina').replace(/[\s€]/g, '').replace(',', '.'); if (!/^\d+(\.\d{1,2})?$/.test(price)) fail('Kainą įrašykite skaičiais, pvz., 25 arba 25,50.');
+      const stock = at(r, 'Kiekis') || '1'; if (!/^\d+$/.test(stock)) fail('Kiekis turi būti sveikasis skaičius.');
+      const delivery = at(r, 'Pristatymas').split(/[,;/+]/).filter(x => x.trim()).map(x => keyOf(DELIVERY, x) ?? fail(`Nežinomas pristatymas „${x.trim()}“. Tinka: ${Object.values(DELIVERY).join(', ')}.`));
+      const attrs = Object.fromEntries(attrsFor(category, sub).map(a => { const v = at(r, a.label); return [a.k, a.options?.find(o => fold(o) === fold(v)) ?? v]; }).filter(([, v]) => v));
+      const b = { title: at(r, 'Pavadinimas'), description: at(r, 'Aprašymas'), priceCents: Math.round(Number(price) * 100), category, sub, condition: keyOf(CONDITIONS, at(r, 'Būklė')), city: at(r, 'Miestas') || city, stock: Number(stock), delivery, attrs, confirm };
+      const clean = cleanListing(b); return { row, item: { ...clean, confirm } };
+    } catch (e) { if (!(e instanceof Invalid)) throw e; return { row, title: at(r, 'Pavadinimas'), error: e.message }; }
+  });
 }

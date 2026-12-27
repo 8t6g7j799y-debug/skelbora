@@ -114,3 +114,19 @@ test('bandytojų pastabos: galima ir neprisijungus, mato tik administratorius', 
   const a = await user(), b = await user(); await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]); const anon = await fetch(base + '/feedback', { method: 'POST', headers: { 'x-skelbora': '1', 'content-type': 'application/json' }, body: JSON.stringify({ body: 'Neradau mygtuko', task: 'Nusipirkite' }) }); assert.equal(anon.status, 201); assert.equal((await b.post('/feedback', { body: 'x' })).status, 400);
   const f = (await a.get('/admin/overview')).feedback; assert.equal(f.length, 1); assert.equal((await b.post(`/admin/feedback/${f[0].id}/done`)).status, 403); await a.post(`/admin/feedback/${f[0].id}/done`); assert.equal((await a.get('/admin/overview')).feedback.length, 0); assert.equal((await fetch(base.replace('/api', '/vietinis-pastas'))).status, 404, 'laiškų langas veikia tik vietiniame režime');
 });
+test('kortelės numerio negalima įrašyti nei į žinutę, nei į skelbimą', async () => {
+  const s = await user(), b = await user(), { id } = await add(s); assert.equal((await b.post('/conversations', { listingId: id, text: 'Štai 4111 1111 1111 1111' })).status, 400); const k = await b.post('/conversations', { listingId: id, text: 'Labas' }); assert.equal(k.status, 201);
+  assert.equal((await s.post(`/conversations/${k.id}/messages`, { text: '5555555555554444' })).status, 400); assert.equal((await s.post(`/conversations/${k.id}/messages`, { text: 'Sąskaita LT12 1000 0111 0100 1000' })).status, 201); assert.equal((await add(s, { description: 'Mokėti į 4111111111111111' })).status, 400);
+});
+test('kainos sumažinimas lyginamas su mažiausia 30 dienų kaina', async () => {
+  const s = await user(), b = await user(), { id } = await add(s), low = async () => (await b.get('/listings/' + id)).listing.lowestBefore, set = priceCents => s.req('PATCH', '/listings/' + id, { ...L, priceCents }), old = (cents, days) => q(`UPDATE listing_prices SET created_at=now()-$3*interval '1 day' WHERE listing_id=$1 AND price_cents=$2`, [id, cents, days]);
+  assert.equal(await low(), null); await set(10000); assert.equal((await q('SELECT count(*)::int AS n FROM listing_prices WHERE listing_id=$1', [id])).rows[0].n, 1, 'ta pati kaina neįrašoma');
+  await set(8000); assert.equal(await low(), 10000); await set(20000); assert.equal(await low(), null, 'pabrangus nuolaidos nėra'); await set(9000); assert.equal(await low(), null, 'dirbtinai pakelta kaina nuolaidos nesukuria'); await set(7000); assert.equal(await low(), 8000);
+  await old(10000, 90); await old(8000, 80); await old(20000, 70); await old(9000, 1); await old(7000, 0); assert.equal(await low(), 9000, 'senesnės nei 30 dienų kainos nebegalioja'); await old(9000, 60); await old(7000, 40); assert.equal(await low(), null, 'po 30 dienų nuolaida neberodoma');
+});
+test('įkėlimas iš lentelės: tik verslininkams, viskas arba nieko', async () => {
+  const s = await user('Verslas'), items = [{ ...L, title: 'Pirma prekė' }, { ...L, title: 'Antra prekė', stock: 5 }], imp = x => s.post('/listings/import', x), n = async st => (await q('SELECT count(*)::int AS n FROM listings WHERE seller_id=$1 AND status=$2', [s.id, st])).rows[0].n;
+  assert.equal((await imp({ items })).status, 403); await q(`UPDATE users SET seller_type='farmer', business_address='Šiauliai, Testų g. 1' WHERE id=$1`, [s.id]);
+  assert.equal((await imp({ items: [...items, { ...L, title: 'x' }] })).status, 400); assert.equal((await imp({ items: [null] })).status, 400); assert.equal((await imp({ items: Array(201).fill(L) })).status, 400); assert.equal((await imp({})).status, 400); assert.equal(await n('hidden'), 0);
+  assert.equal((await imp({ items })).added, 2); assert.deepEqual([await n('hidden'), await n('active')], [2, 0]); assert.equal((await imp({ items: Array(200).fill({ ...L, description: 'Ilgas aprašymas. '.repeat(100) }), publish: true })).added, 200, 'telpa ir didelė lentelė'); assert.equal(await n('active'), 200);
+});

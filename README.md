@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.8
+# SKELBORA 1.0.0-alpha.9
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -120,6 +120,9 @@ Prieš jungiant tikrą partnerį reikia nuspręsti: kas moka už grąžintos siu
 - To paties pardavėjo prekės tuo pačiu pristatymo būdu tampa vienu užsakymu su viena siunta.
 - Komisinis pagal nutylėjimą 0, nes dokumente jis dar nepatvirtintas.
 - Pokalbių nuotraukos laikomos atskirai (`uploads-private`) ir rodomos tik pokalbio dalyviams.
+
+- Įspėjimai dėl apgavysčių yra patarimas pagal raktažodžius: jie nepagauna visko ir žinučių nestabdo.
+- Kainų istorija pradedama kaupti nuo 011 migracijos, senesnių kainų ji nežino. Rodoma visiems pardavėjams, nors kainų mažinimo taisyklės skirtos verslininkams; teksto tikslumą turi patvirtinti teisininkas.
 
 ## Ko dar nėra
 
