@@ -10,14 +10,14 @@ r.param('id', uuidParam);
 
 const codeLimit = limit(10, 15, req => req.codeUser);
 const mine = u => ({ id: u.id, email: u.email, name: u.name, city: u.city, phone: u.phone, sellerType: u.seller_type,
-  companyName: u.company_name, companyCode: u.company_code, role: u.role, emailVerified: !!u.email_verified_at, emailNotify: u.email_notify, twoFactor: u.totp_enabled, createdAt: u.created_at });
+  companyName: u.company_name, companyCode: u.company_code, businessAddress: u.business_address, role: u.role, emailVerified: !!u.email_verified_at, emailNotify: u.email_notify, twoFactor: u.totp_enabled, createdAt: u.created_at });
 const password = p => (typeof p === 'string' && p.length >= 10 && p.length <= 200 ? p : bad('Slaptažodis: nuo 10 iki 200 simbolių.'));
 function profile(b) {
   const sellerType = oneOf(b.sellerType ?? 'private', SELLER_TYPES, 'pardavėjo tipas'), company = sellerType === 'company';
   const phone = text(b.phone ?? '', 'Telefonas', 0, 20);
   if (phone && !/^\+?[\d ()-]{6,20}$/.test(phone)) bad('Patikrinkite telefono numerį.');
   return [text(b.name, 'Vardas', 2, 60), text(b.city ?? '', 'Miestas', 0, 60), phone, sellerType,
-    company ? text(b.companyName, 'įmonės pavadinimas', 1, 120) : '', company ? text(b.companyCode, 'Įmonės kodas', 7, 12) : ''];
+    company ? text(b.companyName, 'įmonės pavadinimas', 1, 120) : '', company ? text(b.companyCode, 'Įmonės kodas', 7, 12) : '', sellerType === 'private' ? '' : text(b.businessAddress, 'Veiklos adresas', 5, 200)];
 }
 
 r.post('/auth/register', limit(10, 60), async (req, res) => {
@@ -26,8 +26,8 @@ r.post('/auth/register', limit(10, 60), async (req, res) => {
   if (req.body.agree !== true) bad('Reikia sutikti su taisyklėmis.');
   const p = profile(req.body), hash = await hashPassword(password(req.body.password));
   const user = await tx(async c => {
-    const { rows: [u] } = await c.query(`INSERT INTO users (email, password_hash, name, city, phone, seller_type, company_name, company_code)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING *`, [email, hash, ...p]);
+    const { rows: [u] } = await c.query(`INSERT INTO users (email, password_hash, name, city, phone, seller_type, company_name, company_code, business_address)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING *`, [email, hash, ...p]);
     if (!u) throw new HttpError(409, 'Šiuo el. paštu paskyra jau sukurta. Prisijunkite.');
     await sendLink(c, u, 'verify');
     return u;
@@ -89,7 +89,7 @@ r.get('/me', async (req, res) => {
   res.json({ user: mine(req.user), unread: c });
 });
 r.patch('/me', auth, async (req, res) => {
-  const { rows } = await q(`UPDATE users SET name=$2, city=$3, phone=$4, seller_type=$5, company_name=$6, company_code=$7, email_notify=$8
+  const { rows } = await q(`UPDATE users SET name=$2, city=$3, phone=$4, seller_type=$5, company_name=$6, company_code=$7, business_address=$8, email_notify=$9
     WHERE id=$1 RETURNING *`, [req.user.id, ...profile(req.body), req.body.emailNotify !== false]);
   res.json({ user: mine(rows[0]) });
 });
@@ -115,6 +115,8 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     favorites: await all('SELECT listing_id, created_at FROM favorites WHERE user_id=$1'),
     savedSearches: await all('SELECT label, query, created_at FROM saved_searches WHERE user_id=$1'),
     appeals: await all('SELECT body, status, resolution, created_at FROM appeals WHERE user_id=$1'),
+    withdrawals: await all('SELECT w.order_id, w.full_name, w.statement, w.status, w.created_at FROM withdrawals w JOIN orders o ON o.id=w.order_id WHERE o.buyer_id=$1'),
+    orderItems: await all('SELECT i.* FROM order_items i JOIN orders o ON o.id=i.order_id WHERE $1 IN (o.buyer_id, o.seller_id)'),
     offers: await all('SELECT listing_id, amount_cents, status, created_at FROM offers WHERE buyer_id=$1'),
     shop: await all('SELECT slug, name, about, website FROM shops WHERE user_id=$1'),
     payments: await all('SELECT p.amount_cents, p.currency, p.status, p.created_at FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.buyer_id=$1'),
@@ -143,7 +145,7 @@ r.delete('/me', auth, limit(10, 10), async (req, res) => {
     await c.query('DELETE FROM notifications WHERE user_id=$1', [id]);
     await c.query(`UPDATE orders SET address='', note='' WHERE buyer_id=$1`, [id]);
     await c.query(`UPDATE users SET email='closed-'||id||'@invalid', password_hash='closed', name='Uždaryta paskyra', city='', phone='',
-      company_name='', company_code='', role='user', status='closed' WHERE id=$1`, [id]);
+      company_name='', company_code='', business_address='', role='user', status='closed' WHERE id=$1`, [id]);
     return imgs.rows.map(x => x.file);
   });
   await removeFiles([...files, ...logo]); await removeFiles(shots, PRIVATE_DIR);

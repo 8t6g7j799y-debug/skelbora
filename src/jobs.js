@@ -5,7 +5,7 @@ import { processPayments } from './payments.js';
 import { filters } from './search.js';
 export const expireListings = () => tx(async c => {
   const { rows } = await c.query(`UPDATE listings SET status='hidden', updated_at=now() WHERE id IN (SELECT id FROM listings l WHERE status='active' AND expires_at < now()
-    AND NOT EXISTS (SELECT 1 FROM orders WHERE listing_id=l.id AND status='pending') LIMIT 200 FOR UPDATE SKIP LOCKED) RETURNING id, seller_id, title`);
+    AND NOT EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=l.id AND o.status='pending') LIMIT 200 FOR UPDATE SKIP LOCKED) RETURNING id, seller_id, title`);
   for (const l of rows) await notify(c, l.seller_id, `Skelbimas nebegalioja: ${l.title}. Jei dar parduodate, aktyvinkite jį iš naujo.`, `skelbimas/${l.id}`);
   return rows.length;
 });

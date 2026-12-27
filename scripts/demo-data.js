@@ -2,8 +2,8 @@
 export const USERS = [
   { key: 'ruta', name: 'Rūta', email: 'ruta@demo.lt', city: 'Vilnius', phone: '+370 600 00001', sellerType: 'private' },
   { key: 'jonas', name: 'Jonas', email: 'jonas@demo.lt', city: 'Kaunas', phone: '+370 600 00002', sellerType: 'private' },
-  { key: 'dirbtuve', name: 'Medžio dirbtuvė', email: 'dirbtuve@demo.lt', city: 'Klaipėda', phone: '', sellerType: 'company', companyName: 'UAB „Pavyzdinė dirbtuvė“', companyCode: '000000000' },
-  { key: 'ukis', name: 'Beržų ūkis', email: 'ukis@demo.lt', city: 'Utena', phone: '+370 600 00003', sellerType: 'farmer' },
+  { key: 'dirbtuve', name: 'Medžio dirbtuvė', email: 'dirbtuve@demo.lt', city: 'Klaipėda', phone: '', sellerType: 'company', companyName: 'UAB „Pavyzdinė dirbtuvė“', companyCode: '000000000', businessAddress: 'Bandymų g. 1, Klaipėda' },
+  { key: 'ukis', name: 'Beržų ūkis', email: 'ukis@demo.lt', city: 'Utena', phone: '+370 600 00003', sellerType: 'farmer', businessAddress: 'Pavyzdžio k. 2, Utenos r.' },
   { key: 'admin', name: 'Administracija', email: 'admin@demo.lt', city: 'Vilnius', phone: '', sellerType: 'private', role: 'admin' },
 ];
 const L = (seller, category, title, eur, condition, city, delivery, description, attrs = {}, more = {}) => ({ attrs, condition, sub: null, stock: 1, ...more, seller, category, title, priceCents: Math.round(eur * 100), city, delivery, description });

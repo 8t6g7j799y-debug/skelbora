@@ -64,7 +64,7 @@ r.get('/stats', auth, async (req, res) => {
     (SELECT count(*)::int FROM orders WHERE seller_id=$1 AND created_at >= current_date - 29) AS orders, count(*)::int AS sold, coalesce(sum(price_cents),0)::int AS "soldCents" FROM orders o WHERE seller_id=$1 AND status='completed' AND updated_at >= current_date - 29`, me);
   const { rows: days } = await q(`SELECT to_char(d, 'YYYY-MM-DD') AS day, coalesce(sum(v.views),0)::int AS views FROM generate_series(current_date - 29, current_date, interval '1 day') d
     LEFT JOIN (listing_views v JOIN listings l ON l.id=v.listing_id AND l.seller_id=$1) ON v.day=d::date GROUP BY d ORDER BY d`, me);
-  const { rows: top } = await q(`SELECT l.id, l.title, l.status, sum(v.views)::int AS views, (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs, (SELECT count(*)::int FROM orders o WHERE o.listing_id=l.id) AS orders
+  const { rows: top } = await q(`SELECT l.id, l.title, l.status, sum(v.views)::int AS views, (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs, (SELECT count(*)::int FROM order_items i WHERE i.listing_id=l.id) AS orders
     FROM listings l JOIN listing_views v ON v.listing_id=l.id WHERE l.seller_id=$1 AND l.status<>'removed' AND v.day > current_date - 30 GROUP BY l.id ORDER BY views DESC, l.title LIMIT 10`, me);
   res.json({ totals: t, days, top });
 });

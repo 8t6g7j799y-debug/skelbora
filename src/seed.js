@@ -9,8 +9,8 @@ try {
   await tx(async c => {
     if ((await c.query('SELECT 1 FROM users LIMIT 1')).rowCount) throw new Error('Bazėje jau yra naudotojų, todėl pavyzdiniai duomenys nekeliami.');
     const ids = {};
-    for (const u of USERS) ids[u.key] = (await c.query(`INSERT INTO users (email,password_hash,name,city,phone,seller_type,company_name,company_code,role,email_verified_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) RETURNING id`,
-      [u.email, hash, u.name, u.city, u.phone, u.sellerType, u.companyName ?? '', u.companyCode ?? '', u.role ?? 'user'])).rows[0].id;
+    for (const u of USERS) ids[u.key] = (await c.query(`INSERT INTO users (email,password_hash,name,city,phone,seller_type,company_name,company_code,role,business_address,email_verified_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()) RETURNING id`,
+      [u.email, hash, u.name, u.city, u.phone, u.sellerType, u.companyName ?? '', u.companyCode ?? '', u.role ?? 'user', u.businessAddress ?? ''])).rows[0].id;
     for (const [i, l] of LISTINGS.entries()) await c.query(`INSERT INTO listings (seller_id,title,description,price_cents,category,condition,city,delivery,attrs,sub,stock,multi,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, $10, $11, $12, $13, now() - $9 * interval '7 hours')`,
       [ids[l.seller], l.title, l.description, l.priceCents, l.category, l.condition, l.city, l.delivery, i, JSON.stringify(l.attrs), l.sub, l.stock, l.stock > 1]);
     for (const s of SHOPS) await c.query('INSERT INTO shops (user_id, slug, name, about, field) VALUES ($1,$2,$3,$4,$5)', [ids[s.key], s.slug, s.name, s.about, s.field]);

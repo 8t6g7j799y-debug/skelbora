@@ -42,7 +42,7 @@ r.get('/listings', async (req, res) => {
 
 r.get('/listings/:id', async (req, res) => {
   const { rows: [l] } = await q(`SELECT ${COLS}, l.description, l.attrs, l.multi, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
-    u.company_name AS "companyName", u.created_at AS "sellerSince", u.phone<>'' AS "hasPhone", u.status AS "userStatus",
+    u.company_name AS "companyName", u.company_code AS "companyCode", u.business_address AS "businessAddress", CASE WHEN u.seller_type<>'private' THEN u.email END AS "businessEmail", u.created_at AS "sellerSince", u.phone<>'' AS "hasPhone", u.status AS "userStatus",
     (SELECT round(avg(rating),1)::float FROM reviews WHERE seller_id=u.id AND status='visible') AS rating,
     (SELECT count(*)::int FROM reviews WHERE seller_id=u.id AND status='visible') AS "reviewCount"
     FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$2`, [req.user?.id ?? null, req.params.id]);
@@ -50,7 +50,7 @@ r.get('/listings/:id', async (req, res) => {
   if (!l || (!own && !staff && (['hidden', 'removed'].includes(l.status) || l.userStatus !== 'active'))) notFound('Skelbimas nerastas arba nebeaktyvus.');
   const { rows: images } = await q(`SELECT id, '/uploads/'||file AS url FROM listing_images WHERE listing_id=$1 ORDER BY position, created_at`, [l.id]);
   let openOrderId = null;
-  if (req.user && !own) openOrderId = (await q(`SELECT id FROM orders WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','accepted','shipped','disputed')`, [l.id, req.user.id])).rows[0]?.id ?? null;
+  if (req.user && !own) openOrderId = (await q(`SELECT o.id FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.buyer_id=$2 AND o.status IN ('pending','accepted','shipped','disputed')`, [l.id, req.user.id])).rows[0]?.id ?? null;
   if (!own && firstView(`${req.user?.id ?? req.ip} ${l.id}`)) await q(`WITH v AS (INSERT INTO listing_views (listing_id, day, views) VALUES ($1, current_date, 1) ON CONFLICT (listing_id, day) DO UPDATE SET views=listing_views.views+1) UPDATE listings SET views=views+1 WHERE id=$1`, [l.id]);
   if (req.user && !own) l.offer = await openOffer(l.id, req.user.id);
   if (own) l.appeal = (await q('SELECT status, resolution FROM appeals WHERE listing_id=$1 ORDER BY created_at DESC LIMIT 1', [l.id])).rows[0] ?? null;
@@ -106,7 +106,7 @@ r.post('/listings/:id/status', auth, async (req, res) => {
     if (l.status === 'reserved') throw new HttpError(409, 'Skelbimas rezervuotas. Pirmiausia užbaikite arba atšaukite užsakymą.');
     if (to !== 'removed') {
       if (to === 'active' && l.stock === 0 && l.multi) throw new HttpError(409, 'Prekių nebeliko. Pirmiausia nurodykite naują kiekį.');
-      const { rowCount } = await c.query(`SELECT 1 FROM orders WHERE listing_id=$1 AND status='completed'`, [l.id]);
+      const { rowCount } = await c.query(`SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.status='completed'`, [l.id]);
       if (rowCount && !l.multi) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
     }
     await c.query(`UPDATE listings SET status=$2, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`, [l.id, to]);
@@ -125,7 +125,7 @@ r.post('/listings/:id/stock', auth, async (req, res) => {
 });
 /** Atšaukia visas laukiančias užklausas (išskyrus nurodytą) ir praneša pirkėjams. */
 export async function closePending(c, listing, actorId, detail, exceptId = null) {
-  const { rows } = await c.query(`UPDATE orders SET status='cancelled', updated_at=now() WHERE listing_id=$1 AND status='pending' AND id IS DISTINCT FROM $2 RETURNING id, buyer_id`, [listing.id, exceptId]);
+  const { rows } = await c.query(`UPDATE orders SET status='cancelled', updated_at=now() WHERE id IN (SELECT order_id FROM order_items WHERE listing_id=$1) AND status='pending' AND id IS DISTINCT FROM $2 RETURNING id, buyer_id`, [listing.id, exceptId]);
   for (const o of rows) {
     await c.query(`INSERT INTO order_events (order_id, actor_id, status, detail) VALUES ($1,$2,'cancelled',$3)`, [o.id, actorId, detail]);
     await notify(c, o.buyer_id, `Užklausa atšaukta: ${listing.title}`, `uzsakymas/${o.id}`);

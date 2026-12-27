@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { q, tx } from '../db.js';
 import { text, oneOf, fold, CATEGORIES } from '../../web/js/shared.js';
-import { HttpError, bad, notFound, auth, verified, limit, uuidParam, pageOf } from '../lib.js';
+import { HttpError, bad, notFound, auth, verified, limit, uuidParam, pageOf, isUuid } from '../lib.js';
 import { sniff, saveImage, removeFiles } from '../files.js';
 import { createOrder } from './orders.js';
 const r = Router(); r.param('id', uuidParam);
@@ -71,11 +71,22 @@ r.put('/cart/:id', auth, async (req, res) => {
 r.delete('/cart/:id', auth, async (req, res) => { await q('DELETE FROM cart_items WHERE user_id=$1 AND listing_id=$2', [req.user.id, req.params.id]); res.json({}); });
 r.post('/cart/checkout', verified, limit(15, 60), async (req, res) => {
   const items = req.body.items; if (!Array.isArray(items) || !items.length || items.length > 50) bad('Krepšelis tuščias.');
-  const results = [];
-  for (const it of items) { // viena nepavykusi prekė kitų nesustabdo; pirkėjas mato kiekvienos rezultatą
-    const id = String(it?.listingId ?? '');
-    try { const orderId = await createOrder(req.user, it); await q('DELETE FROM cart_items WHERE user_id=$1 AND listing_id=$2', [req.user.id, id]); results.push({ listingId: id, orderId }); }
-    catch (e) { if (!e.status && e.constructor.name !== 'Invalid') throw e; results.push({ listingId: id, error: e.message }); }
+  const results = [], groups = new Map(), ids = items.map(x => x?.listingId).filter(isUuid);
+  const { rows } = await q('SELECT id, seller_id FROM listings WHERE id=ANY($1)', [ids]), seller = new Map(rows.map(x => [x.id, x.seller_id]));
+  for (const it of items) { // to paties pardavėjo prekės tuo pačiu pristatymo būdu keliauja viena siunta
+    const key = `${seller.get(it?.listingId) ?? it?.listingId} ${it?.delivery} ${it?.lockerId ?? ''} ${it?.address ?? ''}`;
+    groups.set(key, [...(groups.get(key) ?? []), it]);
+  }
+  for (let group of groups.values()) while (group.length) {
+    try {
+      const orderId = await createOrder(req.user, { ...group[0], items: group }), done = group.map(x => x.listingId);
+      await q('DELETE FROM cart_items WHERE user_id=$1 AND listing_id=ANY($2)', [req.user.id, done]);
+      results.push(...done.map(listingId => ({ listingId, orderId }))); break;
+    } catch (e) { // netinkama prekė atidedama, likusios užsakomos be jos
+      if (!e.status && e.constructor.name !== 'Invalid') throw e;
+      const out = e.listingId ? group.filter(x => x.listingId === e.listingId) : group;
+      results.push(...out.map(x => ({ listingId: x?.listingId, error: e.message }))); group = group.filter(x => !out.includes(x));
+    }
   }
   res.status(201).json({ results });
 });

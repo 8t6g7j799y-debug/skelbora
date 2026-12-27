@@ -4,7 +4,7 @@ import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, uuidParam, notify } from '../lib.js';
 import { queueMail, origin } from '../mail.js';
 import { closePending } from './listings.js';
-import { event, lockOrder, finishListing } from './orders.js';
+import { event, lockOrder, finishListings } from './orders.js';
 import { settle } from '../payments.js';
 import { features } from '../providers/index.js';
 const r = Router();
@@ -28,7 +28,7 @@ r.get('/admin/overview', async (req, res) => {
   const { rows: stuck } = await q(`SELECT id, status, amount_cents AS "amountCents", attempts, last_error AS error FROM payments WHERE status IN ('release_pending','refund_pending') AND attempts > 1 ORDER BY created_at LIMIT 50`);
   // Išsiųsti, bet užstrigę: apribota kuri nors pusė arba pirkėjas 14 dienų nepatvirtina gavimo.
   const { rows: stale } = await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.updated_at AS "createdAt", b.name AS buyer, s.name AS seller, b.status<>'active' OR s.status<>'active' AS suspended
-    FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='shipped' AND (o.updated_at < now() - interval '14 days' OR b.status<>'active' OR s.status<>'active') ORDER BY o.updated_at LIMIT 100`);
+    FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='shipped' AND (o.updated_at < now() - interval '14 days' OR b.status<>'active' OR s.status<>'active' OR EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared' AND w.created_at < now() - interval '14 days')) ORDER BY o.updated_at LIMIT 100`);
   res.json({ stale, money: features.payments ? { rows: money, stuck, test: features.payments.test } : null, counts, reports, disputes, appeals, log });
 });
 r.get('/admin/users', async (req, res) => {
@@ -76,16 +76,18 @@ r.post('/admin/orders/:id/resolve', async (req, res) => {
   const { winner } = req.body, reason = why(req);
   if (!['buyer', 'seller'].includes(winner)) bad('Pasirinkite sprendimą.');
   await tx(async c => {
-    const { listing, order } = await lockOrder(c, req.params.id);
+    const { items, order } = await lockOrder(c, req.params.id);
     if (!['disputed', 'shipped'].includes(order.status)) throw new HttpError(409, 'Šis užsakymas jau išspręstas.');
     const to = winner === 'buyer' ? 'resolved_buyer' : 'completed';
     await c.query('UPDATE orders SET status=$2, updated_at=now() WHERE id=$1', [order.id, to]);
-    if (winner === 'seller') await finishListing(c, listing, order);
-    else if (listing.status === 'reserved') { // grąžintą prekę pardavėjas patikrina ir aktyvina pats
-      await c.query(`UPDATE listings SET stock=stock+$2, status='hidden' WHERE id=$1`, [listing.id, order.quantity]);
-      await closePending(c, listing, null, 'Prekė nebeparduodama', order.id);
+    if (winner === 'seller') await finishListings(c, items, order);
+    else for (const { listing, quantity } of items) { // grąžintą prekę pardavėjas patikrina ir aktyvina pats
+      if (listing.status !== 'reserved') continue;
+      await c.query(`UPDATE listings SET stock=stock+$2, status='hidden' WHERE id=$1`, [listing.id, quantity]);
+      await closePending(c, listing, null, `Nebeparduodama: ${listing.title}`, order.id);
     }
     await settle(c, order, to);
+    await c.query(`UPDATE withdrawals SET status='settled', settled_at=now() WHERE order_id=$1`, [order.id]);
     await event(c, order.id, null, to, reason);
     for (const u of [order.buyer_id, order.seller_id]) await notify(c, u, `Ginčas išspręstas: ${order.title}`, `uzsakymas/${order.id}`);
     await audit(c, req, winner === 'buyer' ? 'Ginčas: pirkėjo naudai' : 'Ginčas: pardavėjo naudai', order.title, reason);
@@ -97,7 +99,7 @@ r.post('/admin/appeals/:id', async (req, res) => {
   await tx(async c => {
     const { rows: [a] } = await c.query(`UPDATE appeals SET status=$2, resolution=$3 WHERE id=$1 AND status='open' RETURNING *`, [req.params.id, accepted ? 'accepted' : 'rejected', reason]);
     if (!a) throw new HttpError(409, 'Apeliacija jau išnagrinėta.');
-    if (accepted && a.listing_id) await c.query(`UPDATE listings SET removal_reason=NULL, expires_at=now() + interval '60 days', status=CASE WHEN stock > 0 THEN 'active' WHEN EXISTS (SELECT 1 FROM orders WHERE listing_id=$1 AND status IN ('accepted','shipped','disputed')) THEN 'reserved' ELSE 'sold' END WHERE id=$1 AND status='removed'`, [a.listing_id]);
+    if (accepted && a.listing_id) await c.query(`UPDATE listings SET removal_reason=NULL, expires_at=now() + interval '60 days', status=CASE WHEN stock > 0 THEN 'active' WHEN EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.listing_id=$1 AND o.status IN ('accepted','shipped','disputed')) THEN 'reserved' ELSE 'sold' END WHERE id=$1 AND status='removed'`, [a.listing_id]);
     if (accepted && !a.listing_id) await c.query(`UPDATE users SET status='active' WHERE id=$1 AND status='suspended'`, [a.user_id]);
     const { rows: [u] } = await c.query('SELECT id, name, email FROM users WHERE id=$1', [a.user_id]), msg = `Apeliacija ${accepted ? 'patenkinta' : 'atmesta'}. Motyvas: ${reason}`;
     if (a.listing_id) await notify(c, u.id, msg, `skelbimas/${a.listing_id}`);

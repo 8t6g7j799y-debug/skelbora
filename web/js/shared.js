@@ -44,7 +44,7 @@ export const ORDER_STATUS = {
   pending: 'Laukia atsakymo', accepted: 'Priimtas', shipped: 'Išsiųstas', completed: 'Užbaigtas',
   rejected: 'Atmestas', cancelled: 'Atšauktas', disputed: 'Pateikta pretenzija', resolved_buyer: 'Išspręsta pirkėjo naudai',
 };
-export const EVENTS = { ...ORDER_STATUS, paid: 'Apmokėta', released: 'Pinigai pervesti pardavėjui', refunded: 'Pinigai grąžinti pirkėjui', in_transit: 'Siunta pakeliui', delivered: 'Siunta pristatyta' };
+export const EVENTS = { ...ORDER_STATUS, paid: 'Apmokėta', released: 'Pinigai pervesti pardavėjui', refunded: 'Pinigai grąžinti pirkėjui', in_transit: 'Siunta pakeliui', delivered: 'Siunta pristatyta', withdrawn: 'Pirkėjas atsisakė sutarties', withdrawal_settled: 'Grąžinimas užbaigtas' };
 export const PAYMENT_STATUS = { created: 'Laukiama apmokėjimo', paid: 'Apmokėta, pinigai laikomi', release_pending: 'Pervedama pardavėjui', released: 'Pervesta pardavėjui', refund_pending: 'Grąžinama pirkėjui', refunded: 'Grąžinta pirkėjui', failed: 'Nepavyko arba atšaukta' };
 export const REPORT_REASONS = ['Draudžiama prekė', 'Įtariama apgaulė', 'Klaidinanti informacija', 'Įžeidžiantis turinys', 'Kita'];
 export const OPEN = ['pending', 'accepted', 'shipped', 'disputed'];
@@ -66,6 +66,7 @@ export function allowedActions(order, side) {
     if (r.who !== 'any' && r.who !== side) return false;
     if (name === 'ship' && order.delivery === 'pickup') return false;
     if (name === 'ship' && order.unpaid) return false; // pirmiausia turi būti apmokėta
+    if (name === 'confirm' && order.withdrawn) return false; // vyksta grąžinimas
     if (name === 'cancel' && side === 'seller' && order.status === 'pending') return false; // tam yra „atmesti“
     // Atsiimant vietoje siuntos nėra, tad pirkėjas patvirtina iškart po priėmimo.
     if (name === 'confirm' && order.delivery === 'pickup' && order.status === 'accepted') return true;
