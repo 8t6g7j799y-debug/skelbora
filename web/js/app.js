@@ -10,7 +10,7 @@ import { shrink } from './components/photos.js';
 import { closeSuggest, suggest, suggestKey } from './components/suggest.js';
 import F from './forms/index.js';
 import { cartSum } from './pages/cart.js';
-import { drawChat } from './pages/messages.js';
+import { reloadChat } from './pages/messages.js';
 import { here, nav, render } from './router.js';
 import { MAX_IMAGES } from './shared.js';
 import { DEMO, state } from './state.js';
@@ -143,7 +143,7 @@ document.addEventListener('change', async e => {
     const id = state.view.id;
     try {
       await api('POST', `/conversations/${id}/image`, await shrink(t.files[0]), true);
-      if (state.view.id === id) drawChat((await api('GET', '/conversations/' + id)).messages);
+      if (state.view.id === id) await reloadChat();
     } catch (x) {
       toast(x.message);
     }

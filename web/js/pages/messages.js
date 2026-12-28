@@ -1,30 +1,81 @@
-// Žinutės.
+// Žinutės. Derybos ir pirkimas veikia tame pačiame pokalbyje.
 import { api, refreshMe } from '../api.js';
 import { icon } from '../art.js';
 import { esc, eur, when } from '../format.js';
-import { riskOf } from '../shared.js';
+import { LISTING_STATUS, ORDER_NEEDS, ORDER_STATUS, riskOf } from '../shared.js';
 import { DEMO, H, state } from '../state.js';
-import { empty, go, page, pic } from '../ui.js';
+import { act, empty, go, page, pic, safePrice } from '../ui.js';
 
-export function drawChat(ms) {
+const stateOf = o => (o.paid ? 'apmokėtas' : ORDER_STATUS[o.status].toLowerCase());
+/** Kas toliau: užsakymas, atsakymas į pasiūlymą arba pirkimas. */
+function dealBar({ side, listing: l, order: o, offer: of, canBuy, canOffer }) {
+  if (o?.open)
+    return `<p>Užsakymas: <b>${ORDER_NEEDS[o.needs] ?? stateOf(o)}</b></p><div class="row acts">${go('uzsakymas/' + o.id, 'Atidaryti užsakymą', o.needs ? 'b' : 'b alt')}</div>`;
+  const N = {
+      accept: 'Sutinku',
+      counter: 'Siūlyti kitą',
+      decline: 'Nesutinku',
+      withdraw: of?.status === 'accepted' ? 'Atsisakyti' : 'Atsiimti',
+    },
+    answer = (of?.actions ?? []).map(a =>
+      act('of', N[a], a === 'accept' ? 'b' : 'b alt', `data-id="${of.id}" data-action="${a}" data-from="${of.amountCents}"`),
+    ),
+    price = of && `<b>${eur(of.amountCents)}</b>`,
+    till = of && `iki ${when(of.expiresAt)}`;
+  if (of?.status === 'accepted') {
+    if (canBuy) answer.unshift(act('buy', `Pirkti už ${eur(of.amountCents)}`));
+    const safe = side === 'buyer' && safePrice({ ...l, priceCents: of.amountCents });
+    return `<p>Sutarta kaina ${price}, galioja ${till}.${safe ? ` <span class="small mute">Su pirkėjo apsauga ${eur(safe)}, be siuntimo.</span>` : side === 'seller' ? ' Laukiama, kol pirkėjas nupirks.' : ''}</p>${answer.length ? `<div class="row acts">${answer.join('')}</div>` : ''}`;
+  }
+  if (of) {
+    const theirs = (of.status === 'pending') === (side === 'seller');
+    return `<p>${theirs ? `${side === 'seller' ? 'Pirkėjas' : 'Pardavėjas'} siūlo ${price} <span class="mute">vietoj ${eur(l.priceCents)}</span>. Atsakykite ${till}.` : `Jūsų pasiūlymas ${price} laukia atsakymo ${till}.`}</p><div class="row acts">${answer.join('')}</div>`;
+  }
+  const btns = [canOffer && act('offer', 'Siūlyti kainą', 'b alt'), canBuy && act('buy', 'Pirkti')].filter(Boolean);
+  return (
+    (o ? `<p class="small">Ankstesnis užsakymas: ${stateOf(o)}. ${go('uzsakymas/' + o.id, 'Atidaryti')}</p>` : '') +
+    (btns.length ? `<div class="row acts">${btns.join('')}</div>` : '')
+  );
+}
+
+export function drawChat(d) {
+  const ms = d.messages,
+    l = d.listing,
+    top = `${pic(l)}<span><b class="ell">${esc(l.title)}</b><span>${eur(l.priceCents)}${l.status === 'active' ? '' : ` <span class="tag">${LISTING_STATUS[l.status]}</span>`}</span></span>`,
+    bar = dealBar(d),
+    put = (id, html) => {
+      const e = document.getElementById(id);
+      if (e.dataset.key !== html) e.innerHTML = e.dataset.key = html; // nepasikeitusių mygtukų neliečiame, kad nedingtų pasirinktas
+    };
+  state.view.l = null; // pirkimo langas pasiims naujausius skelbimo duomenis
+  put('talk-item', top);
+  put('deal', bar);
+  document.getElementById('deal').hidden = !bar;
   const warn = m => {
-    const w = m.mine || m.image ? '' : riskOf(m.body, location.host);
+    const w = m.mine || m.image || m.kind === 'offer' ? '' : riskOf(m.body, location.host);
     return w && `<p class="warn">${icon('bell')}<span><b>Būkite atsargūs.</b> ${w}</span></p>`;
   };
-  const key = ms.at(-1)?.id;
+  const key = ms.at(-1)?.id ?? 'empty';
   if (key === state.view.last) return;
   state.view.last = key;
-  document.getElementById('chat').innerHTML = ms
-    .map(
-      m =>
-        `<div class="msg ${m.mine ? 'me' : ''}">${m.image ? `<img src="${m.url ? esc(m.url) : `/api/messages/${m.id}/image`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>${warn(m)}`,
-    )
-    .join('');
+  document.getElementById('chat').innerHTML =
+    ms
+      .map(
+        m =>
+          `<div class="msg ${m.mine ? 'me' : ''} ${m.kind === 'offer' ? 'deal' : ''}">${m.image ? `<img src="${m.url ? esc(m.url) : `/api/messages/${m.id}/image`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>${warn(m)}`,
+      )
+      .join('') || '<p class="mute">Žinučių dar nėra. Parašykite pirmą.</p>';
   const end = () => scrollTo(0, document.body.scrollHeight);
   end();
   document.querySelectorAll('#chat img').forEach(i => {
     i.onload = end;
   });
+}
+/** Atnaujina atidarytą pokalbį, nepaliesdama pradėtos rašyti žinutės. */
+export async function reloadChat() {
+  const { id } = state.view,
+    d = await api('GET', '/conversations/' + id);
+  if (state.view.id === id && document.getElementById('chat')) drawChat(d);
 }
 
 export default {
@@ -32,7 +83,7 @@ export default {
     const d = await api('GET', '/conversations');
     return () =>
       page(
-        `<h1>Žinutės</h1>${d.items.length ? `<div class="list">${d.items.map(c => `<a class="li" href="${H}pokalbis/${c.id}" data-go="pokalbis/${c.id}">${pic(c)}<div><b>${esc(c.otherName)}</b><div class="ell mute small">${esc(c.title)}</div><div class="ell">${c.lastMine ? 'Jūs: ' : ''}${esc(c.last)}</div></div><span class="small ${c.unread ? 'tag hot' : 'mute'}">${c.unread ? 'Nauja' : when(c.lastAt)}</span></a>`).join('')}</div>` : empty('Pokalbių dar nėra. Parašykite pardavėjui iš skelbimo puslapio.', '', 'telefonai')}`,
+        `<h1>Žinutės</h1>${d.items.length ? `<div class="list">${d.items.map(c => `<a class="li${c.unread ? ' new' : ''}" href="${H}pokalbis/${c.id}" data-go="pokalbis/${c.id}">${pic(c)}<div><b>${esc(c.otherName)}</b><div class="ell mute small">${esc(c.title)}</div><div class="ell last">${c.lastMine ? 'Jūs: ' : ''}${esc(c.last)}</div></div><span class="small ${c.unread ? 'tag hot' : 'mute'}">${c.unread ? 'Nauja' : when(c.lastAt)}</span></a>`).join('')}</div>` : empty('Pokalbių dar nėra. Parašykite pardavėjui iš skelbimo puslapio.', '', 'telefonai')}`,
         'narrow',
       );
   },
@@ -40,18 +91,15 @@ export default {
     const d = await api('GET', '/conversations/' + id);
     await refreshMe(); // perskaičius sumažėja neperskaitytų skaičius
     return () => {
-      state.view = { id, last: '' };
+      state.view = { id, last: '', chat: true, listingId: d.listing.id };
       page(
-        `<div><h1>${esc(d.other.name)}</h1><p>${go('skelbimas/' + d.listing.id, esc(d.listing.title))}, ${eur(d.listing.priceCents)}</p></div><div class="chat" id="chat" aria-live="polite"></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form>`,
+        `<div class="talk"><h1>${go('pardavejas/' + d.other.id, esc(d.other.name))}</h1><a id="talk-item" href="${H}skelbimas/${d.listing.id}" data-go="skelbimas/${d.listing.id}"></a></div><div class="chat" id="chat" aria-live="polite"></div><div class="say"><div id="deal" role="group" aria-label="Sandoris"></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form></div>`,
         'narrow',
       );
-      drawChat(d.messages);
+      drawChat(d);
       if (!DEMO)
         state.timer = setInterval(() => {
-          if (!document.hidden && !state.live)
-            api('GET', '/conversations/' + id)
-              .then(x => state.view.id === id && drawChat(x.messages))
-              .catch(() => {});
+          if (!document.hidden && !state.live) reloadChat().catch(() => {});
         }, 5000);
     };
   },

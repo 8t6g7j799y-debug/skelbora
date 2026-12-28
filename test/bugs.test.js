@@ -232,3 +232,67 @@ test('savo skelbimus galima filtruoti pagal būseną', async () => {
   assert.equal((await s.get('/listings?mine=1&status=blogas')).total, 3);
   assert.equal((await s.get('/listings')).counts, undefined);
 });
+test('derybos matomos pokalbyje, kuriame galima atsakyti ir pirkti', async () => {
+  const s = await user(),
+    b = await user(),
+    x = await user(),
+    l = await s.post('/listings', item()),
+    o = await b.post(`/listings/${l.id}/offers`, { amountCents: 8000 }),
+    see = async c => {
+      const d = await c.get('/conversations/' + o.chat);
+      return [d.offer?.status, d.offer?.actions, d.canBuy, d.canOffer, d.messages.at(-1).body, d.messages.at(-1).kind];
+    },
+    go = (c, action, y = {}) => c.post(`/offers/${o.id}/actions`, { action, ...y });
+  assert.equal((await s.get('/me')).unread.notifications, 1);
+  assert.equal((await s.get('/conversations')).items[0].unread, true);
+  assert.deepEqual(await see(s), ['pending', ['accept', 'counter', 'decline'], false, false, 'Siūlau 80,00 €', 'offer']);
+  assert.deepEqual(
+    (await s.get('/me')).unread,
+    { notifications: 0, messages: 0, orders: 0, cart: 0 },
+    'atidarius pokalbį pranešimas perskaitytas',
+  );
+  assert.deepEqual(await see(b), ['pending', ['withdraw'], true, false, 'Siūlau 80,00 €', 'offer']);
+  assert.equal((await x.get('/conversations/' + o.chat)).status, 404);
+  await go(s, 'counter', { amountCents: 9000 });
+  assert.deepEqual(await see(b), ['countered', ['accept', 'decline'], true, false, 'Siūlau 90,00 €', 'offer']);
+  await go(b, 'accept');
+  assert.deepEqual(await see(s), ['accepted', [], false, false, 'Sutinku, kaina 90,00 €', 'offer']);
+  assert.equal((await b.get('/listings/' + l.id)).listing.offer.chat, o.chat);
+  assert.equal((await b.get('/offers')).items[0].chat, o.chat);
+  const r = await b.post('/orders', { listingId: l.id, delivery: 'pickup', priceCents: 9000 }),
+    d = await s.get('/conversations/' + o.chat);
+  assert.deepEqual([d.order, d.offer], [{ id: r.id, status: 'pending', needs: 'answer', paid: false, open: true }, null]);
+  assert.equal((await b.get('/conversations/' + o.chat)).canBuy, false, 'antrą kartą pirkti nesiūloma');
+});
+test('iš užsakymo galima rašyti ir tada, kai skelbimas jau parduotas', async () => {
+  const s = await user(),
+    b = await user(),
+    x = await user(),
+    l = await s.post('/listings', item()),
+    o = await b.post('/orders', { listingId: l.id, delivery: 'pickup', priceCents: 10000 });
+  await act(s, o.id, 'accept');
+  const k = await s.post(`/orders/${o.id}/conversation`);
+  assert.equal((await x.post(`/orders/${o.id}/conversation`)).status, 404);
+  assert.equal((await b.get('/conversations')).items.length, 0, 'tuščias pokalbis sąraše nerodomas');
+  assert.equal((await s.post(`/conversations/${k.id}/messages`, { text: 'Kada atvažiuosite?' })).status, 201);
+  assert.equal((await b.get('/conversations')).items[0].unread, true);
+  await act(b, o.id, 'complete');
+  assert.equal((await b.post(`/orders/${o.id}/conversation`)).id, k.id);
+  assert.equal((await b.post(`/conversations/${k.id}/messages`, { text: 'Ačiū!' })).status, 201);
+});
+test('tuo pačiu metu rašant ir siūlant kainą, abi užklausos pavyksta', async () => {
+  const s = await user();
+  for (let i = 0; i < 8; i++) {
+    const b = await user(),
+      l = await s.post('/listings', item());
+    const r = await Promise.all([
+      b.post('/conversations', { listingId: l.id, text: 'Labas' }),
+      b.post(`/listings/${l.id}/offers`, { amountCents: 5000 }),
+    ]);
+    assert.deepEqual(
+      r.map(y => y.status),
+      [201, 201],
+    );
+    assert.equal(r[0].id, r[1].chat);
+  }
+});

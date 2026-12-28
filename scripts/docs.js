@@ -42,6 +42,7 @@ const API = {
   'DELETE /favorites/:id': 'Nebeįsiminti',
   'GET /offers': 'Kainos pasiūlymai',
   'POST /offers/:id/actions': 'Priimti, atmesti, atsiimti arba siūlyti kitą kainą',
+  'POST /orders/:id/conversation': 'Pokalbis su kita užsakymo puse',
   'GET /conversations': 'Pokalbių sąrašas',
   'POST /conversations': 'Pradėti pokalbį iš skelbimo',
   'GET /conversations/:id': 'Pokalbio žinutės',

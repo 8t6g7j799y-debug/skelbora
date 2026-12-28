@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-alpha.22 (2026-12-28)
+
+- Derybos vyksta pokalbyje: jame matyti kiekvienas pasiūlymas, galima sutikti, siūlyti kitą kainą, atsisakyti ir pirkti už sutartą kainą.
+- Siūlant kainą, sumą galima pasirinkti vienu paspaudimu (10, 15 arba 20 % mažiau).
+- Pokalbio viršuje visada matoma prekė, apačioje – kas toliau (užsakymas, pasiūlymas arba pirkimas) ir rašymo laukas.
+- Pataisyta: iš užsakymo nebuvo kaip parašyti kitai pusei. Jei iki pirkimo nesusirašinėta, o prekė jau rezervuota ar parduota, susisiekti žinute nebuvo įmanoma. Dabar užsakyme yra mygtukas „Rašyti“.
+- Atidarius pokalbį, su juo susijęs pranešimas pažymimas perskaitytu.
+
 ## 1.0.0-alpha.21 (2026-12-28)
 
 - Užsakymai: matyti, ko iš jūsų laukiama ir iki kada. Tokie užsakymai rodomi pirmi, jų skaičius matomas meniu.

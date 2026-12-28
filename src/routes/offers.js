@@ -1,11 +1,24 @@
 // Derybos dėl kainos: pasiūlymas → priimta / atmesta / priešpriešinė kaina. Priimta kaina galioja 48 val.
 import { Router } from 'express';
 import { q, tx } from '../db.js';
+import { ping } from '../live.js';
 import { isContact, offerActions, OFFER_STATUS } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, verified, limit, uuidParam, notify, checkBlock } from '../lib.js';
 const r = Router();
 r.param('id', uuidParam);
 const money = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
+/** Derybų žingsnis įrašomas į pokalbį. Apie jį praneša notify(), todėl atskiro laiško apie žinutę nėra. */
+async function say(c, o, from, body) {
+  const {
+    rows: [k],
+  } = await c.query(
+    `INSERT INTO conversations (listing_id, buyer_id, seller_id) VALUES ($1,$2,$3) ON CONFLICT (listing_id, buyer_id) DO UPDATE SET last_at=now() RETURNING id`,
+    [o.listing_id, o.buyer_id, o.seller_id],
+  );
+  await c.query(`INSERT INTO messages (conversation_id, sender_id, body, kind) VALUES ($1,$2,$3,'offer')`, [k.id, from, body]);
+  for (const u of [o.buyer_id, o.seller_id]) await ping(c, u, 'chat', `pokalbis/${k.id}`);
+  return k.id;
+}
 const expire = (c, listingId, buyerId) =>
   c.query(
     `UPDATE offers SET status='expired', updated_at=now() WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at < now()`,
@@ -22,7 +35,7 @@ export const agreed = async (c, listingId, buyerId) =>
 export const openOffer = async (listingId, buyerId) =>
   (
     await q(
-      `SELECT id, amount_cents AS "amountCents", status, expires_at AS "expiresAt" FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at > now()`,
+      `SELECT id, amount_cents AS "amountCents", status, expires_at AS "expiresAt", (SELECT id FROM conversations k WHERE k.listing_id=offers.listing_id AND k.buyer_id=offers.buyer_id) AS chat FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at > now()`,
       [listingId, buyerId],
     )
   ).rows[0] ?? null;
@@ -30,7 +43,7 @@ export const openOffer = async (listingId, buyerId) =>
 r.get('/offers', auth, async (req, res) => {
   const side = req.query.side === 'seller' ? 'seller' : 'buyer';
   const { rows } = await q(
-    `SELECT o.id, o.listing_id AS "listingId", o.amount_cents AS "amountCents", CASE WHEN o.status IN ('pending','countered','accepted') AND o.expires_at < now() THEN 'expired' ELSE o.status END AS status, o.expires_at AS "expiresAt",
+    `SELECT o.id, o.listing_id AS "listingId", (SELECT id FROM conversations k WHERE k.listing_id=o.listing_id AND k.buyer_id=o.buyer_id) AS chat, o.amount_cents AS "amountCents", CASE WHEN o.status IN ('pending','countered','accepted') AND o.expires_at < now() THEN 'expired' ELSE o.status END AS status, o.expires_at AS "expiresAt",
     l.title, l.category, l.price_cents AS "priceCents", p.name AS "otherName", p.id AS "otherId", (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
     FROM offers o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id=o.${side === 'seller' ? 'buyer' : 'seller'}_id WHERE o.${side}_id=$1 ORDER BY o.updated_at DESC LIMIT 100`,
     [req.user.id],
@@ -40,7 +53,7 @@ r.get('/offers', auth, async (req, res) => {
 r.post('/listings/:id/offers', verified, limit(40, 60), async (req, res) => {
   const amount = req.body.amountCents;
   if (!Number.isInteger(amount) || amount < 1) bad('Įveskite siūlomą sumą.');
-  const id = await tx(async c => {
+  const r2 = await tx(async c => {
     const {
       rows: [l],
     } = await c.query(`SELECT l.*, u.status AS us FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1 FOR UPDATE OF l`, [
@@ -68,10 +81,11 @@ r.post('/listings/:id/offers', verified, limit(40, 60), async (req, res) => {
       [l.id, req.user.id, l.seller_id, amount],
     );
     if (!o) throw new HttpError(409, 'Jau turite aktyvų pasiūlymą šiai prekei.');
-    await notify(c, l.seller_id, `Siūloma kaina ${money(amount)}: ${l.title}`, 'pasiulymai?side=seller');
-    return o.id;
+    const chat = await say(c, { listing_id: l.id, buyer_id: req.user.id, seller_id: l.seller_id }, req.user.id, `Siūlau ${money(amount)}`);
+    await notify(c, l.seller_id, `Siūloma kaina ${money(amount)}: ${l.title}`, `pokalbis/${chat}`);
+    return { id: o.id, chat };
   });
-  res.status(201).json({ id });
+  res.status(201).json(r2);
 });
 r.post('/offers/:id/actions', auth, async (req, res) => {
   const { action } = req.body;
@@ -101,6 +115,18 @@ r.post('/offers/:id/actions', auth, async (req, res) => {
       `UPDATE offers SET status=$2, amount_cents=$3, updated_at=now(), expires_at=CASE WHEN $2 IN ('accepted','countered') THEN now() + interval '48 hours' ELSE expires_at END WHERE id=$1`,
       [o.id, status, amount],
     );
+    const chat = await say(
+      c,
+      o,
+      req.user.id,
+      {
+        accept: `Sutinku, kaina ${money(amount)}`,
+        decline: `Su kaina ${money(amount)} nesutinku`,
+        withdraw:
+          side === 'buyer' && o.status === 'accepted' ? `Atsisakau sutartos kainos ${money(amount)}` : `Atsiimu pasiūlymą ${money(amount)}`,
+        counter: `Siūlau ${money(amount)}`,
+      }[action],
+    );
     await notify(
       c,
       side === 'buyer' ? o.seller_id : o.buyer_id,
@@ -110,7 +136,7 @@ r.post('/offers/:id/actions', auth, async (req, res) => {
         withdraw: `Pasiūlymas atsiimtas: ${l.title}`,
         counter: `Pardavėjas siūlo ${money(amount)}: ${l.title}`,
       }[action],
-      side === 'seller' ? `skelbimas/${l.id}` : 'pasiulymai?side=seller',
+      `pokalbis/${chat}`,
     );
   });
   res.json({});

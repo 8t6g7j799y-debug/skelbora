@@ -1,6 +1,7 @@
 // Pirkimas, krepšelis, derybos ir užsakymo eiga.
 import { api, features } from '../api.js';
 import { esc, eur, euros } from '../format.js';
+import { reloadChat } from '../pages/messages.js';
 import { nav, needLogin, render } from '../router.js';
 import { DELIVERY, protectionFor } from '../shared.js';
 import { state } from '../state.js';
@@ -11,10 +12,13 @@ export const payFor = async id => {
   return url.startsWith('/') ? nav(url.slice(1)) : location.assign(url);
 };
 
+/** Skelbimas perkant ar siūlant kainą. Pokalbyje jis paimamas tik paspaudus mygtuką. */
+const listing = async () => (state.view.l ??= (await api('GET', '/listings/' + state.view.listingId)).listing);
+
 export default {
   async buy() {
     if (needLogin()) return;
-    const { l } = state.view,
+    const l = await listing(),
       [f, { last }] = await Promise.all([features(), api('GET', '/orders/last-delivery').catch(() => ({ last: null }))]),
       lockers = f.courier && l.delivery.includes('locker') ? (await api('GET', '/lockers')).items : [],
       agreed = l.offer?.status === 'accepted',
@@ -93,32 +97,48 @@ export default {
     toast('Įdėta į krepšelį.');
     render(true);
   },
-  offer() {
+  async offer() {
     if (needLogin()) return;
-    const { l } = state.view;
+    const l = await listing(),
+      // Patogios sumos: didesnės suapvalinamos iki euro, mažesnės iki 10 ct.
+      step = l.priceCents >= 2000 ? 100 : 10,
+      quick = [...new Set([10, 15, 20].map(p => Math.round((l.priceCents * (100 - p)) / 100 / step) * step))].filter(
+        x => x > 0 && x < l.priceCents,
+      );
     ask(
       'Siūlyti kainą',
-      `<p>${esc(l.title)}. Skelbimo kaina ${eur(l.priceCents)}.</p><label>Jūsų kaina, €<input name="amount" inputmode="decimal" required></label><p class="small mute">Pardavėjas atsakys per 72 valandas. Sutarta kaina galios 48 valandas.</p>`,
+      `<p>${esc(l.title)}. Skelbimo kaina ${eur(l.priceCents)}.</p>${quick.length ? `<div class="row even" role="group" aria-label="Siūlomos sumos">${quick.map(x => `<button type="button" class="b alt" data-sum="${x}">${eur(x)}</button>`).join('')}</div>` : ''}<label>Jūsų kaina, €<input name="amount" id="of-sum" inputmode="decimal" required></label><p class="small mute">Pardavėjas atsakys per 72 valandas. Sutarta kaina galios 48 valandas.</p>`,
       'Siūlyti',
       async v => {
-        await api('POST', `/listings/${l.id}/offers`, { amountCents: euros(v.amount) });
-        toast('Pasiūlymas išsiųstas.');
-        render(true);
+        const r = await api('POST', `/listings/${l.id}/offers`, { amountCents: euros(v.amount) });
+        return state.view.chat ? reloadChat() : nav('pokalbis/' + r.chat);
       },
     );
+    const box = document.getElementById('of-sum');
+    box.form.addEventListener('click', e => {
+      if (e.target.dataset.sum) box.value = (e.target.dataset.sum / 100).toFixed(2).replace('.', ',').replace(',00', '');
+    });
   },
   async of(b) {
-    const { action, id } = b.dataset,
+    const { action, id, from } = b.dataset,
       run = async (x = {}) => {
         await api('POST', `/offers/${id}/actions`, { action, ...x });
+        if (state.view.chat) return reloadChat(); // pokytis matomas pokalbyje, o pranešimas uždengtų rašymo lauką
         toast('Išsaugota.');
-        render(true);
+        return render(true);
       };
     return action === 'counter'
-      ? ask('Kita kaina', '<label>Jūsų kaina, €<input name="amount" inputmode="decimal" required></label>', 'Siūlyti', v =>
-          run({ amountCents: euros(v.amount) }),
+      ? ask(
+          'Kita kaina',
+          `<label>Jūsų kaina, €${from ? ` <small>Daugiau nei ${eur(Number(from))}, bet mažiau nei skelbimo kaina</small>` : ''}<input name="amount" inputmode="decimal" required></label>`,
+          'Siūlyti',
+          v => run({ amountCents: euros(v.amount) }),
         )
       : run();
+  },
+  /** Pokalbis iš užsakymo puslapio. */
+  async talk() {
+    nav('pokalbis/' + (await api('POST', `/orders/${state.view.o.id}/conversation`, {})).id);
   },
   async 'rm-cart'(b) {
     await api('DELETE', '/cart/' + b.dataset.id);

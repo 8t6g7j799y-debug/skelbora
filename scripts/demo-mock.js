@@ -281,12 +281,14 @@ globalThis.SKELBORA_DEMO = (() => {
     settle(o, o.status);
     note(side === 'buyer' ? o.sellerId : o.buyerId, `${ORDER_STATUS[o.status]}: ${o.title}`, 'uzsakymas/' + o.id);
   }
-  const say = (listingId, buyerId, from, body, h = 0) => {
+  const money = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
+  const chatOf = (listingId, buyerId) => convs.find(c => c.listingId === listingId && c.buyerId === buyerId)?.id;
+  const say = (listingId, buyerId, from, body, h = 0, kind = 'text') => {
     const seller = Li(listingId).sellerId;
     if (blocks.some(b => b.includes(buyerId) && b.includes(seller))) err('Su šiuo naudotoju bendrauti negalima.');
     let c = convs.find(x => x.listingId === listingId && x.buyerId === buyerId);
     if (!c) convs.push((c = { id: uid(), listingId, buyerId, sellerId: Li(listingId).sellerId, messages: [], read: {} }));
-    c.messages.push({ id: uid(), from, body, createdAt: ago(h) });
+    c.messages.push({ id: uid(), from, body, kind, createdAt: ago(h) });
     c.lastAt = ago(h);
     c.read[from] = c.messages.length;
     return c;
@@ -295,6 +297,20 @@ globalThis.SKELBORA_DEMO = (() => {
   const by = t => listings.find(l => l.title.startsWith(t)).id;
   say(by('Miesto dviratis'), 'ruta', 'ruta', 'Labas! Ar dviratis dar parduodamas?', 5);
   say(by('Miesto dviratis'), 'ruta', 'jonas', 'Taip, galite atvažiuoti apžiūrėti šeštadienį.', 4);
+  {
+    const l = Li(by('Guolis'));
+    offers.push({
+      id: uid(),
+      listingId: l.id,
+      buyerId: 'jonas',
+      sellerId: l.sellerId,
+      amountCents: 1800,
+      status: 'pending',
+      expiresAt: ago(-71),
+    });
+    say(l.id, 'jonas', 'jonas', 'Sveiki, ar guolis tiktų 12 kg šuniui?', 1.2);
+    say(l.id, 'jonas', 'jonas', 'Siūlau 18,00 €', 1, 'offer');
+  }
   {
     const o = order({ listingId: by('Belaidės'), delivery: 'locker', lockerId: 'T11', note: 'Ar yra visi antgaliai?' }, 'jonas');
     o.events[0].createdAt = ago(2);
@@ -542,7 +558,9 @@ globalThis.SKELBORA_DEMO = (() => {
             allowOffers: l.allowOffers,
             shopSlug: shops.find(s => s.id === l.sellerId)?.slug,
             offer:
-              offers.find(o => o.listingId === id && o.buyerId === cur && ['pending', 'countered', 'accepted'].includes(o.status)) ?? null,
+              offers
+                .filter(o => o.listingId === id && o.buyerId === cur && ['pending', 'countered', 'accepted'].includes(o.status))
+                .map(o => ({ ...o, chat: chatOf(id, cur) }))[0] ?? null,
             views: l.views,
             expiresAt: l.expiresAt,
             removalReason: l.removalReason,
@@ -722,6 +740,7 @@ globalThis.SKELBORA_DEMO = (() => {
                 image: l.images[0]?.url,
                 otherName: u.name,
                 actions: offerActions(o.status, side),
+                chat: chatOf(o.listingId, o.buyerId),
               };
             }),
         };
@@ -742,8 +761,9 @@ globalThis.SKELBORA_DEMO = (() => {
           status: 'pending',
           expiresAt: ago(-72),
         });
-        note(l.sellerId, `Siūloma kaina ${(b.amountCents / 100).toFixed(2).replace('.', ',')} €: ${l.title}`, 'pasiulymai?side=seller');
-        return {};
+        const chat = say(id, cur, cur, 'Siūlau ' + money(b.amountCents), 0, 'offer').id;
+        note(l.sellerId, `Siūloma kaina ${money(b.amountCents)}: ${l.title}`, 'pokalbis/' + chat);
+        return { chat };
       },
     ],
     [
@@ -752,7 +772,8 @@ globalThis.SKELBORA_DEMO = (() => {
       (id, b) => {
         const o = offers.find(x => x.id === id),
           l = Li(o.listingId),
-          seller = o.sellerId === cur;
+          seller = o.sellerId === cur,
+          was = o.status;
         if (b.action === 'counter') {
           if (!(b.amountCents > o.amountCents && b.amountCents < l.priceCents))
             err('Jūsų kaina turi būti tarp pasiūlytos ir skelbimo kainos.');
@@ -760,11 +781,21 @@ globalThis.SKELBORA_DEMO = (() => {
         }
         o.status = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn', counter: 'countered' }[b.action];
         o.expiresAt = ago(-48);
-        note(
-          seller ? o.buyerId : o.sellerId,
-          `${OFFER_STATUS[o.status]}: ${l.title}`,
-          seller ? 'skelbimas/' + l.id : 'pasiulymai?side=seller',
-        );
+        const m = money(o.amountCents),
+          chat = say(
+            o.listingId,
+            o.buyerId,
+            cur,
+            {
+              accept: `Sutinku, kaina ${m}`,
+              decline: `Su kaina ${m} nesutinku`,
+              withdraw: was === 'accepted' ? `Atsisakau sutartos kainos ${m}` : `Atsiimu pasiūlymą ${m}`,
+              counter: `Siūlau ${m}`,
+            }[b.action],
+            0,
+            'offer',
+          ).id;
+        note(seller ? o.buyerId : o.sellerId, `${OFFER_STATUS[o.status]}: ${l.title}`, 'pokalbis/' + chat);
         return {};
       },
     ],
@@ -962,7 +993,7 @@ globalThis.SKELBORA_DEMO = (() => {
       /^\/conversations$/,
       () => ({
         items: convs
-          .filter(c => [c.buyerId, c.sellerId].includes(cur))
+          .filter(c => c.messages.length && [c.buyerId, c.sellerId].includes(cur))
           .sort((a, b) => b.lastAt.localeCompare(a.lastAt))
           .map(c => {
             const l = Li(c.listingId),
@@ -981,6 +1012,19 @@ globalThis.SKELBORA_DEMO = (() => {
           }),
       }),
     ],
+    [
+      'POST',
+      /^\/orders\/(\w+)\/conversation$/,
+      id => {
+        const o = orders.find(x => x.id === id);
+        let c = convs.find(x => x.listingId === o.listingId && x.buyerId === o.buyerId);
+        if (!c)
+          convs.push(
+            (c = { id: uid(), listingId: o.listingId, buyerId: o.buyerId, sellerId: o.sellerId, messages: [], read: {}, lastAt: ago(0) }),
+          );
+        return { id: c.id };
+      },
+    ],
     ['POST', /^\/conversations$/, (_, b) => ({ id: say(b.listingId, cur, cur, noCard(text(b.text, 'žinutė', 1, 2000))).id })],
     [
       'GET',
@@ -990,7 +1034,28 @@ globalThis.SKELBORA_DEMO = (() => {
           l = Li(c.listingId),
           u = U(c.buyerId === cur ? c.sellerId : c.buyerId);
         c.read[cur] = c.messages.length;
-        return { id, listing: l, other: u, messages: c.messages.map(m => ({ ...m, image: !!m.url, mine: m.from === cur })) };
+        for (const n of notes) if (n.link === 'pokalbis/' + id && n.userId === cur) n.read = true;
+        const side = c.buyerId === cur ? 'buyer' : 'seller',
+          os = orders.filter(
+            o => o.buyerId === c.buyerId && o.sellerId === c.sellerId && (o.listingId === l.id || o.items?.some(i => i.listingId === l.id)),
+          ),
+          live = o => ['pending', 'accepted', 'shipped', 'disputed'].includes(o.status),
+          o = os.find(live) ?? os[0],
+          of = offers.find(x => x.listingId === l.id && x.buyerId === c.buyerId && ['pending', 'countered', 'accepted'].includes(x.status)),
+          can = side === 'buyer' && l.status === 'active' && !(o && live(o)) && !isContact(l.category, l.sub);
+        return {
+          id,
+          side,
+          listing: { ...mini(l), image: l.images[0]?.url },
+          other: u,
+          order: o
+            ? { id: o.id, status: o.status, needs: needs(o), open: live(o), paid: o.status === 'accepted' && o.payRequired && !unpaid(o) }
+            : null,
+          offer: of && l.status === 'active' ? { ...of, actions: offerActions(of.status, side) } : null,
+          canBuy: can,
+          canOffer: can && !of && l.allowOffers && l.priceCents > 1,
+          messages: c.messages.map(m => ({ ...m, image: !!m.url, mine: m.from === cur })),
+        };
       },
     ],
     [

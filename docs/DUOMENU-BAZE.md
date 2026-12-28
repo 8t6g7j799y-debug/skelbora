@@ -221,6 +221,7 @@ Skelbimai.
 | body | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
 | image | text | taip |  |
+| kind | text | ne |  |
 
 ## notifications
 

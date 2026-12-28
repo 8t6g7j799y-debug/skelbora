@@ -646,17 +646,84 @@ dd {
   font-size: 13px;
   opacity: 0.8;
 }
-.send {
-  display: flex;
-  gap: 8px;
+.say {
   position: sticky;
   bottom: 0;
   background: var(--bg);
+  border-top: 1px solid var(--line);
   padding: 10px 0;
+  display: grid;
+  gap: 10px;
+}
+.say p {
+  margin: 0;
+}
+.send {
+  display: flex;
+  gap: 8px;
+}
+#deal .acts > .b {
+  flex: 1;
+  padding-inline: 8px;
+}
+.talk {
+  padding-top: 8px;
+  position: sticky;
+  top: 60px;
+  z-index: 2;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  display: grid;
+  gap: 8px;
+}
+.talk h1 a {
+  color: inherit;
+  text-decoration: none;
+}
+#talk-item {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+#talk-item > span {
+  display: grid;
+}
+.msg.deal {
+  background: none;
+  border: 2px solid var(--orange);
+  color: inherit;
+  font-weight: 650;
+}
+.msg.deal time {
+  font-weight: 400;
+}
+.li.new .last {
+  font-weight: 650;
+}
+/* Pokalbyje poraštė tik trukdytų rašyti. */
+body:has(#chat) footer {
+  display: none;
+}
+/* Trumpame pokalbyje rašymo laukas vis tiek lieka apačioje. */
+main:has(#chat) {
+  padding-block: 0;
+}
+main:has(#chat) > .w {
+  min-height: calc(100dvh - 60px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: stretch;
+}
+#chat {
+  align-content: start;
 }
 .send textarea {
   min-height: 48px;
-  height: 48px;
+  max-height: 160px;
+  field-sizing: content;
   resize: none;
 }
 ol.steps {
@@ -943,8 +1010,17 @@ footer a {
   .nums {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .send {
-    bottom: 60px;
+  .say {
+    bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+  main:has(#chat) {
+    padding: 0 0 calc(60px + env(safe-area-inset-bottom));
+  }
+  main:has(#chat) > .w {
+    min-height: calc(100dvh - 120px - env(safe-area-inset-bottom));
+  }
+  .talk h1 {
+    font-size: 22px;
   }
   .find .b {
     padding-inline: 14px;

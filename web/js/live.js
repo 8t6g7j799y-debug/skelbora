@@ -1,6 +1,6 @@
 // Naujienos iš karto, kol svetainė atidaryta ir matoma. Kai ji nematoma, praneša telefonas (sw.js).
-import { api, refreshMe } from './api.js';
-import { drawChat } from './pages/messages.js';
+import { refreshMe } from './api.js';
+import { reloadChat } from './pages/messages.js';
 import { nav, render } from './router.js';
 import { state } from './state.js';
 import { badges } from './ui.js';
@@ -17,10 +17,8 @@ const LISTS = { chat: ['zinutes'], note: ['uzsakymai', 'pranesimai', 'pasiulymai
 async function news(type, link) {
   try {
     const here = state.path.split('?')[0];
-    if (type === 'chat' && link === here) {
-      const id = state.view.id,
-        d = await api('GET', '/conversations/' + id);
-      if (state.view.id === id) drawChat(d.messages);
+    if (link === here && here.startsWith('pokalbis/')) {
+      await reloadChat();
     } else if ((link === here || LISTS[type].includes(here)) && !busy()) return render(true);
     await refreshMe();
     badges();

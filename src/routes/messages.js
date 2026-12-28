@@ -3,7 +3,9 @@ import { sniff, saveImage, removeFiles, PRIVATE_DIR } from '../files.js';
 import { ping } from '../live.js';
 import { queuePush } from '../push.js';
 import { q, tx } from '../db.js';
-import { text, noCard } from '../../web/js/shared.js';
+import { text, noCard, offerActions, isContact } from '../../web/js/shared.js';
+import { NEEDS, OPEN, UNPAID } from '../needs.js';
+import { openOffer } from './offers.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, verified, mailUser, checkBlock } from '../lib.js';
 const r = Router();
 r.param('id', uuidParam);
@@ -43,11 +45,13 @@ r.post('/conversations', verified, slow, async (req, res) => {
   const body = noCard(text(req.body.text, 'žinutė', 1, 2000));
   if (!isUuid(req.body.listingId)) bad('Neteisingas skelbimas.');
   const id = await tx(async c => {
+    // Skelbimas užrakinamas prieš pokalbį, kaip ir siūlant kainą: kitaip dvi užklausos lauktų viena kitos.
     const {
       rows: [l],
-    } = await c.query(`SELECT l.id, l.seller_id, l.status, u.status AS us FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1`, [
-      req.body.listingId,
-    ]);
+    } = await c.query(
+      `SELECT l.id, l.seller_id, l.status, u.status AS us FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$1 FOR KEY SHARE OF l`,
+      [req.body.listingId],
+    );
     if (!l || l.us !== 'active' || !['active', 'reserved'].includes(l.status)) notFound('Skelbimas nebeaktyvus.');
     if (l.seller_id === req.user.id) bad('Tai jūsų skelbimas.');
     await checkBlock(c, req.user.id, l.seller_id);
@@ -74,19 +78,53 @@ r.get('/conversations/:id', auth, async (req, res) => {
     buyer = k.buyer_id === req.user.id;
   await q(`UPDATE conversations SET ${buyer ? 'buyer' : 'seller'}_read_at=clock_timestamp() WHERE id=$1`, [k.id]);
   const { rows } = await q(
-    `SELECT * FROM (SELECT id, body, image IS NOT NULL AS image, sender_id=$2 AS mine, created_at AS "createdAt" FROM messages WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 300) x ORDER BY "createdAt"`,
+    `SELECT * FROM (SELECT id, body, kind, image IS NOT NULL AS image, sender_id=$2 AS mine, created_at AS "createdAt" FROM messages WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 300) x ORDER BY "createdAt"`,
     [k.id, req.user.id],
   );
-  const {
-    rows: [l],
-  } = await q(
-    'SELECT l.id, l.title, l.price_cents AS "priceCents", u.id AS "otherId", u.name AS "otherName" FROM listings l, users u WHERE l.id=$1 AND u.id=$2',
-    [k.listing_id, buyer ? k.seller_id : k.buyer_id],
-  );
+  await q('UPDATE notifications SET read=true WHERE user_id=$1 AND link=$2 AND NOT read', [req.user.id, `pokalbis/${k.id}`]);
+  const [
+    {
+      rows: [l],
+    },
+    {
+      rows: [order],
+    },
+    offer,
+  ] = await Promise.all([
+    q(
+      `SELECT l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, l.delivery, l.status, l.allow_offers AS "allowOffers", u.id AS "otherId", u.name AS "otherName", u.status AS "otherStatus",
+      (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
+      FROM listings l, users u WHERE l.id=$1 AND u.id=$2`,
+      [k.listing_id, buyer ? k.seller_id : k.buyer_id],
+    ),
+    // Vykstantis užsakymas svarbesnis už baigtą.
+    q(
+      `SELECT o.id, o.status, ${NEEDS} AS needs, o.status='accepted' AND o.pay_required AND NOT ${UNPAID} AS paid, ${OPEN} AS open FROM orders o WHERE $1 IN (o.buyer_id, o.seller_id) AND o.buyer_id=$2 AND o.seller_id=$3
+      AND (o.listing_id=$4 OR EXISTS (SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.listing_id=$4)) ORDER BY ${OPEN} DESC, o.created_at DESC LIMIT 1`,
+      [req.user.id, k.buyer_id, k.seller_id, k.listing_id],
+    ),
+    openOffer(k.listing_id, k.buyer_id),
+  ]);
+  const side = buyer ? 'buyer' : 'seller',
+    active = l.status === 'active' && l.otherStatus === 'active';
   res.json({
     id: k.id,
-    listing: { id: l.id, title: l.title, priceCents: l.priceCents },
+    side,
+    listing: {
+      id: l.id,
+      title: l.title,
+      priceCents: l.priceCents,
+      category: l.category,
+      sub: l.sub,
+      delivery: l.delivery,
+      status: l.status,
+      image: l.image,
+    },
     other: { id: l.otherId, name: l.otherName },
+    order: order ?? null,
+    offer: offer && active ? { ...offer, actions: offerActions(offer.status, side) } : null,
+    canBuy: buyer && active && !order?.open && !isContact(l.category, l.sub),
+    canOffer: buyer && active && !order?.open && !offer && l.allowOffers && l.priceCents > 1 && !isContact(l.category, l.sub),
     messages: rows,
   });
 });

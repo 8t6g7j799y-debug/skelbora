@@ -260,6 +260,18 @@ r.get('/orders/last-delivery', auth, async (req, res) => {
   );
   res.json({ last: o ?? null });
 });
+/** Pokalbis apie užsakymą: veikia ir tada, kai skelbimas jau parduotas, ir kai pirmas rašo pardavėjas. */
+r.post('/orders/:id/conversation', auth, limit(60, 10), async (req, res) => {
+  const {
+    rows: [k],
+  } = await q(
+    `INSERT INTO conversations (listing_id, buyer_id, seller_id) SELECT listing_id, buyer_id, seller_id FROM orders WHERE id=$1 AND $2 IN (buyer_id, seller_id)
+    ON CONFLICT (listing_id, buyer_id) DO UPDATE SET listing_id=EXCLUDED.listing_id RETURNING id`,
+    [req.params.id, req.user.id],
+  );
+  if (!k) notFound('Užsakymas nerastas.');
+  res.json({ id: k.id });
+});
 r.get('/orders/:id', auth, async (req, res) => {
   const {
     rows: [o],
