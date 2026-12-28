@@ -1,5 +1,14 @@
 # Pakeitimai
 
+## 1.0.0-alpha.23 (2026-12-28)
+
+- Registruojantis pakanka vardo, el. pašto ir slaptažodžio. Miestas įsimenamas iš pirmo skelbimo, verslo duomenys rodomi tik paprašius.
+- Prisijungimo puslapyje paaiškinta, kodėl reikia paskyros, ir aiškiai matomas mygtukas „Sukurti paskyrą“. Prisijungus grįžtama ten, kur buvote.
+- Slaptažodį galima parodyti prieš siunčiant.
+- Naujas puslapis „Kaip tai veikia“: pirkimas, pardavimas, apsauga ir mokesčiai. Nuoroda į jį rodoma pradžioje neprisijungusiems.
+- Patvirtinus el. paštą grįžtama į pradėtą skelbimą, o priminimas kitame lange dingsta pats.
+- Pataisyta: jau prisijungusiam žmogui buvo rodomos prisijungimo ir registracijos formos, o neegzistuojančiame puslapyje siūlyta „Bandyti dar kartą“.
+
 ## 1.0.0-alpha.22 (2026-12-28)
 
 - Derybos vyksta pokalbyje: jame matyti kiekvienas pasiūlymas, galima sutikti, siūlyti kitą kainą, atsisakyti ir pirkti už sutartą kainą.

@@ -57,6 +57,9 @@ export const PRIVATE = [
   'balansas',
 ];
 
+/** Prisijungimo žingsniai: juose nepamirštama, kur žmogus norėjo patekti. */
+const AUTH = ['prisijungti', 'registracija', 'pamirsau', 'taisykles'];
+
 export async function render(keep) {
   const my = ++state.turn;
   clearInterval(state.timer);
@@ -70,7 +73,12 @@ export async function render(keep) {
       state.afterLogin = state.path;
       return nav('prisijungti', true);
     }
-    if (!fn) throw new Error('Tokio puslapio nėra.');
+    if (state.me && ['prisijungti', 'registracija'].includes(name)) return nav('', true);
+    if (!AUTH.includes(name)) {
+      state.afterLogin = '';
+      if (!state.me) state.last = state.path;
+    }
+    if (!fn) throw Object.assign(new Error('Tokio puslapio nėra.'), { status: 404 });
     const draw = await fn(id, new URLSearchParams(qs));
     if (my !== state.turn) return;
     const y = scrollY;
@@ -84,7 +92,13 @@ export async function render(keep) {
   } catch (e) {
     if (my === state.turn)
       page(
-        '<h1 class="sr">Puslapio parodyti nepavyko</h1>' + empty(esc(e.message), act('retry', 'Bandyti dar kartą') + go('', 'Į pradžią')),
+        '<h1 class="sr">Puslapio parodyti nepavyko</h1>' +
+          empty(
+            esc(e.message),
+            e.status === 404
+              ? go('', 'Į pradžią', 'b') + go('paieska', 'Ieškoti skelbimų')
+              : act('retry', 'Bandyti dar kartą') + go('', 'Į pradžią'),
+          ),
       );
   }
 }

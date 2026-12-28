@@ -1710,3 +1710,25 @@ dialog h2:focus {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   }
 }
+
+.pass {
+  display: grid;
+  gap: 6px;
+}
+.pass > div {
+  display: flex;
+  gap: 8px;
+}
+.hello {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+.hello p {
+  margin: 0;
+}
+details > .stack {
+  padding-top: 12px;
+}

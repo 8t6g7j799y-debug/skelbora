@@ -48,6 +48,12 @@ export function connect() {
   for (const t of ['chat', 'note']) source.addEventListener(t, e => news(t, JSON.parse(e.data).link));
 }
 export function startLive() {
+  // Paštą patvirtinus kitame lange, grįžus priminimas dingsta pats.
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || !state.me || state.me.emailVerified) return;
+    await refreshMe().catch(() => {});
+    if (state.me?.emailVerified) document.querySelector('.note [data-act=resend]')?.closest('.note').remove();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return stop();
     connect();

@@ -220,6 +220,9 @@ r.post('/listings', verified, limit(40, 60), async (req, res) => {
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
     [req.user.id, ...vals(cleanListing(req.body))],
   );
+  // Registruojantis miesto neklausiama: jį sužinome iš pirmo skelbimo ir kitą kartą įrašome patys.
+  if (!req.user.city)
+    await q(`UPDATE users u SET city=l.city FROM listings l WHERE u.id=$1 AND u.city='' AND l.id=$2`, [req.user.id, rows[0].id]);
   await review(rows[0].id);
   res.status(201).json(rows[0]);
 });

@@ -296,3 +296,21 @@ test('tuo pačiu metu rašant ir siūlant kainą, abi užklausos pavyksta', asyn
     assert.equal(r[0].id, r[1].chat);
   }
 });
+test('registruotis pakanka vardo, pašto ir slaptažodžio, o miestas įsimenamas iš pirmo skelbimo', async () => {
+  const s = await user(),
+    r = await (
+      await user()
+    ).post('/auth/register', { name: 'Ona', email: 'naujokas@example.com', password: 'labai-slaptas-1', agree: true });
+  assert.deepEqual([r.status, r.user.city, r.user.sellerType], [201, '', 'private']);
+  await q(`UPDATE users SET city='' WHERE id=$1`, [s.id]);
+  await s.post('/listings', { ...item(), city: 'Alytus' });
+  await s.post('/listings', { ...item(), city: 'Utena' });
+  assert.equal((await q('SELECT city FROM users WHERE id=$1', [s.id])).rows[0].city, 'Alytus');
+});
+test('„Kaip tai veikia“ matoma be JavaScript ir įtraukta į svetainės žemėlapį', async () => {
+  const site = base.replace('/api', ''),
+    html = await (await fetch(site + '/kaip-veikia')).text();
+  assert.match(html, /<h2>Kai perkate<\/h2>/);
+  assert.match(html, /rel="canonical"/);
+  assert.match(await (await fetch(site + '/sitemap.xml')).text(), /\/kaip-veikia</);
+});

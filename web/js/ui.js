@@ -14,6 +14,10 @@ export const act = (name, label, cls = 'b', data = '') =>
 export const field = (label, name, value = '', attrs = '') =>
   `<label>${label}<input id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
 
+/** Slaptažodžio laukas su mygtuku jam parodyti: telefone lengva suklysti. */
+export const passField = (label, attrs) =>
+  `<div class="pass"><label for="f-password">${label}</label><div><input id="f-password" name="password" type="password" required ${attrs}><button type="button" class="b alt" data-act="see-pass" aria-pressed="false" aria-label="Rodyti slaptažodį">Rodyti</button></div></div>`;
+
 export const tone = (s, unpaid, direct) =>
   `<span class="tag ${unpaid || ['pending', 'disputed'].includes(s) ? 'hot' : s === 'completed' ? 'ok' : ''}">${unpaid ? 'Laukia apmokėjimo' : direct && s === 'accepted' ? 'Apmokėtas' : ORDER_STATUS[s]}</span>`;
 
@@ -81,7 +85,7 @@ export function shell(html, cls = '') {
   ${go('ikelti', `${icon('plus')}Įdėti skelbimą`, 'b d')}</nav></div></header>
   ${state.me && !state.me.emailVerified ? `<div class="note"><div class="w row"><span>Patvirtinkite el. paštą <b>${esc(state.me.email)}</b>. Be to negalėsite skelbti, pirkti ir rašyti.</span>${state.feat?.localMail ? '<a class="b" href="/vietinis-pastas" target="_blank">Atidaryti laiškus</a>' : ''}${act('resend', 'Siųsti laišką dar kartą', 'b alt')}</div></div>` : ''}
   <main class="${cls}">${html}</main>
-  <footer><div class="w row sp"><span>SKELBORA. Skelbimai Lietuvoje.</span><span class="row">${go('imones', 'Parduotuvės ir ūkininkai')}${go('bandymas', 'Išbandykite ir įvertinkite')}${go('taisykles', 'Taisyklės ir privatumas')}</span></div></footer>
+  <footer><div class="w row sp"><span>SKELBORA. Skelbimai Lietuvoje.</span><span class="row">${go('kaip-veikia', 'Kaip tai veikia')}${go('imones', 'Parduotuvės ir ūkininkai')}${go('bandymas', 'Išbandykite ir įvertinkite')}${go('taisykles', 'Taisyklės ir privatumas')}</span></div></footer>
   <nav class="tabs" aria-label="Apatinis meniu">${tab('', 'home', 'Pradžia')}${tab('uzsakymai', 'box', 'Užsakymai', n(state.unread.orders))}${tab('ikelti', 'plus', 'Įdėti', '', 'add')}${tab('zinutes', 'chat', 'Žinutės', n(state.unread.messages))}${tab('paskyra', 'user', 'Paskyra')}</nav>`;
   for (const a of root.querySelectorAll('.top nav a')) {
     const l = a.querySelector('.txt');

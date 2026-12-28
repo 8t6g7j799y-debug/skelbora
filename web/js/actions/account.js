@@ -105,6 +105,13 @@ export default {
     dropDraft();
     nav('');
   },
+  'see-pass'(b) {
+    const i = b.previousElementSibling,
+      on = i.type === 'password';
+    i.type = on ? 'text' : 'password';
+    b.textContent = on ? 'Slėpti' : 'Rodyti';
+    b.setAttribute('aria-pressed', on);
+  },
   async resend() {
     await api('POST', '/auth/verify/resend', {});
     toast('Laišką išsiuntėme. Patikrinkite ir šlamšto aplanką.');

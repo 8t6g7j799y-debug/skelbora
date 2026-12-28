@@ -62,7 +62,7 @@ document.addEventListener('submit', async e => {
     name = el.dataset.form;
   if (!name) return;
   e.preventDefault();
-  const b = el.querySelector('button.b'),
+  const b = el.querySelector('button.b:not([type=button])'),
     err = el.querySelector('.err');
   b.disabled = true;
   if (err) err.textContent = '';

@@ -17,6 +17,7 @@ export const state = {
   timer: undefined, // pokalbio atnaujinimas
   turn: 0, // apsaugo, kad lėtesnis senas atsakymas neperpieštų naujo puslapio
   afterLogin: '', // kur grįžti prisijungus
+  last: '', // paskutinis viešas puslapis: į jį grįžtama prisijungus
   live: false, // ar veikia gyvas ryšys su serveriu
   onPage: null, // kviečiama nupiešus puslapį
   feat: null, // serveryje įjungtos galimybės

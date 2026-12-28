@@ -1,7 +1,8 @@
 // Taisyklės ir puslapis bandytojams.
 import { eur } from '../format.js';
+import { how, howSafe } from '../how.js';
 import { DEMO, state } from '../state.js';
-import { page } from '../ui.js';
+import { go, page } from '../ui.js';
 
 export const TASKS = [
   ['Raskite prekę', 'Raskite baldą Klaipėdoje, pigesnį nei 200 €.'],
@@ -13,6 +14,19 @@ export const TASKS = [
 ];
 
 export default {
+  async 'kaip-veikia'() {
+    return () =>
+      page(
+        `<h1>Kaip tai veikia</h1>${state.feat?.payments?.test ? '<p class="small mute">Dabar mokėjimai bandomieji, tikri pinigai nejuda.</p>' : ''}${how(
+          state.feat,
+        )
+          .map(p => `<h2>${p.title}</h2><ol class="tasks">${p.steps.map(([t, d]) => `<li><b>${t}</b><p>${d}</p></li>`).join('')}</ol>`)
+          .join(
+            '',
+          )}<p class="buy">${howSafe(state.feat)}</p><div class="row acts">${state.me ? '' : go('registracija', 'Sukurti paskyrą', 'b')}${go('paieska', 'Žiūrėti skelbimus', state.me ? 'b' : 'b alt')}</div><p>${go('taisykles', 'Visos taisyklės')}</p>`,
+        'narrow',
+      );
+  },
   async bandymas() {
     return () =>
       page(

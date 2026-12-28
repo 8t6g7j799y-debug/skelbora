@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { q } from './db.js';
 import { isUuid } from './lib.js';
 import { origin, LOCAL, localMail } from './mail.js';
+import { features } from './providers/index.js';
+import { how, howSafe } from '../web/js/how.js';
 import { CATEGORIES, CONDITIONS, attrsFor, isContact } from '../web/js/shared.js';
 const r = Router(),
   html = await readFile(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -185,6 +187,16 @@ r.get('/vietinis-pastas', (req, res, next) => {
       `<!DOCTYPE html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Vietiniai laiškai</title><link rel="stylesheet" href="/style.css"><main><div class="w stack narrow"><h1>Vietiniai laiškai</h1><p>Šiame kompiuteryje laiškai niekam nesiunčiami, o rodomi čia. Uždarius programą jie dingsta.</p><p><a href="/">Į SKELBORĄ</a></p>${localMail.map(m => `<section class="buy stack"><div><b>${esc(m.subject)}</b><br><span class="mute small">Kam: ${esc(m.to)}, ${m.at.toLocaleTimeString('lt-LT')}</span></div><p class="pre">${link(m.body)}</p></section>`).join('') || '<p>Laiškų dar nėra. Atnaujinkite puslapį po kelių sekundžių.</p>'}</div></main></html>`,
     );
 });
+r.get('/kaip-veikia', (req, res) =>
+  send(res, {
+    title: 'Kaip tai veikia – SKELBORA',
+    desc: 'Kaip SKELBOROJE pirkti ir parduoti: pirkėjo apsauga, siuntimas, mokesčiai.',
+    path: 'kaip-veikia',
+    body: `<h1>Kaip tai veikia</h1>${how(features)
+      .map(p => `<h2>${p.title}</h2><ol>${p.steps.map(([t, d]) => `<li><b>${t}</b> ${d}</li>`).join('')}</ol>`)
+      .join('')}<p>${howSafe(features)}</p>`,
+  }),
+);
 r.get('/taisykles', (req, res) => send(res, { title: 'Taisyklės ir privatumas – SKELBORA', path: 'taisykles' }));
 r.get('/pardavejas/:id', (req, res) => send(res, { title: 'Pardavėjas – SKELBORA', index: false })); // žmonių profilių paieškos sistemoms nesiūlome
 r.get(
@@ -200,6 +212,7 @@ r.get('/sitemap.xml', async (req, res) => {
   const urls = [
     '',
     'paieska',
+    'kaip-veikia',
     'imones',
     'taisykles',
     ...shops.map(s => 'parduotuve/' + s.slug),

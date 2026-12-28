@@ -1,5 +1,6 @@
 // Prisijungimas, registracija ir profilis.
-import { api } from '../api.js';
+import { api, refreshMe } from '../api.js';
+import { loadDraft } from '../components/draft.js';
 import { nav, render } from '../router.js';
 import { state } from '../state.js';
 import { go, toast } from '../ui.js';
@@ -7,7 +8,7 @@ import { go, toast } from '../ui.js';
 export const entered = async () => {
   const p = state.afterLogin;
   state.afterLogin = '';
-  nav(p, true);
+  nav(p || state.last, true);
 };
 
 export default {
@@ -39,8 +40,17 @@ export default {
     toast('El. paštas pakeistas.');
     nav(state.me ? 'sauga' : 'prisijungti', true);
   },
-  async register(f) {
-    await api('POST', '/auth/register', { ...f, agree: f.agree === 'on' });
+  async register(f, el) {
+    try {
+      await api('POST', '/auth/register', { ...f, agree: f.agree === 'on' });
+    } catch (e) {
+      if (e.status === 409 && !el.querySelector('[data-go=pamirsau]'))
+        el.querySelector('.err').insertAdjacentHTML(
+          'afterend',
+          `<p>${go('prisijungti', 'Prisijungti')} arba ${go('pamirsau', 'atkurti slaptažodį')}</p>`,
+        );
+      throw e;
+    }
     toast('Paskyra sukurta. Patvirtinimo nuorodą išsiuntėme el. paštu.');
     await entered();
   },
@@ -57,7 +67,8 @@ export default {
   async verify() {
     await api('POST', '/auth/verify', { token: location.hash.slice(1) });
     toast('El. paštas patvirtintas.');
-    nav('', true);
+    await refreshMe();
+    nav(loadDraft() ? 'ikelti' : '', true); // pradėtas skelbimas laukia, kol bus užbaigtas
   },
   async profile(f) {
     await api('PATCH', '/me', { ...f, emailNotify: f.emailNotify === 'on' });

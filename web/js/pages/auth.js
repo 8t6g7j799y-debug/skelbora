@@ -1,6 +1,20 @@
 // Prisijungimas, registracija ir slaptažodžio atkūrimas.
-import { profileFields } from '../components/profile-form.js';
-import { area, field, go, page } from '../ui.js';
+import { businessFields } from '../components/profile-form.js';
+import { H, state } from '../state.js';
+import { area, field, go, page, passField } from '../ui.js';
+
+/** Kodėl prašoma prisijungti: rodoma, kai žmogus atėjo paspaudęs konkretų mygtuką. */
+const WHY = {
+  ikelti: 'Kad įdėtumėte skelbimą, reikia paskyros.',
+  skelbimas: 'Kad tęstumėte, reikia paskyros. Po to grįšite į tą patį skelbimą.',
+  uzsakymai: 'Užsakymus matysite prisijungę.',
+  zinutes: 'Žinutes matysite prisijungę.',
+  krepselis: 'Krepšelį matysite prisijungę.',
+};
+const why = () => {
+  const t = WHY[state.afterLogin.split(/[/?]/)[0]];
+  return t ? `<p>${t}</p>` : '';
+};
 
 export default {
   async apeliacija() {
@@ -20,7 +34,7 @@ export default {
   async prisijungti() {
     return () =>
       page(
-        `<h1>Prisijunkite</h1><form class="stack" data-form="login">${field('El. paštas', 'email', '', 'type="email" autocomplete="email" required')}${field('Slaptažodis', 'password', '', 'type="password" autocomplete="current-password" required')}<label id="codebox" hidden>Kodas <small>Iš programėlės arba atsarginis kodas</small><input name="code" id="f-code" autocomplete="one-time-code" maxlength="12"></label><p class="err" role="alert"></p><button class="b">Prisijungti</button></form><p>${go('pamirsau', 'Pamiršau slaptažodį')}</p><p>Neturite paskyros? ${go('registracija', 'Užsiregistruokite')}</p>`,
+        `<h1>Prisijunkite</h1>${why()}<form class="stack" data-form="login">${field('El. paštas', 'email', '', 'type="email" autocomplete="email" required')}${passField('Slaptažodis', 'autocomplete="current-password"')}<label id="codebox" hidden>Kodas <small>Iš programėlės arba atsarginis kodas</small><input name="code" id="f-code" autocomplete="one-time-code" maxlength="12"></label><p class="err" role="alert"></p><button class="b">Prisijungti</button></form><p>${go('pamirsau', 'Pamiršau slaptažodį')}</p><div class="buy stack"><p><b>Dar neturite paskyros?</b> Tai nemokama ir trunka minutę.</p>${go('registracija', 'Sukurti paskyrą', 'b alt')}</div>`,
         'narrow',
       );
   },
@@ -34,7 +48,7 @@ export default {
   async atkurti() {
     return () =>
       page(
-        `<h1>Naujas slaptažodis</h1><form class="stack" data-form="reset">${field('Naujas slaptažodis <small>Bent 10 simbolių</small>', 'password', '', 'type="password" autocomplete="new-password" minlength="10" required')}<p class="err" role="alert"></p><button class="b">Išsaugoti slaptažodį</button></form>`,
+        `<h1>Naujas slaptažodis</h1><form class="stack" data-form="reset">${passField('Naujas slaptažodis <small>Bent 10 simbolių</small>', 'autocomplete="new-password" minlength="10"')}<p class="err" role="alert"></p><button class="b">Išsaugoti slaptažodį</button></form>`,
         'narrow',
       );
   },
@@ -48,7 +62,7 @@ export default {
   async registracija() {
     return () =>
       page(
-        `<h1>Sukurkite paskyrą</h1><form class="stack" data-form="register">${field('El. paštas', 'email', '', 'type="email" autocomplete="email" required maxlength="200"')}${field('Slaptažodis <small>Bent 10 simbolių</small>', 'password', '', 'type="password" autocomplete="new-password" minlength="10" required')}${profileFields({ sellerType: 'private' })}<label class="ck"><input type="checkbox" name="agree" required><span>Sutinku su ${go('taisykles', 'taisyklėmis')}</span></label><p class="err" role="alert"></p><button class="b">Sukurti paskyrą</button></form>`,
+        `<h1>Sukurkite paskyrą</h1>${why()}<form class="stack" data-form="register">${field('Vardas <small>Matomas visiems</small>', 'name', '', 'required minlength="2" maxlength="60" autocomplete="nickname"')}${field('El. paštas <small>Kitiems nerodomas</small>', 'email', '', 'type="email" autocomplete="email" required maxlength="200"')}${passField('Slaptažodis <small>Bent 10 simbolių</small>', 'autocomplete="new-password" minlength="10"')}<details><summary>Parduosite kaip įmonė, ūkininkas ar verslininkas?</summary><div class="stack">${businessFields({ sellerType: 'private' })}</div></details><label class="ck"><input type="checkbox" name="agree" required><span>Sutinku su <a href="${H}taisykles" target="_blank">taisyklėmis</a></span></label><p class="err" role="alert"></p><button class="b">Sukurti paskyrą</button></form><p>Jau turite paskyrą? ${go('prisijungti', 'Prisijunkite')}</p>`,
         'narrow',
       );
   },
