@@ -61,15 +61,18 @@ export default {
     return () =>
       page(
         `<div class="row sp"><h1>${esc(state.me.name)}</h1>${DEMO ? '' : act('logout', 'Atsijungti', 'b alt')}</div>
-        ${state.me.role === 'admin' ? sec('SKELBORA', [['admin', 'Administravimas']]) : ''}
-        <div class="menu">${sec('Pirkimas ir pardavimas', [
-          ['uzsakymai', 'Užsakymai', state.unread.orders],
-          ['pasiulymai', 'Kainos pasiūlymai'],
-          ['mano', 'Mano skelbimai'],
-          ['balansas', 'Mano pinigai'],
-          ['statistika', 'Pardavėjo statistika'],
-          ['mano-parduotuve', 'Mano parduotuvė'],
-        ])}${sec('Man patinka', [
+        
+        <div class="menu">${state.me.role === 'admin' ? sec('SKELBORA', [['admin', 'Administravimas', state.unread.admin]]) : ''}${sec(
+          'Pirkimas ir pardavimas',
+          [
+            ['uzsakymai', 'Užsakymai', state.unread.orders],
+            ['pasiulymai', 'Kainos pasiūlymai'],
+            ['mano', 'Mano skelbimai'],
+            ['balansas', 'Mano pinigai'],
+            ['statistika', 'Pardavėjo statistika'],
+            ['mano-parduotuve', 'Mano parduotuvė'],
+          ],
+        )}${sec('Man patinka', [
           ['megstami', 'Įsiminti skelbimai'],
           ['paieskos', 'Išsaugotos paieškos'],
         ])}${sec('Nustatymai', [

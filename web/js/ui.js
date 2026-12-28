@@ -81,12 +81,12 @@ export function shell(html, cls = '') {
     cur = p => (state.path.split(/[/?]/)[0] === p ? ' aria-current="page"' : '');
   const tab = (p, i, t, badge = '', c = '') => `<a href="${H}${p}" data-go="${p}" class="${c}"${cur(p)}>${icon(i)}${t}${badge}</a>`;
   root.innerHTML = `${DEMO ? DEMO.bar(esc) : ''}<header class="top"><div class="w"><a class="logo" href="${H}" data-go=""><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 5h28v17H15l-8 7v-7H2z" fill="#ff6a13"/><path d="M8 11h16M8 16h10" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/></svg>SKELBORA</a>
-  <nav aria-label="Pagrindinis meniu">${go('paieska', `${icon('search')}<span class="txt">Skelbimai</span>`)}${go('imones', `${icon('shop')}<span class="txt">Parduotuvės</span>`, 'd')}${state.me ? go('krepselis', `${icon('cart')}<span class="txt">Krepšelis</span>${n(state.unread.cart)}`) + go('megstami', `${icon('heart')}<span class="txt">Įsiminti</span>`) + go('pranesimai', `${icon('bell')}<span class="txt">Pranešimai</span>${n(state.unread.notifications)}`) + go('zinutes', `${icon('chat')}<span class="txt">Žinutės</span>${n(state.unread.messages)}`, 'd') + go('uzsakymai', `${icon('box')}<span class="txt">Užsakymai</span>${n(state.unread.orders)}`, 'd') + go('paskyra', `${icon('user')}<span class="txt">${esc(state.me.name)}</span>`, 'd') : go('prisijungti', 'Prisijungti')}
+  <nav aria-label="Pagrindinis meniu">${go('paieska', `${icon('search')}<span class="txt">Skelbimai</span>`)}${go('imones', `${icon('shop')}<span class="txt">Parduotuvės</span>`, 'd')}${state.me ? go('krepselis', `${icon('cart')}<span class="txt">Krepšelis</span>${n(state.unread.cart)}`) + go('megstami', `${icon('heart')}<span class="txt">Įsiminti</span>`) + go('pranesimai', `${icon('bell')}<span class="txt">Pranešimai</span>${n(state.unread.notifications)}`) + go('zinutes', `${icon('chat')}<span class="txt">Žinutės</span>${n(state.unread.messages)}`, 'd') + go('uzsakymai', `${icon('box')}<span class="txt">Užsakymai</span>${n(state.unread.orders)}`, 'd') + go('paskyra', `${icon('user')}<span class="txt">${esc(state.me.name)}</span> ${n(state.unread.admin)}`, 'd') : go('prisijungti', 'Prisijungti')}
   ${go('ikelti', `${icon('plus')}Įdėti skelbimą`, 'b d')}</nav></div></header>
   ${state.me && !state.me.emailVerified ? `<div class="note"><div class="w row"><span>Patvirtinkite el. paštą <b>${esc(state.me.email)}</b>. Be to negalėsite skelbti, pirkti ir rašyti.</span>${state.feat?.localMail ? '<a class="b" href="/vietinis-pastas" target="_blank">Atidaryti laiškus</a>' : ''}${act('resend', 'Siųsti laišką dar kartą', 'b alt')}</div></div>` : ''}
   <main class="${cls}">${html}</main>
   <footer><div class="w row sp"><span>SKELBORA. Skelbimai Lietuvoje.</span><span class="row">${go('kaip-veikia', 'Kaip tai veikia')}${go('imones', 'Parduotuvės ir ūkininkai')}${go('bandymas', 'Išbandykite ir įvertinkite')}${go('taisykles', 'Taisyklės ir privatumas')}</span></div></footer>
-  <nav class="tabs" aria-label="Apatinis meniu">${tab('', 'home', 'Pradžia')}${tab('uzsakymai', 'box', 'Užsakymai', n(state.unread.orders))}${tab('ikelti', 'plus', 'Įdėti', '', 'add')}${tab('zinutes', 'chat', 'Žinutės', n(state.unread.messages))}${tab('paskyra', 'user', 'Paskyra')}</nav>`;
+  <nav class="tabs" aria-label="Apatinis meniu">${tab('', 'home', 'Pradžia')}${tab('uzsakymai', 'box', 'Užsakymai', n(state.unread.orders))}${tab('ikelti', 'plus', 'Įdėti', '', 'add')}${tab('zinutes', 'chat', 'Žinutės', n(state.unread.messages))}${tab('paskyra', 'user', 'Paskyra', n(state.unread.admin))}</nav>`;
   for (const a of root.querySelectorAll('.top nav a')) {
     const l = a.querySelector('.txt');
     if (l) a.setAttribute('aria-label', [l.textContent, a.querySelector('.dot')?.textContent].filter(Boolean).join(' '));
@@ -101,11 +101,12 @@ export function badges() {
     ['zinutes', 'messages'],
     ['uzsakymai', 'orders'],
     ['krepselis', 'cart'],
+    ['paskyra', 'admin'],
   ])
     for (const a of root.querySelectorAll(`.top nav a[data-go="${p}"], .tabs a[data-go="${p}"]`)) {
       const v = state.unread[k] ?? 0;
       a.querySelector('.dot')?.remove();
-      if (v) a.insertAdjacentHTML('beforeend', `<span class="dot">${v > 99 ? '99+' : v}</span>`);
+      if (v) a.insertAdjacentHTML('beforeend', ` <span class="dot">${v > 99 ? '99+' : v}</span>`);
       const l = a.querySelector('.txt');
       if (l) a.setAttribute('aria-label', [l.textContent, v || ''].filter(Boolean).join(' '));
     }

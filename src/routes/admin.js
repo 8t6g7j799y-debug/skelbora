@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, isUuid, uuidParam, notify } from '../lib.js';
+import { ADMIN_TODO } from '../needs.js';
 import { queueMail, origin } from '../mail.js';
 import { closePending } from './listings.js';
 import { event, lockOrder, finishListings, takeBack } from './orders.js';
@@ -20,18 +21,19 @@ r.get('/admin/overview', async (req, res) => {
     rows: [counts],
   } =
     await q(`SELECT (SELECT count(*)::int FROM users WHERE status='active') AS users, (SELECT count(*)::int FROM listings WHERE status='active') AS listings,
-    (SELECT count(*)::int FROM orders WHERE status='completed') AS completed, (SELECT count(*)::int FROM reports WHERE status='open') AS reports, (SELECT count(*)::int FROM orders WHERE status='disputed') AS disputes,
-    (SELECT count(*)::int FROM appeals WHERE status='open') AS appeals,
-    (SELECT count(*)::int FROM listings WHERE queued_at IS NOT NULL AND status IN ('active','reserved')) AS queue,
+    (SELECT count(*)::int FROM orders WHERE status='completed') AS completed, ${Object.entries(ADMIN_TODO)
+      .map(([k, v]) => `${v} AS ${k}`)
+      .join(', ')},
     (SELECT count(*)::int FROM listing_images i JOIN listings l ON l.id=i.listing_id WHERE NOT i.seen AND l.status IN ('active','reserved')) AS photos`);
   const { rows: appeals } =
     await q(`SELECT a.id, a.body, a.created_at AS "createdAt", a.listing_id AS "listingId", u.name AS author, l.title, l.removal_reason AS "removalReason"
     FROM appeals a JOIN users u ON u.id=a.user_id LEFT JOIN listings l ON l.id=a.listing_id WHERE a.status='open' ORDER BY a.created_at LIMIT 100`);
   const { rows: reports } =
-    await q(`SELECT r.id, r.reason, r.detail, r.created_at AS "createdAt", r.listing_id AS "listingId", r.user_id AS "userId", coalesce(l.title, u.name) AS target, p.name AS reporter
-    FROM reports r LEFT JOIN listings l ON l.id=r.listing_id LEFT JOIN users u ON u.id=r.user_id JOIN users p ON p.id=r.reporter_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100`);
+    await q(`SELECT r.id, r.reason, r.detail, r.created_at AS "createdAt", r.listing_id AS "listingId", r.user_id AS "userId", coalesce(l.title, u.name) AS target, p.name AS reporter, l.price_cents AS "priceCents", s.name AS seller
+    FROM reports r LEFT JOIN listings l ON l.id=r.listing_id LEFT JOIN users s ON s.id=l.seller_id LEFT JOIN users u ON u.id=r.user_id JOIN users p ON p.id=r.reporter_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100`);
   const { rows: disputes } =
-    await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.dispute_reason AS reason, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.updated_at AS "createdAt", b.name AS buyer, s.name AS seller
+    await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.dispute_reason AS reason, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.return_state AS "returnState", o.partial_state AS "partialState", o.pay_required AS "payRequired",
+      coalesce((SELECT max(created_at) FROM order_events e WHERE e.order_id=o.id AND e.status='disputed'), o.updated_at) AS "createdAt", b.name AS buyer, s.name AS seller
     FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='disputed' ORDER BY o.updated_at LIMIT 100`);
   const { rows: log } = await q(
     `SELECT a.action, a.target, a.reason, a.created_at AS "createdAt", u.name AS admin FROM audit_log a JOIN users u ON u.id=a.admin_id ORDER BY a.id DESC LIMIT 50`,
@@ -78,34 +80,56 @@ r.get('/admin/users', async (req, res) => {
   res.json({
     items: (
       await q(
-        `SELECT id, name, email, role, status, seller_type AS "sellerType", created_at AS "createdAt" FROM users WHERE status<>'closed' AND fold_lt(name||' '||email) LIKE $1 ORDER BY created_at DESC LIMIT 50`,
-        [s],
+        `SELECT id, name, email, role, status, seller_type AS "sellerType", created_at AS "createdAt",
+          (SELECT count(*)::int FROM listings l WHERE l.seller_id=u.id AND l.status='active') AS listings,
+          (SELECT count(*)::int FROM listings l WHERE l.seller_id=u.id AND l.removal_reason IS NOT NULL) AS removed,
+          (SELECT count(*)::int FROM reports r WHERE r.user_id=u.id AND r.status='upheld') AS upheld
+        FROM users u WHERE status<>'closed' AND fold_lt(name||' '||email) LIKE $1 AND ($2 OR status='suspended') ORDER BY created_at DESC LIMIT 50`,
+        [s, req.query.status !== 'suspended'],
       )
     ).rows,
   });
 });
+/** Uždaro atvirus pranešimus apie objektą ir atsako pranešusiems. ids – tik šie pranešimai, kitaip visi. */
+async function closeReports(c, column, target, upheld, reason, ids = null) {
+  const { rows } = await c.query(
+    `UPDATE reports SET status=$2, resolution=$3 WHERE ${column}=$1 AND status='open' AND ($4::uuid[] IS NULL OR id=ANY($4)) RETURNING reporter_id`,
+    [target, upheld ? 'upheld' : 'dismissed', reason, ids],
+  );
+  for (const x of rows)
+    await notify(
+      c,
+      x.reporter_id,
+      upheld ? 'Jūsų pranešimas patvirtintas, ėmėmės veiksmų.' : `Jūsų pranešimas atmestas. Motyvas: ${reason}`,
+      '',
+    );
+  return rows.length;
+}
+async function setUserStatus(c, req, id, to, reason) {
+  const {
+    rows: [u],
+  } = await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [id]);
+  if (!u || u.status === 'closed') notFound('Naudotojas nerastas.');
+  if (u.role === 'admin') throw new HttpError(409, 'Administratoriaus paskyros čia riboti negalima.');
+  if (u.status === to) return;
+  await c.query('UPDATE users SET status=$2 WHERE id=$1', [u.id, to]);
+  if (to === 'suspended') {
+    await c.query('DELETE FROM sessions WHERE user_id=$1', [u.id]);
+    await closeReports(c, 'user_id', u.id, true, reason);
+    await queueMail(
+      c,
+      u,
+      'Jūsų paskyra apribota',
+      `Sveiki, ${u.name},\n\njūsų paskyra apribota. Motyvas: ${reason}\n\nJei nesutinkate, pateikite apeliaciją: ${origin()}/apeliacija`,
+    );
+  }
+  await audit(c, req, to === 'suspended' ? 'Paskyra apribota' : 'Paskyra atkurta', u.name, reason);
+}
 r.post('/admin/users/:id/status', async (req, res) => {
   const to = req.body.status,
     reason = why(req);
   if (!['active', 'suspended'].includes(to)) bad('Neteisinga būsena.');
-  await tx(async c => {
-    const {
-      rows: [u],
-    } = await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [req.params.id]);
-    if (!u || u.status === 'closed') notFound('Naudotojas nerastas.');
-    if (u.role === 'admin') throw new HttpError(409, 'Administratoriaus paskyros čia riboti negalima.');
-    await c.query('UPDATE users SET status=$2 WHERE id=$1', [u.id, to]);
-    if (to === 'suspended') {
-      await c.query('DELETE FROM sessions WHERE user_id=$1', [u.id]);
-      await queueMail(
-        c,
-        u,
-        'Jūsų paskyra apribota',
-        `Sveiki, ${u.name},\n\njūsų paskyra apribota. Motyvas: ${reason}\n\nJei nesutinkate, pateikite apeliaciją: ${origin()}/apeliacija`,
-      );
-    }
-    await audit(c, req, to === 'suspended' ? 'Paskyra apribota' : 'Paskyra atkurta', u.name, reason);
-  });
+  await tx(c => setUserStatus(c, req, req.params.id, to, reason));
   res.json({});
 });
 async function removeListing(c, req, id, reason) {
@@ -113,6 +137,7 @@ async function removeListing(c, req, id, reason) {
     rows: [l],
   } = await c.query('SELECT * FROM listings WHERE id=$1 FOR UPDATE', [id]);
   if (!l) notFound('Skelbimas nerastas.');
+  await closeReports(c, 'listing_id', id, true, reason);
   if (l.status === 'removed') return;
   await c.query(`UPDATE listings SET status='removed', removal_reason=$2, updated_at=now() WHERE id=$1`, [id, reason]);
   await closePending(c, l, null, 'Skelbimą pašalino administracija');
@@ -124,26 +149,28 @@ r.post('/admin/listings/:id/remove', async (req, res) => {
   await tx(c => removeListing(c, req, req.params.id, m));
   res.json({});
 });
+/** Vienas sprendimas visiems pranešimams apie tą patį objektą. ids – kiti pranešimai, kuriuos administratorius matė. */
 r.post('/admin/reports/:id', async (req, res) => {
   const reason = why(req),
-    upheld = req.body.upheld === true;
+    upheld = req.body.upheld === true,
+    suspend = req.body.measure === 'suspend',
+    ids = [req.params.id, ...(Array.isArray(req.body.ids) ? req.body.ids.filter(isUuid).slice(0, 200) : [])];
   await tx(async c => {
     const {
       rows: [p],
-    } = await c.query(`UPDATE reports SET status=$2, resolution=$3 WHERE id=$1 AND status='open' RETURNING *`, [
-      req.params.id,
-      upheld ? 'upheld' : 'dismissed',
-      reason,
-    ]);
-    if (!p) throw new HttpError(409, 'Pranešimas jau išnagrinėtas.');
-    if (upheld && p.listing_id) await removeListing(c, req, p.listing_id, reason);
+    } = await c.query('SELECT * FROM reports WHERE id=$1', [req.params.id]);
+    if (!p) notFound('Pranešimas nerastas.');
+    const column = p.listing_id ? 'listing_id' : 'user_id',
+      target = p.listing_id ?? p.user_id;
+    // Pirma užrakinamas objektas, tada pranešimai: tokia pati tvarka kaip šalinant skelbimą.
+    await c.query(`SELECT 1 FROM ${p.listing_id ? 'listings' : 'users'} WHERE id=$1 FOR UPDATE`, [target]);
+    if (!(await c.query(`SELECT 1 FROM reports WHERE id=$1 AND status='open'`, [p.id])).rowCount)
+      throw new HttpError(409, 'Pranešimas jau išnagrinėtas.');
+    if (upheld && p.listing_id) await removeListing(c, req, target, reason);
+    else if (upheld && suspend) await setUserStatus(c, req, target, 'suspended', reason);
+    else if (upheld) await notify(c, target, `Administracijos įspėjimas. Motyvas: ${reason}`, 'taisykles');
+    await closeReports(c, column, target, upheld, reason, upheld ? null : ids);
     await audit(c, req, upheld ? 'Pranešimas patvirtintas' : 'Pranešimas atmestas', p.reason, reason);
-    await notify(
-      c,
-      p.reporter_id,
-      upheld ? 'Jūsų pranešimas patvirtintas, ėmėmės veiksmų.' : `Jūsų pranešimas atmestas. Motyvas: ${reason}`,
-      '',
-    );
   });
   res.json({});
 });
@@ -154,6 +181,8 @@ r.post('/admin/orders/:id/resolve', async (req, res) => {
   await tx(async c => {
     const { items, order } = await lockOrder(c, req.params.id);
     if (!['disputed', 'shipped'].includes(order.status)) throw new HttpError(409, 'Šis užsakymas jau išspręstas.');
+    if (order[`${winner}_id`] === req.user.id)
+      throw new HttpError(403, 'Savo naudai spręsti negalima. Tai turi padaryti kitas administratorius.');
     const to = winner === 'buyer' ? 'resolved_buyer' : 'completed';
     await c.query('UPDATE orders SET status=$2, updated_at=now() WHERE id=$1', [order.id, to]);
     if (winner === 'seller') await finishListings(c, items, order);
@@ -298,7 +327,10 @@ r.get('/admin/orders/:id', async (req, res) => {
       `SELECT m.id, m.body, m.image IS NOT NULL AS image, m.sender_id=o.buyer_id AS "fromBuyer", m.created_at AS "createdAt" ${TALK} ORDER BY m.created_at DESC LIMIT 300`,
       [o.id],
     ),
-    q(`SELECT status, amount_cents AS "amountCents" FROM payments WHERE order_id=$1 ORDER BY created_at DESC LIMIT 1`, [o.id]),
+    q(
+      `SELECT status, amount_cents AS "amountCents", payout_cents AS "payoutCents" FROM payments WHERE order_id=$1 ORDER BY created_at DESC LIMIT 1`,
+      [o.id],
+    ),
     q(`SELECT '/uploads/'||file AS url FROM listing_images WHERE listing_id=$1 ORDER BY position, created_at`, [o.listing_id]),
   ]);
   await tx(async c => {

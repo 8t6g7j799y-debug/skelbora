@@ -1,5 +1,16 @@
 # Pakeitimai
 
+## 1.0.0-alpha.24 (2026-12-28)
+
+- Administravimas padalytas į dalis „Darbai“, „Naudotojai“, „Pinigai“ ir „Žurnalas“. Laukiančių darbų skaičius matomas meniu.
+- Pranešimai apie tą patį skelbimą ar naudotoją rodomi kartu ir išnagrinėjami vienu sprendimu.
+- Ginčas sprendžiamas tik atidarius bylą. Prieš patvirtinant parodoma, kiek pinigų ir kam atiteks.
+- Dažniausi sprendimų motyvai pasirenkami vienu paspaudimu.
+- Prie naudotojo matyti, kiek jo skelbimų pašalinta ir kiek pranešimų patvirtinta. Galima rodyti tik apribotas paskyras.
+- Pataisyta: patvirtinus pranešimą apie naudotoją, pranešusiam buvo parašoma, kad imtasi veiksmų, nors nieko nebuvo daroma. Dabar administratorius naudotoją įspėja arba apriboja.
+- Pataisyta: pašalinus skelbimą ar apribojus paskyrą, kiti pranešimai apie juos likdavo neišnagrinėti.
+- Administratorius nebegali spręsti savo paties ginčo savo naudai.
+
 ## 1.0.0-alpha.23 (2026-12-28)
 
 - Registruojantis pakanka vardo, el. pašto ir slaptažodžio. Miestas įsimenamas iš pirmo skelbimo, verslo duomenys rodomi tik paprašius.

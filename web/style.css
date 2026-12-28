@@ -1732,3 +1732,44 @@ dialog h2:focus {
 details > .stack {
   padding-top: 12px;
 }
+
+.li.case {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.case p {
+  margin: 8px 0;
+}
+.case .acts > .b,
+.rev .acts > .b,
+.buy .acts > .b {
+  flex: 1 1 auto;
+}
+.list .li.usr {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.nowrap {
+  flex-wrap: nowrap;
+}
+.b > .dot {
+  margin-left: 8px;
+}
+
+button.chip {
+  border: 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+@media (max-width: 760px) {
+  .seg a {
+    padding: 0 11px;
+  }
+}
+.list .li.usr > :last-child {
+  grid-column: auto;
+  width: auto;
+}

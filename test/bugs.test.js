@@ -314,3 +314,57 @@ test('„Kaip tai veikia“ matoma be JavaScript ir įtraukta į svetainės žem
   assert.match(html, /rel="canonical"/);
   assert.match(await (await fetch(site + '/sitemap.xml')).text(), /\/kaip-veikia</);
 });
+test('pranešimai apie tą patį skelbimą išnagrinėjami vienu sprendimu', async () => {
+  const [a, s, b, x] = [await user(), await user(), await user(), await user()];
+  await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]);
+  const todo = async () => (await a.get('/me')).unread.admin,
+    was = await todo(),
+    say = (c, y) => c.post('/reports', { reason: 'Kita', detail: 'Bandymas', ...y }),
+    mine = async (k, id) => (await a.get('/admin/overview')).reports.filter(r => r[k] === id),
+    notes = async c => (await c.get('/notifications')).items.map(n => n.body);
+  assert.equal((await s.get('/me')).unread.admin, undefined);
+  const l = await s.post('/listings', item());
+  await say(b, { listingId: l.id });
+  await say(x, { listingId: l.id });
+  assert.equal(await todo(), was + 1, 'du pranešimai apie tą patį – vienas darbas');
+  // Atmetami tik matyti pranešimai.
+  const seen = await mine('listingId', l.id);
+  await a.post('/admin/reports/' + seen[0].id, { upheld: false, reason: 'Pažeidimo nėra' });
+  assert.equal((await mine('listingId', l.id)).length, 1);
+  await say(b, { listingId: l.id });
+  // Skelbimą pašalinus iš bet kurios vietos, uždaromi visi.
+  await a.post(`/admin/listings/${l.id}/remove`, { reason: 'Draudžiama prekė' });
+  assert.equal((await mine('listingId', l.id)).length, 0);
+  assert.equal(await todo(), was);
+  assert.match((await notes(x))[0], /patvirtintas/);
+});
+test('patvirtinus pranešimą apie naudotoją, jis įspėjamas arba apribojamas', async () => {
+  const [a, s, b, x] = [await user(), await user(), await user(), await user()];
+  await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]);
+  const say = c => c.post('/reports', { reason: 'Kita', userId: s.id }),
+    open = async () => (await a.get('/admin/overview')).reports.filter(r => r.userId === s.id);
+  await say(b);
+  await a.post('/admin/reports/' + (await open())[0].id, { upheld: true, measure: 'warn', reason: 'Bendraukite pagarbiai' });
+  assert.match((await s.get('/notifications')).items[0].body, /įspėjimas.*Bendraukite pagarbiai/);
+  await say(b);
+  await say(x);
+  await a.post('/admin/reports/' + (await open())[0].id, { upheld: true, measure: 'suspend', reason: 'Pakartotiniai pažeidimai' });
+  assert.equal((await open()).length, 0);
+  assert.equal((await s.get('/me')).user, null, 'apribotas naudotojas atjungiamas');
+  const u = (await a.get('/admin/users?status=suspended')).items;
+  assert.deepEqual([u.every(y => y.status === 'suspended'), u.find(y => y.id === s.id).upheld], [true, 3]);
+});
+test('administratorius ginčo savo naudai spręsti negali', async () => {
+  const [a, b] = [await user(), await user()];
+  await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]);
+  const l = await a.post('/listings', item()),
+    o = await b.post('/orders', { listingId: l.id, delivery: 'courier', address: 'Vilnius, Bandymų g. 1', priceCents: 10000 });
+  await b.post('/sandbox/payments/' + (await b.post(`/orders/${o.id}/pay`)).url.split('/').pop(), { ok: true });
+  await a.post(`/orders/${o.id}/shipment`);
+  await act(a, o.id, 'ship');
+  await act(b, o.id, 'dispute', { reason: 'Prekė sugadinta' });
+  const go = winner => a.post(`/admin/orders/${o.id}/resolve`, { winner, reason: 'Patikrinta' });
+  assert.equal((await b.get('/orders/' + o.id)).order.status, 'disputed');
+  assert.equal((await go('seller')).status, 403);
+  assert.equal((await go('buyer')).status, 200);
+});

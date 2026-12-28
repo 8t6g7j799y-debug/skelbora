@@ -1,42 +1,157 @@
 // Administravimas.
 import { api } from '../api.js';
+import { icon } from '../art.js';
 import { day, esc, eur, when } from '../format.js';
 import { DELIVERY, EVENTS, PAYMENT_STATUS, REVIEW_FLAGS, SELLER_TYPES } from '../shared.js';
-import { state } from '../state.js';
+import { H, state } from '../state.js';
 import { TEST, act, empty, go, page, pic } from '../ui.js';
 
 export const userRows = us =>
   us
-    .map(
-      u =>
-        `<div class="li plain"><div><b>${esc(u.name)}</b> <span class="mute">${esc(u.email)}</span><div class="small mute">${SELLER_TYPES[u.sellerType]}, nuo ${day(u.createdAt)}</div></div>${u.role === 'admin' ? '<span class="tag">Administratorius</span>' : act('adm-user', u.status === 'active' ? 'Apriboti' : 'Atkurti', u.status === 'active' ? 'b red' : 'b alt', `data-id="${u.id}" data-to="${u.status === 'active' ? 'suspended' : 'active'}"`)}</div>`,
-    )
-    .join('') || '<p class="mute">Nieko nerasta.</p>';
+    .map(u => {
+      const off = u.status !== 'active',
+        facts = [
+          `aktyvių skelbimų: ${u.listings}`,
+          u.removed && `pašalinta skelbimų: ${u.removed}`,
+          u.upheld && `patvirtintų pranešimų: ${u.upheld}`,
+        ].filter(Boolean);
+      return `<div class="li plain usr"><div>${go('pardavejas/' + u.id, `<b>${esc(u.name)}</b>`)}${off ? ' <span class="tag hot">Apribota</span>' : ''}<div class="small ell">${esc(u.email)}</div><div class="small mute">${SELLER_TYPES[u.sellerType]}, nuo ${day(u.createdAt)}<br>${facts.join(', ')}</div></div>${u.role === 'admin' ? '<span class="tag">Administratorius</span>' : act('adm-user', off ? 'Atkurti' : 'Apriboti', 'b sm alt', `data-id="${u.id}" data-to="${off ? 'active' : 'suspended'}"`)}</div>`;
+    })
+    .join('') + (us.length === 50 ? '<p class="small mute">Rodoma 50 naujausių. Tikslinkite paiešką.</p>' : '') ||
+  '<p class="mute">Nieko nerasta.</p>';
+
+const TABS = { '': 'Darbai', naudotojai: 'Naudotojai', pinigai: 'Pinigai', zurnalas: 'Žurnalas' };
+const head = cur =>
+  `<h1>Administravimas</h1><nav class="seg" aria-label="Administravimo dalys">${Object.entries(TABS)
+    .map(([k, t]) => {
+      const p = 'admin' + (k && '/' + k);
+      return `<a href="${H}${p}" data-go="${p}"${k === cur ? ' aria-current="page"' : ''}>${t}${!k && state.unread.admin ? `<span class="dot">${state.unread.admin}</span>` : ''}</a>`;
+    })
+    .join('')}</nav>`;
+const list = (title, rows, note = '') =>
+  rows.length ? `<h2>${title} <span class="mute">${rows.length}</span></h2>${note}<div class="list">${rows.join('')}</div>` : '';
+const age = d => {
+  const n = Math.floor((Date.now() - new Date(d)) / 864e5);
+  return n < 1 ? 'šiandien' : n === 1 ? 'vakar' : `prieš ${n} d.`;
+};
+const stage = o =>
+  o.returnState === 'sent'
+    ? 'Prekė siunčiama atgal'
+    : o.returnState === 'requested'
+      ? 'Pardavėjas paprašė grąžinti prekę'
+      : o.partialState === 'offered'
+        ? 'Pasiūlyta grąžinti dalį pinigų, laukiama pirkėjo'
+        : o.partialState === 'declined'
+          ? 'Dėl grąžinamos dalies nesutarta'
+          : 'Pardavėjas sprendimo dar nepasiūlė';
+
+/** Keli žmonės gali pranešti apie tą patį: sprendžiama vieną kartą. */
+function reportRows(reports) {
+  const by = new Map();
+  for (const r of reports) {
+    const k = r.listingId ?? r.userId;
+    by.set(k, [...(by.get(k) ?? []), r]);
+  }
+  return [...by.values()].map(rs => {
+    const r = rs[0],
+      data = `data-id="${r.id}" data-ids="${rs.map(x => x.id).join(',')}"`;
+    return `<div class="li plain case"><div><b>${go(r.listingId ? 'skelbimas/' + r.listingId : 'pardavejas/' + r.userId, esc(r.target))}</b><div class="small mute">${r.listingId ? `Skelbimas, ${eur(r.priceCents)}, pardavėjas ${esc(r.seller)}` : 'Naudotojas'}${rs.length > 1 ? `. Pranešimų: ${rs.length}` : ''}</div>${rs
+      .map(
+        x =>
+          `<p><b>${esc(x.reason)}</b>${x.detail ? `<br><span class="pre">${esc(x.detail)}</span>` : ''}<br><span class="mute small">${esc(x.reporter)}, ${when(x.createdAt)}</span></p>`,
+      )
+      .join(
+        '',
+      )}</div><div class="row acts">${r.listingId ? act('adm-report', 'Pašalinti skelbimą', 'b red', `${data} data-up="remove"`) : act('adm-report', 'Įspėti', 'b alt', `${data} data-up="warn"`) + act('adm-report', 'Apriboti paskyrą', 'b red', `${data} data-up="suspend"`)}${act('adm-report', 'Pažeidimo nėra', 'b alt', data)}</div></div>`;
+  });
+}
+const decide = (o, sums = '') =>
+  act('adm-order', 'Pirkėjo naudai', 'b', `data-id="${o.id}" data-win="buyer"${sums}`) +
+  act('adm-order', 'Pardavėjo naudai', 'b', `data-id="${o.id}" data-win="seller"${sums}`);
 
 export default {
-  async admin() {
-    const [d, u] = await Promise.all([api('GET', '/admin/overview'), api('GET', '/admin/users')]);
-    return () => {
-      page(`<h1>Administravimas</h1><div class="nums">${[
-        ['users', 'naudotojai'],
-        ['listings', 'aktyvūs skelbimai'],
-        ['completed', 'užbaigti užsakymai'],
-        ['reports', 'nauji pranešimai'],
-        ['disputes', 'atviri ginčai'],
-        ['appeals', 'apeliacijos'],
-      ]
-        .map(([k, t]) => `<div><b>${d.counts[k]}</b>${t}</div>`)
-        .join('')}</div>
-      <div class="row">${go('tikrinti', `Tikrinti skelbimus (${d.counts.queue})`, d.counts.queue ? 'b' : 'b alt')}${go('nuotraukos', `Naujos nuotraukos (${d.counts.photos})`, 'b alt')}</div>
-      <h2>Pranešimai</h2><div class="list">${d.reports.map(r => `<div class="li plain"><div><b>${esc(r.reason)}</b>: ${go(r.listingId ? 'skelbimas/' + r.listingId : 'pardavejas/' + r.userId, esc(r.target))}<p class="pre">${esc(r.detail)}</p><span class="mute small">Pranešė ${esc(r.reporter)}, ${when(r.createdAt)}</span></div><div class="row">${act('adm-report', r.listingId ? 'Pašalinti skelbimą' : 'Patvirtinti', 'b', `data-id="${r.id}" data-up="1"`)}${act('adm-report', 'Atmesti', 'b alt', `data-id="${r.id}"`)}</div></div>`).join('') || '<p class="mute">Naujų pranešimų nėra.</p>'}</div>
-      <h2>Ginčai</h2><div class="list">${d.disputes.map(o => `<div class="li plain"><div><b>${esc(o.title)}</b>, ${eur(o.priceCents)}<p class="pre">${esc(o.reason)}</p><span class="mute small">Pirkėjas ${esc(o.buyer)}, pardavėjas ${esc(o.seller)}. ${esc(o.carrier)} ${esc(o.tracking)}</span></div><div class="row">${go('gincas/' + o.id, 'Peržiūrėti bylą', 'b alt')}${act('adm-order', 'Pirkėjo naudai', 'b', `data-id="${o.id}" data-win="buyer"`)}${act('adm-order', 'Pardavėjo naudai', 'b alt', `data-id="${o.id}" data-win="seller"`)}</div></div>`).join('') || '<p class="mute">Atvirų ginčų nėra.</p>'}</div>
-      ${d.money ? `<h2>Mokėjimai</h2>${d.money.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${d.money.rows.map(m => `<div class="li plain"><span>${PAYMENT_STATUS[m.status]}: ${m.n}</span><b>${eur(m.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${d.money.rows.some(m => m.status === 'released' && m.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(d.money.rows.find(m => m.status === 'released').fees)}</b></p>` : ''}${d.money.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${d.money.waiting.n}, iš viso <b>${eur(d.money.waiting.sum)}</b></p>` : ''}${d.money.bank?.length ? `<h3>Banko ginčai</h3><div class="list">${d.money.bank.map(x => `<div class="li plain"><div><b>${esc(x.title)}</b>, ${eur(x.amountCents)}<br><span class="mute small">Pirkėjas ${esc(x.buyer)}, pardavėjas ${esc(x.seller)}. ${PAYMENT_STATUS[x.status]}</span></div><span class="tag ${x.chargeback === 'open' ? 'hot' : ''}">${x.chargeback === 'open' ? 'Laukiama banko' : 'Pralaimėtas'}</span></div>`).join('')}</div><p class="small mute">Įrodymus bankui pateikite „Stripe“ paskyroje iki ten nurodyto termino.</p>` : ''}${d.money.stuck.map(m => `<p class="err">Stringa mokėjimas ${m.id}: ${eur(m.amountCents)}, bandymų ${m.attempts}. ${esc(m.error)}</p>`).join('')}` : ''}
-      ${d.stale.length ? `<h2>Užstrigę užsakymai</h2><p class="small mute">Išsiųsta, bet gavimas nepatvirtintas 14 dienų arba viena pusė apribota. Prieš spręsdami patikrinkite siuntos sekimą.</p><div class="list">${d.stale.map(o => `<div class="li plain"><div><b>${esc(o.title)}</b>, ${eur(o.priceCents)}<br><span class="mute small">Pirkėjas ${esc(o.buyer)}, pardavėjas ${esc(o.seller)}. ${esc(o.carrier)} ${esc(o.tracking)}${o.suspended ? '. Paskyra apribota' : ''}</span></div><div class="row">${act('adm-order', 'Pirkėjo naudai', 'b alt', `data-id="${o.id}" data-win="buyer"`)}${act('adm-order', 'Pardavėjo naudai', 'b alt', `data-id="${o.id}" data-win="seller"`)}</div></div>`).join('')}</div>` : ''}
-      ${d.feedback.length ? `<h2>Bandytojų pastabos</h2><div class="list">${d.feedback.map(f => `<div class="li plain"><div>${f.task ? `<b>${esc(f.task)}</b>` : ''}<p class="pre">${esc(f.body)}</p><span class="mute small">${esc(f.author ?? 'Neprisijungęs')}, ${when(f.createdAt)}, ekranas ${esc(f.device)}</span></div>${act('fb-done', 'Atlikta', 'b alt', `data-id="${f.id}"`)}</div>`).join('')}</div>` : ''}
-      <h2>Apeliacijos</h2><p class="small mute">Jei įmanoma, apeliaciją turėtų nagrinėti ne tas pats žmogus, kuris priėmė sprendimą.</p><div class="list">${d.appeals.map(a => `<div class="li plain"><div><b>${esc(a.author)}</b>: ${a.listingId ? go('skelbimas/' + a.listingId, esc(a.title)) : 'apribota paskyra'}<p class="pre">${esc(a.body)}</p>${a.removalReason ? `<span class="small mute">Pašalinimo motyvas: ${esc(a.removalReason)}</span>` : ''}</div><div class="row">${act('adm-appeal', 'Patenkinti', 'b', `data-id="${a.id}" data-up="1"`)}${act('adm-appeal', 'Atmesti', 'b alt', `data-id="${a.id}"`)}</div></div>`).join('') || '<p class="mute">Apeliacijų nėra.</p>'}</div>
-      <h2>Naudotojai</h2><form class="row" data-form="adm-users"><div style="flex:1;min-width:180px"><input name="q" type="search" aria-label="Vardas arba el. paštas" placeholder="Vardas arba el. paštas"></div><button class="b alt">Ieškoti</button></form><div class="list" id="users">${userRows(u.items)}</div>
-      <h2>Veiksmų žurnalas</h2><div class="list">${d.log.map(a => `<div class="li plain"><div><b>${esc(a.action)}</b>: ${esc(a.target)}<p>${esc(a.reason)}</p></div><span class="mute small">${esc(a.admin)}, ${when(a.createdAt)}</span></div>`).join('') || '<p class="mute">Įrašų dar nėra.</p>'}</div>`);
-    };
+  async admin(part = '') {
+    if (!Object.hasOwn(TABS, part)) throw Object.assign(new Error('Tokio puslapio nėra.'), { status: 404 });
+    if (part === 'naudotojai') {
+      const u = await api('GET', '/admin/users');
+      return () =>
+        page(
+          `${head(part)}<form class="stack" data-form="adm-users"><div class="row nowrap"><input name="q" type="search" aria-label="Vardas arba el. paštas" placeholder="Vardas arba el. paštas"><button class="b">Ieškoti</button></div><label class="ck"><input type="checkbox" name="off" data-auto><span>Tik apribotos paskyros</span></label></form><div class="list" id="users">${userRows(u.items)}</div>`,
+          'narrow',
+        );
+    }
+    const d = await api('GET', '/admin/overview'),
+      m = d.money;
+    if (part === 'zurnalas')
+      return () =>
+        page(
+          `${head(part)}<p class="small mute">Paskutiniai 50 administratorių veiksmų. Svetainėje įrašų ištrinti negalima.</p><div class="list">${d.log.map(a => `<div class="li plain"><div><b>${esc(a.action)}</b>: ${esc(a.target)}<p>${esc(a.reason)}</p><span class="mute small">${esc(a.admin)}, ${when(a.createdAt)}</span></div></div>`).join('') || '<p class="mute">Įrašų dar nėra.</p>'}</div>`,
+          'narrow',
+        );
+    if (part === 'pinigai')
+      return () =>
+        page(
+          `${head(part)}<div class="nums">${[
+            ['users', 'naudotojai'],
+            ['listings', 'aktyvūs skelbimai'],
+            ['completed', 'užbaigti užsakymai'],
+          ]
+            .map(([k, t]) => `<div><b>${d.counts[k]}</b>${t}</div>`)
+            .join(
+              '',
+            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}`,
+          'narrow',
+        );
+    const work = [
+      m?.stuck.length
+        ? `<div class="warn">${icon('bell')}<div>${m.stuck.map(x => `<p><b>Stringa mokėjimas: ${eur(x.amountCents)}.</b> Bandymų: ${x.attempts}. ${esc(x.error)} <span class="small">(${x.id})</span></p>`).join('')}</div></div>`
+        : '',
+      list(
+        'Ginčai',
+        d.disputes.map(
+          o =>
+            `<div class="li plain case"><div><b>${esc(o.title)}</b>, ${eur(o.priceCents)}<p class="pre">${esc(o.reason)}</p><div class="small">${o.payRequired ? `<b>${stage(o)}</b>. ` : ''}Pradėtas ${age(o.createdAt)}</div><span class="mute small">Pirkėjas ${esc(o.buyer)}, pardavėjas ${esc(o.seller)}</span></div><div class="row acts">${go('gincas/' + o.id, 'Peržiūrėti ir spręsti', 'b')}</div></div>`,
+        ),
+      ),
+      list('Pranešimai', reportRows(d.reports)),
+      list(
+        'Apeliacijos',
+        d.appeals.map(
+          a =>
+            `<div class="li plain case"><div><b>${esc(a.author)}</b>: ${a.listingId ? go('skelbimas/' + a.listingId, esc(a.title)) : 'apribota paskyra'}<p class="pre">${esc(a.body)}</p>${a.removalReason ? `<span class="small mute">Pašalinimo motyvas: ${esc(a.removalReason)}</span>` : ''}</div><div class="row acts">${act('adm-appeal', a.listingId ? 'Grąžinti skelbimą' : 'Atkurti paskyrą', 'b', `data-id="${a.id}" data-up="1"`)}${act('adm-appeal', 'Atmesti', 'b alt', `data-id="${a.id}"`)}</div></div>`,
+        ),
+        '<p class="small mute">Jei įmanoma, apeliaciją turėtų nagrinėti ne tas pats žmogus, kuris priėmė sprendimą.</p>',
+      ),
+      list(
+        'Užstrigę užsakymai',
+        d.stale.map(
+          o =>
+            `<div class="li plain case"><div><b>${esc(o.title)}</b>, ${eur(o.priceCents)}<br><span class="mute small">Pirkėjas ${esc(o.buyer)}, pardavėjas ${esc(o.seller)}. ${esc(o.carrier)} ${esc(o.tracking)}${o.suspended ? '. Paskyra apribota' : ''}</span></div><div class="row acts">${decide(o)}</div></div>`,
+        ),
+        '<p class="small mute">Išsiųsta, bet gavimas nepatvirtintas 14 dienų arba viena pusė apribota. Prieš spręsdami patikrinkite siuntos sekimą.</p>',
+      ),
+      list(
+        'Banko ginčai',
+        (m?.bank ?? []).map(
+          x =>
+            `<div class="li plain"><div><b>${esc(x.title)}</b>, ${eur(x.amountCents)}<br><span class="mute small">Pirkėjas ${esc(x.buyer)}, pardavėjas ${esc(x.seller)}. ${PAYMENT_STATUS[x.status]}</span></div><span class="tag ${x.chargeback === 'open' ? 'hot' : ''}">${x.chargeback === 'open' ? 'Laukiama banko' : 'Pralaimėtas'}</span></div>`,
+        ),
+        '<p class="small mute">Įrodymus bankui pateikite „Stripe“ paskyroje iki ten nurodyto termino.</p>',
+      ),
+      list(
+        'Bandytojų pastabos',
+        d.feedback.map(
+          f =>
+            `<div class="li plain case"><div>${f.task ? `<b>${esc(f.task)}</b>` : ''}<p class="pre">${esc(f.body)}</p><span class="mute small">${esc(f.author ?? 'Neprisijungęs')}, ${when(f.createdAt)}, ekranas ${esc(f.device)}</span></div><div class="row acts">${act('fb-done', 'Atlikta', 'b alt', `data-id="${f.id}"`)}</div></div>`,
+        ),
+      ),
+    ].join('');
+    const link = (p, t, n) => go(p, `${t}${n ? `<span class="dot">${n}</span>` : ''}`, n ? 'b' : 'b alt');
+    return () =>
+      page(
+        `${head(part)}<div class="row acts">${link('tikrinti', 'Tikrinti skelbimus', d.counts.queue)}${link('nuotraukos', 'Naujos nuotraukos', d.counts.photos)}</div>${work || empty('Viskas sutvarkyta. Pranešimų, ginčų ir apeliacijų nėra.', '', 'namai')}`,
+        'narrow',
+      );
   },
   async tikrinti() {
     const { items } = await api('GET', '/admin/queue');
@@ -57,7 +172,7 @@ export default {
                       )
                       .join(
                         '',
-                      )}</p><p class="pre small">${esc(l.description)}</p><p class="small mute">${go('pardavejas/' + l.sellerId, esc(l.seller))}, narys nuo ${day(l.sellerSince)}, parduota: ${l.sold}, pašalinta skelbimų: ${l.removed}</p><div class="row">${act('adm-ok', 'Tinka', 'b', `data-id="${l.id}"`)}${act('adm-remove', 'Pašalinti skelbimą', 'b red', `data-id="${l.id}"`)}${act('adm-user', 'Apriboti pardavėją', 'b alt', `data-id="${l.sellerId}" data-to="suspended"`)}</div></div></article>`,
+                      )}</p><p class="pre small">${esc(l.description)}</p><p class="small mute">${go('pardavejas/' + l.sellerId, esc(l.seller))}, narys nuo ${day(l.sellerSince)}, parduota: ${l.sold}, pašalinta skelbimų: ${l.removed}</p><div class="row acts">${act('adm-ok', 'Tinka', 'b', `data-id="${l.id}"`)}${act('adm-remove', 'Pašalinti skelbimą', 'b red', `data-id="${l.id}"`)}${act('adm-user', 'Apriboti pardavėją', 'b alt', `data-id="${l.sellerId}" data-to="suspended"`)}</div></div></article>`,
                 )
                 .join('')}</div>`
             : empty('Eilė tuščia. Įtartinų skelbimų nėra.', '', '')
@@ -90,11 +205,11 @@ export default {
         `<dt>${t}</dt><dd>${go('pardavejas/' + u.id, esc(u.name))}<br><span class="mute small">Narys nuo ${day(u.createdAt)}, užbaigta: ${u.completed}, ginčų: ${u.disputes}, iš jų pinigai grąžinti pirkėjui: ${u.refunded}</span></dd>`;
     return () =>
       page(
-        `<p>${go('admin', 'Administravimas')}</p><h1>Ginčas: ${esc(o.title)}</h1><div class="buy stack"><span class="big">${eur(o.priceCents)}</span><p class="pre">${esc(o.reason)}</p>${d.payment ? `<p>${PAYMENT_STATUS[d.payment.status]}: ${eur(d.payment.amountCents)}</p>` : ''}<div class="row">${act('adm-order', 'Pirkėjo naudai', 'b', `data-id="${o.id}" data-win="buyer"`)}${act('adm-order', 'Pardavėjo naudai', 'b alt', `data-id="${o.id}" data-win="seller"`)}</div></div>
+        `<p>${go('admin', 'Administravimas')}</p><h1>Ginčas: ${esc(o.title)}</h1><div class="buy stack"><span class="big">${eur(o.priceCents)}</span><p class="pre">${esc(o.reason)}</p>${d.payment ? `<p>${PAYMENT_STATUS[d.payment.status]}: ${eur(d.payment.amountCents)}</p>` : ''}</div>
         <dl>${who('Pirkėjas', d.buyer)}${who('Pardavėjas', d.seller)}<dt>Pristatymas</dt><dd>${DELIVERY[o.delivery]}${o.tracking ? `, ${esc(o.carrier)} ${esc(o.tracking)}` : ''}</dd></dl>
         ${d.photos.length ? `<h2>Skelbimo nuotraukos</h2><div class="thumbs">${d.photos.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Skelbimo nuotrauka"></a>`).join('')}</div>` : ''}
         <h2>Eiga</h2><ol class="steps">${d.events.map(e => `<li><b>${EVENTS[e.status] ?? e.status}</b> <span class="mute small">${when(e.createdAt)}, ${esc(e.actor)}</span>${e.detail ? `<p class="pre">${esc(e.detail)}</p>` : ''}</li>`).join('')}</ol>
-        <h2>Susirašinėjimas</h2><p class="small mute">Matomas tik kol ginčas atviras. Peržiūra įrašyta į veiksmų žurnalą.</p><div class="chat">${d.messages.map(m => `<div class="msg ${m.fromBuyer ? '' : 'me'}"><b class="small">${esc(m.fromBuyer ? d.buyer.name : d.seller.name)}</b><br>${m.image ? `<img src="${m.url ? esc(m.url) : `/api/admin/orders/${o.id}/images/${m.id}`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>`).join('') || '<p class="mute">Šalys nesusirašinėjo.</p>'}</div>`,
+        <h2>Susirašinėjimas</h2><p class="small mute">Matomas tik kol ginčas atviras. Peržiūra įrašyta į veiksmų žurnalą.</p><div class="chat">${d.messages.map(m => `<div class="msg ${m.fromBuyer ? '' : 'me'}"><b class="small">${esc(m.fromBuyer ? d.buyer.name : d.seller.name)}</b><br>${m.image ? `<img src="${m.url ? esc(m.url) : `/api/admin/orders/${o.id}/images/${m.id}`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>`).join('') || '<p class="mute">Šalys nesusirašinėjo.</p>'}</div><div class="buy stack"><h2>Sprendimas</h2><p>Perskaitę abiejų pusių paaiškinimus pasirinkite, kieno naudai sprendžiate.</p><div class="row acts">${decide(o, d.payment ? ` data-refund="${d.payment.amountCents}" data-payout="${d.payment.payoutCents ?? o.priceCents}"` : '')}</div></div>`,
         'narrow',
       );
   },

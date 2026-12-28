@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
-import { NEEDS, OPEN } from '../needs.js';
+import { ADMIN_TODO, NEEDS, OPEN } from '../needs.js';
 import { text, oneOf, SELLER_TYPES } from '../../web/js/shared.js';
 import {
   HttpError,
@@ -162,6 +162,7 @@ r.get('/me', async (req, res) => {
     (SELECT count(*)::int FROM cart_items WHERE user_id=$1) AS cart`,
     [req.user.id],
   );
+  if (req.user.role === 'admin') c.admin = (await q(`SELECT ${Object.values(ADMIN_TODO).join(' + ')} AS n`)).rows[0].n;
   res.json({ user: mine(req.user), unread: c });
 });
 r.patch('/me', auth, async (req, res) => {

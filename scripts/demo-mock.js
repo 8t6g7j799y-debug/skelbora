@@ -386,6 +386,13 @@ globalThis.SKELBORA_DEMO = (() => {
             c => [c.buyerId, c.sellerId].includes(cur) && c.messages.length > (c.read[cur] ?? 0) && c.messages.at(-1).from !== cur,
           ).length,
           orders: orders.filter(o => needs(o)).length,
+          ...(U(cur).role === 'admin' && {
+            admin:
+              new Set(reports.filter(r => r.status === 'open').map(r => r.listingId ?? r.userId)).size +
+              orders.filter(o => o.status === 'disputed').length +
+              appeals.filter(a => a.status === 'open').length +
+              queue().length,
+          }),
           cart: Object.keys(carts[cur] ?? {}).length,
         },
       }),
@@ -1505,13 +1512,45 @@ globalThis.SKELBORA_DEMO = (() => {
           appeals: appeals
             .filter(a => a.status === 'open')
             .map(a => ({ ...a, author: U(a.by).name, title: Li(a.listingId).title, removalReason: Li(a.listingId).removalReason })),
-          reports: rs.map(r => ({ ...r, target: r.listingId ? Li(r.listingId).title : U(r.userId).name, reporter: U(r.by).name })),
-          disputes: ds.map(o => ({ ...o, reason: o.disputeReason, buyer: U(o.buyerId).name, seller: U(o.sellerId).name })),
+          reports: rs.map(r => {
+            const l = r.listingId && Li(r.listingId);
+            return {
+              ...r,
+              target: l ? l.title : U(r.userId).name,
+              reporter: U(r.by).name,
+              priceCents: l?.priceCents,
+              seller: l && U(l.sellerId).name,
+            };
+          }),
+          disputes: ds.map(o => ({
+            ...o,
+            createdAt: o.events.findLast(e => e.status === 'disputed')?.createdAt ?? o.createdAt,
+            reason: o.disputeReason,
+            buyer: U(o.buyerId).name,
+            seller: U(o.sellerId).name,
+          })),
           log,
         };
       },
     ],
-    ['GET', /^\/admin\/users$/, (_, b, p) => ({ items: users.filter(u => fold(u.name + ' ' + u.email).includes(fold(p.get('q') ?? ''))) })],
+    [
+      'GET',
+      /^\/admin\/users$/,
+      (_, b, p) => ({
+        items: users
+          .filter(
+            u =>
+              fold(u.name + ' ' + u.email).includes(fold(p.get('q') ?? '')) &&
+              (p.get('status') !== 'suspended' || u.status === 'suspended'),
+          )
+          .map(u => ({
+            ...u,
+            listings: listings.filter(l => l.sellerId === u.id && l.status === 'active').length,
+            removed: listings.filter(l => l.sellerId === u.id && l.removalReason).length,
+            upheld: reports.filter(r => r.userId === u.id && r.status === 'upheld').length,
+          })),
+      }),
+    ],
     [
       'POST',
       /^\/admin\/users\/(\w+)\/status$/,
@@ -1541,14 +1580,21 @@ globalThis.SKELBORA_DEMO = (() => {
         const r = reports.find(x => x.id === id),
           l = r.listingId && Li(r.listingId);
         audit(b.upheld ? 'Pranešimas patvirtintas' : 'Pranešimas atmestas', r.reason, b.reason);
-        r.status = 'done';
+        if (b.upheld && r.userId) {
+          if (b.measure === 'suspend') U(r.userId).status = 'suspended';
+          else note(r.userId, `Administracijos įspėjimas. Motyvas: ${b.reason}`, 'taisykles');
+        }
         if (b.upheld && l) {
           l.status = 'removed';
           l.removalReason = b.reason;
           closeP(l, 'Skelbimą pašalino administracija');
           note(l.sellerId, `Skelbimas „${l.title}“ pašalintas. Motyvas: ${b.reason}`, 'skelbimas/' + l.id);
         }
-        note(r.by, b.upheld ? 'Jūsų pranešimas patvirtintas, ėmėmės veiksmų.' : `Jūsų pranešimas atmestas. Motyvas: ${b.reason}`);
+        for (const x of reports)
+          if (x.status === 'open' && (r.listingId ? x.listingId === r.listingId : x.userId === r.userId)) {
+            x.status = b.upheld ? 'upheld' : 'dismissed';
+            note(x.by, b.upheld ? 'Jūsų pranešimas patvirtintas, ėmėmės veiksmų.' : `Jūsų pranešimas atmestas. Motyvas: ${b.reason}`);
+          }
         return {};
       },
     ],

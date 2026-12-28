@@ -14,3 +14,10 @@ export const NEEDS = `CASE WHEN o.seller_id=$1 THEN CASE
     WHEN o.status='disputed' AND o.partial_state='offered' AND o.return_state IS NULL THEN 'partial' END END`;
 /** Tik dar vykstantys užsakymai: baigtų gali būti tūkstančiai. */
 export const OPEN = `(o.status IN ('pending','accepted','shipped','disputed') OR EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared'))`;
+/** Administratoriaus darbai. Keli pranešimai apie tą patį objektą yra vienas darbas. */
+export const ADMIN_TODO = {
+  reports: `(SELECT count(DISTINCT coalesce(listing_id, user_id))::int FROM reports WHERE status='open')`,
+  disputes: `(SELECT count(*)::int FROM orders WHERE status='disputed')`,
+  appeals: `(SELECT count(*)::int FROM appeals WHERE status='open')`,
+  queue: `(SELECT count(*)::int FROM listings WHERE queued_at IS NOT NULL AND status IN ('active','reserved'))`,
+};
