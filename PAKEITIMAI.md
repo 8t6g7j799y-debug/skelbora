@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-alpha.21 (2026-12-28)
+
+- Užsakymai: matyti, ko iš jūsų laukiama ir iki kada. Tokie užsakymai rodomi pirmi, jų skaičius matomas meniu.
+- Užsakymo puslapyje svarbiausias mygtukas rodomas prieš sumų paaiškinimus.
+- „Mano skelbimai“: redaguoti, paslėpti, aktyvinti ir pratęsti galima tiesiai iš sąrašo. Skelbimus galima filtruoti pagal būseną, matyti, kada jie baigsis.
+- Naujas skelbimas: kaina ir kiekis vienoje eilutėje, pristatymo būdai parenkami pagal paskutinį skelbimą, paaiškinta, kad pardavėjas gauna visą kainą.
+- Paskyros meniu sugrupuotas, asmens duomenys perkelti į atskirą puslapį „Mano duomenys“.
+
 ## 1.0.0-alpha.20 (2026-12-28)
 
 - Skelbimo puslapis: pirkimo mygtukas iškart po kainos, aprašymas ir savybės prieš pardavėjo duomenis. Kompiuteryje pirkimo langelis lieka matomas slenkant.

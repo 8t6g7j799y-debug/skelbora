@@ -896,8 +896,8 @@ footer a {
   }
 }
 @media (max-width: 760px) {
-  body {
-    padding-bottom: 64px;
+  footer {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
   }
   .tabs {
     display: grid;
@@ -1258,7 +1258,8 @@ summary {
 }
 @media (min-width: 761px) and (max-width: 1290px) {
   .top nav a[data-go='megstami'] .txt,
-  .top nav a[data-go='pranesimai'] .txt {
+  .top nav a[data-go='pranesimai'] .txt,
+  .top nav a[data-go='uzsakymai'] .txt {
     display: none;
   }
 }
@@ -1567,5 +1568,69 @@ dialog h2:focus {
   }
   dialog:not(.viewer) .go .b:first-child {
     flex: 1;
+  }
+}
+
+/* Pardavėjo puslapiai */
+.b.sm {
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 15px;
+}
+.mine {
+  align-items: start;
+}
+.acts {
+  gap: 8px;
+  margin-top: 8px;
+}
+.acts:empty {
+  display: none;
+}
+.chip[aria-current] {
+  background: var(--navy);
+  color: #fff;
+}
+.need {
+  font-weight: 650;
+  color: light-dark(#b04300, #ff9a5c);
+  justify-self: start;
+}
+.seg a:has(.dot) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.menu .li {
+  display: flex;
+  justify-content: space-between;
+}
+.mine {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+@media (max-width: 760px) {
+  .mine {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .acts2 > .b:first-child {
+    flex: 1 0 100%;
+  }
+  .acts2 > .b:not(:first-child) {
+    flex: 1;
+  }
+}
+.menu {
+  display: grid;
+  gap: 24px;
+}
+.menu .li {
+  min-height: 50px;
+}
+.duo {
+  align-items: end;
+}
+@media (max-width: 760px) {
+  .duo {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   }
 }

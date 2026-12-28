@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
+import { NEEDS, OPEN } from '../needs.js';
 import { text, oneOf, SELLER_TYPES } from '../../web/js/shared.js';
 import {
   HttpError,
@@ -157,6 +158,7 @@ r.get('/me', async (req, res) => {
     (SELECT count(*)::int FROM notifications WHERE user_id=$1 AND NOT read) AS notifications,
     (SELECT count(*)::int FROM conversations c WHERE $1 IN (buyer_id, seller_id) AND EXISTS (SELECT 1 FROM messages m
        WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.created_at > CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END)) AS messages,
+    (SELECT count(*)::int FROM orders o WHERE $1 IN (o.buyer_id, o.seller_id) AND ${OPEN} AND (${NEEDS}) IS NOT NULL) AS orders,
     (SELECT count(*)::int FROM cart_items WHERE user_id=$1) AS cart`,
     [req.user.id],
   );

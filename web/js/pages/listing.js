@@ -92,13 +92,17 @@ export default {
         drawPics();
         toast('Duomenys nukopijuoti. Pridėkite naujas nuotraukas.');
       };
+    // Siūlomas toks pat pristatymas kaip paskutiniame pardavėjo skelbime.
+    const last = (await api('GET', '/listings?mine=1').catch(() => ({ items: [] }))).items.find(
+      x => !x.delivery?.includes('contact') && x.delivery?.length,
+    );
     return () => {
       state.view = { files: [], images: [] };
       const d = loadDraft();
       page(
         (d
           ? `<div class="buy row sp"><span>Tęsiate nebaigtą skelbimą. Nuotraukas pridėkite iš naujo.</span>${act('draft-new', 'Pradėti iš naujo', 'b alt')}</div>`
-          : '') + listingForm(d ?? { delivery: ['pickup'], city: state.me.city, condition: 'good' }),
+          : '') + listingForm(d ?? { delivery: last?.delivery ?? ['pickup'], city: state.me.city, condition: 'good' }),
         'narrow',
       );
       state.view.draft = true;

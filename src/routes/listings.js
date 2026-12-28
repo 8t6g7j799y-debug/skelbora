@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { q, tx } from '../db.js';
-import { cleanListing, fold, MAX_IMAGES, IMPORT_MAX, Invalid, CATEGORIES, SUBS } from '../../web/js/shared.js';
+import { cleanListing, fold, MAX_IMAGES, IMPORT_MAX, Invalid, CATEGORIES, SUBS, LISTING_STATUS } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, pageOf, verified, notify } from '../lib.js';
 import { openOffer } from './offers.js';
 import { filters } from '../search.js';
@@ -71,8 +71,10 @@ r.get('/listings', async (req, res) => {
     where = [];
   const add = v => `$${args.push(v)}`;
   if (p.mine || p.fav) if (!req.user) throw new HttpError(401, 'Prisijunkite.');
-  if (p.mine) where.push(`l.seller_id=$1 AND (l.status<>'removed' OR l.removal_reason IS NOT NULL)`);
-  else {
+  if (p.mine) {
+    where.push(`l.seller_id=$1 AND (l.status<>'removed' OR l.removal_reason IS NOT NULL)`);
+    if (Object.hasOwn(LISTING_STATUS, String(p.status))) where.push(`l.status=${add(p.status)}`);
+  } else {
     where.push(`u.status='active'`);
     if (p.fav)
       where.push(
@@ -110,7 +112,17 @@ r.get('/listings', async (req, res) => {
     !total && page === 1 && !p.mine && !p.fav && !p.seller && typeof p.q === 'string' && fold(p.q).trim().length > 2
       ? await near(p, req.user?.id ?? null)
       : [];
-  res.json({ near: close, items: rows, total, more: n > MAX_COUNT, page, pages: Math.min(500, Math.ceil(total / PER)) });
+  const counts = p.mine
+    ? Object.fromEntries(
+        (
+          await q(
+            `SELECT status, count(*)::int AS n FROM listings WHERE seller_id=$1 AND (status<>'removed' OR removal_reason IS NOT NULL) GROUP BY status`,
+            [req.user.id],
+          )
+        ).rows.map(x => [x.status, x.n]),
+      )
+    : undefined;
+  res.json({ counts, near: close, items: rows, total, more: n > MAX_COUNT, page, pages: Math.min(500, Math.ceil(total / PER)) });
 });
 
 r.get('/listings/:id', async (req, res) => {

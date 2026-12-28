@@ -45,6 +45,7 @@ export const PRIVATE = [
   'nuotraukos',
   'gincas',
   'programele',
+  'duomenys',
   'sauga',
   'paieskos',
   'statistika',

@@ -15,6 +15,7 @@ import {
   addWorkDays,
 } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, notify, verified, checkBlock, pageOf } from '../lib.js';
+import { NEEDS, OPEN, UNPAID } from '../needs.js';
 import { closePending } from './listings.js';
 import { agreed } from './offers.js';
 import { payments, courier, FEE } from '../providers/index.js';
@@ -23,7 +24,7 @@ import { currentPayment, settle, PAID, PAY_MINUTES, setShipBy, today } from '../
 const r = Router();
 r.param('id', uuidParam);
 const COLS = `o.id, o.listing_id AS "listingId", o.title, o.price_cents AS "priceCents", o.quantity, o.status, o.delivery, o.created_at AS "createdAt", o.updated_at AS "updatedAt",
-  o.pay_required AS "payRequired", o.status='accepted' AND o.pay_required AND NOT EXISTS (SELECT 1 FROM payments y WHERE y.order_id=o.id AND y.status IN ('paid','release_pending','released')) AS unpaid,
+  o.pay_required AS "payRequired", ${UNPAID} AS unpaid, o.ship_by AS "shipBy", o.pay_by AS "payBy", o.complete_by AS "completeBy", ${NEEDS} AS needs,
   CASE WHEN o.buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, l.category, p.id AS "otherId", p.name AS "otherName",
   (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image`;
 const FROM = `FROM orders o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id = CASE WHEN o.buyer_id=$1 THEN o.seller_id ELSE o.buyer_id END`;
@@ -107,13 +108,18 @@ export async function finishListings(c, items, order) {
 r.get('/orders', auth, async (req, res) => {
   const side = req.query.side === 'seller' ? 'seller_id' : 'buyer_id';
   const page = pageOf(req.query.page),
-    [{ rows }, count] = await Promise.all([
-      q(`SELECT ${COLS} ${FROM} WHERE o.${side}=$1 ORDER BY o.updated_at DESC, o.id LIMIT ${PER} OFFSET ${(page - 1) * PER}`, [
-        req.user.id,
-      ]),
+    [{ rows }, count, needs] = await Promise.all([
+      q(
+        `SELECT ${COLS} ${FROM} WHERE o.${side}=$1 ORDER BY (${NEEDS}) IS NOT NULL DESC, o.updated_at DESC, o.id LIMIT ${PER} OFFSET ${(page - 1) * PER}`,
+        [req.user.id],
+      ),
       q(`SELECT count(*)::int AS n FROM orders WHERE ${side}=$1`, [req.user.id]),
+      q(
+        `SELECT count(*) FILTER (WHERE buyer_id=$1)::int AS buyer, count(*) FILTER (WHERE seller_id=$1)::int AS seller FROM orders o WHERE $1 IN (o.buyer_id, o.seller_id) AND ${OPEN} AND (${NEEDS}) IS NOT NULL`,
+        [req.user.id],
+      ),
     ]);
-  res.json({ items: rows, page, pages: Math.ceil(count.rows[0].n / PER) });
+  res.json({ needs: needs.rows[0], items: rows, page, pages: Math.ceil(count.rows[0].n / PER) });
 });
 const itemError = (status, message, listingId) => Object.assign(new HttpError(status, message), { listingId });
 /** Sukuria vieną užklausą vienam pardavėjui. Kainos visada paimamos iš bazės: skelbimo arba sutartos derybose. */

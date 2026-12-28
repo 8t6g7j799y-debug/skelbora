@@ -172,6 +172,19 @@ export const PAYMENT_STATUS = {
   failed: 'Nepavyko arba atšaukta',
   lost: 'Bankas grąžino pirkėjui',
 };
+/** Ko laukiama iš naudotojo užsakyme (žr. src/needs.js). */
+export const ORDER_NEEDS = {
+  answer: 'Atsakykite pirkėjui',
+  ship: 'Išsiųskite prekę',
+  returned: 'Patvirtinkite, ar gavote prekę atgal',
+  solve: 'Pirkėjas pranešė apie problemą',
+  withdrawal: 'Pirkėjas atsisakė sutarties',
+  pay: 'Apmokėkite',
+  extend: 'Pardavėjas prašo daugiau laiko',
+  check: 'Patikrinkite prekę',
+  return: 'Išsiųskite prekę atgal',
+  partial: 'Pardavėjas siūlo grąžinti dalį pinigų',
+};
 /** Kodėl skelbimas pateko į tikrinimo eilę. */
 export const REVIEW_FLAGS = {
   banned: 'Galbūt draudžiama prekė',

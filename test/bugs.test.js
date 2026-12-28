@@ -191,3 +191,44 @@ test('perkant siūlomas paskutinis pristatymas, tik savas', async () => {
   assert.deepEqual(await get(b), { delivery: 'locker', lockerId: 'T01', address: '' });
   assert.equal(await get(s), null);
 });
+test('užsakymuose matyti, iš ko laukiama veiksmo, ir tokie rodomi pirmi', async () => {
+  const s = await user(),
+    b = await user(),
+    see = async (c, side) => {
+      const d = await c.get('/orders?side=' + side);
+      return [d.items.map(o => o.needs), d.needs[side], (await c.get('/me')).unread.orders];
+    },
+    buy = async x => {
+      const l = await s.post('/listings', item());
+      return (await b.post('/orders', { listingId: l.id, priceCents: 10000, address: 'Vilnius, Bandymų g. 1', ...x })).id;
+    };
+  const o = await buy({ delivery: 'courier' });
+  assert.deepEqual(await see(b, 'buyer'), [['pay'], 1, 1]);
+  assert.deepEqual(await see(s, 'seller'), [[null], 0, 0], 'kol neapmokėta, pardavėjas nieko nedaro');
+  await b.post('/sandbox/payments/' + (await b.post(`/orders/${o}/pay`)).url.split('/').pop(), { ok: true });
+  assert.deepEqual(await see(b, 'buyer'), [[null], 0, 0]);
+  assert.deepEqual(await see(s, 'seller'), [['ship'], 1, 1]);
+  const p = await buy({ delivery: 'pickup' });
+  assert.deepEqual((await see(s, 'seller'))[0], ['answer', 'ship']);
+  await act(s, p, 'accept');
+  assert.deepEqual((await see(s, 'seller'))[0], ['ship', null], 'laukiantis veiksmo lieka viršuje, nors kitas naujesnis');
+  await s.post(`/orders/${o}/shipment`);
+  await act(s, o, 'ship');
+  assert.deepEqual((await see(s, 'seller'))[0], [null, null]);
+  await act(b, o, 'dispute', { reason: 'Atkeliavo sudužusi' });
+  assert.deepEqual((await see(s, 'seller'))[0][0], 'solve');
+  await s.post(`/orders/${o}/issue`, { action: 'ask_return' });
+  assert.deepEqual([(await see(s, 'seller'))[0][0], (await see(b, 'buyer'))[0][0]], [null, 'return']);
+  await b.post(`/orders/${o}/issue`, { action: 'return_sent', carrier: 'DPD', tracking: 'AB123' });
+  assert.deepEqual([(await see(s, 'seller'))[0][0], (await see(b, 'buyer'))[2]], ['returned', 0]);
+});
+test('savo skelbimus galima filtruoti pagal būseną', async () => {
+  const s = await user(),
+    ids = [];
+  for (let i = 0; i < 3; i++) ids.push((await s.post('/listings', item())).id);
+  await s.post(`/listings/${ids[0]}/status`, { status: 'hidden' });
+  const d = await s.get('/listings?mine=1&status=hidden');
+  assert.deepEqual([d.items.map(x => x.id), d.total, d.counts], [[ids[0]], 1, { active: 2, hidden: 1 }]);
+  assert.equal((await s.get('/listings?mine=1&status=blogas')).total, 3);
+  assert.equal((await s.get('/listings')).counts, undefined);
+});

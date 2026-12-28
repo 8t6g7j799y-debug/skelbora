@@ -2,18 +2,55 @@
 import { api, features } from '../api.js';
 import { day, esc, eur, when } from '../format.js';
 import { CONFIRM, IMPORT_MAX, LISTING_STATUS, PAYMENT_STATUS } from '../shared.js';
-import { DEMO, state } from '../state.js';
+import { DEMO, H, state } from '../state.js';
 import { TEST, act, empty, go, moreBtn, page, pic } from '../ui.js';
 
-const mineRow = l =>
-  `<div class="li">${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div>${eur(l.priceCents)}</div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div></div><span class="tag">${l.away && l.status === 'hidden' ? 'Atostogos' : LISTING_STATUS[l.status]}</span></div>`;
+const DAY = 864e5;
+const mineRow = l => {
+  const left = l.status === 'active' && l.expiresAt ? Math.ceil((new Date(l.expiresAt) - Date.now()) / DAY) : 99,
+    away = l.away && l.status === 'hidden',
+    st = (to, label) => act('st', label, 'b alt sm', `data-id="${l.id}" data-to="${to}"`);
+  return `<div class="li mine">${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div class="row"><span>${eur(l.priceCents)}</span><span class="tag ${l.status === 'active' ? 'ok' : ''}">${away ? 'Atostogos' : LISTING_STATUS[l.status]}</span></div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div>${left <= 7 ? `<div class="small"><b>${left <= 1 ? 'Šiandien baigsis' : `Baigsis po ${left} d.`}</b></div>` : ''}<div class="row acts">${
+    away || !['active', 'hidden'].includes(l.status)
+      ? ''
+      : go('redaguoti/' + l.id, 'Redaguoti', 'b alt sm') +
+        (l.status === 'hidden' ? st('active', 'Aktyvinti') : left <= 7 ? st('active', 'Pratęsti') : st('hidden', 'Paslėpti'))
+  }${l.status === 'sold' ? go('ikelti?kaip=' + l.id, 'Įdėti panašų', 'b alt sm') : ''}</div></div></div>`;
+};
 
 export default {
-  async mano() {
-    const d = await api('GET', '/listings?mine=1');
+  async mano(_, sp) {
+    const now = Object.hasOwn(LISTING_STATUS, sp.get('status') ?? '') ? sp.get('status') : '',
+      url = '/listings?mine=1' + (now ? '&status=' + now : ''),
+      d = await api('GET', url),
+      c = d.counts ?? {},
+      sum = Object.values(c).reduce((a, n) => a + n, 0),
+      off = state.me.awaySince;
     return () =>
       page(
-        `<div class="row sp"><h1>Mano skelbimai</h1><div class="row">${state.me.sellerType === 'private' ? '' : go('importas', 'Įkelti iš lentelės', 'b alt')}${go('ikelti', 'Įdėti skelbimą', 'b')}</div></div><section class="buy row sp"><div><b>${state.me.awaySince ? `Atostogaujate nuo ${day(state.me.awaySince)}` : 'Atostogų režimas'}</b><p class="small">${state.me.awaySince ? 'Skelbimai laikinai paslėpti.' : 'Išvykstate? Vienu paspaudimu paslėpkite skelbimus, o grįžę vėl juos parodykite.'}</p></div>${act('away', state.me.awaySince ? 'Grįžau, rodyti skelbimus' : 'Išvykstu', state.me.awaySince ? 'b' : 'b alt', `data-on="${state.me.awaySince ? '' : 1}"`)}</section>${d.items.length ? `<div class="list" id="results">${d.items.map(mineRow).join('')}</div>${moreBtn(d, '/listings?mine=1', mineRow)}` : empty('Skelbimų dar neturite.', '', 'hobis')}`,
+        `<div class="row sp"><h1>Mano skelbimai</h1><div class="row">${state.me.sellerType === 'private' ? '' : go('importas', 'Įkelti iš lentelės', 'b alt')}${go('ikelti', 'Įdėti skelbimą', 'b')}</div></div>${
+          off
+            ? `<section class="buy row sp"><div><b>Atostogaujate nuo ${day(off)}</b><p class="small">Skelbimai laikinai paslėpti.</p></div>${act('away', 'Grįžau, rodyti skelbimus', 'b', 'data-on=""')}</section>`
+            : ''
+        }${
+          Object.keys(c).length > 1 || now
+            ? `<nav class="chips subs" aria-label="Skelbimų būsena">${[
+                ['', 'Visi', sum],
+                ...Object.keys(LISTING_STATUS)
+                  .filter(k => c[k])
+                  .map(k => [k, LISTING_STATUS[k], c[k]]),
+              ]
+                .map(
+                  ([k, t, n]) =>
+                    `<a class="chip" href="${H}mano${k && '?status=' + k}" data-go="mano${k && '?status=' + k}"${k === now ? ' aria-current="page"' : ''}>${t} <span>${n}</span></a>`,
+                )
+                .join('')}</nav>`
+            : ''
+        }${d.items.length ? `<div class="list" id="results">${d.items.map(mineRow).join('')}</div>${moreBtn(d, url, mineRow)}` : empty(now ? 'Tokių skelbimų nėra.' : 'Skelbimų dar neturite.', now ? '' : go('ikelti', 'Įdėti pirmą skelbimą', 'b'), 'hobis')}${
+          off || !c.active
+            ? ''
+            : `<section class="row sp"><p class="small mute">Išvykstate? Vienu paspaudimu paslėpkite skelbimus, o grįžę vėl juos parodykite.</p>${act('away', 'Išvykstu', 'b alt', 'data-on="1"')}</section>`
+        }`,
       );
   },
   async balansas() {
@@ -37,7 +74,7 @@ export default {
       state.view = { rows: null };
       if (state.me.sellerType === 'private')
         return page(
-          `<h1>Įkelti iš lentelės</h1><p>Tai skirta verslininkams, ūkininkams ir įmonėms. Pardavėjo tipą pakeisite paskyros duomenyse.</p><p>${go('paskyra', 'Atidaryti paskyrą', 'b')}</p>`,
+          `<h1>Įkelti iš lentelės</h1><p>Tai skirta verslininkams, ūkininkams ir įmonėms. Pardavėjo tipą pakeisite paskyros duomenyse.</p><p>${go('duomenys', 'Atidaryti mano duomenis', 'b')}</p>`,
           'narrow',
         );
       page(

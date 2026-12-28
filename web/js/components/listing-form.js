@@ -27,13 +27,12 @@ export const dynFields = l => {
         : contact
           ? 'Kaina, € <small>0, jei sutartinė</small>'
           : `Kaina, €${l.stock > 1 ? ' už vienetą' : ''} <small>0, jei atiduodate</small>`;
-  return `<div class="two">${SUBS[c] ? `<label>Pogrupis<select name="sub" id="f-sub"${c === 'gyvunams' ? ' required' : ''}>${opts(SUBS[c], l.sub, 'Pasirinkite')}</select></label>` : ''}${contact ? '' : `<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, l.condition === 'na' ? 'good' : l.condition)}</select></label>`}
-    ${field(price, 'price', l.price ?? '', 'required inputmode="decimal"')}${contact ? '' : field('Kiekis, vnt.', 'stock', l.stock ?? 1, 'inputmode="numeric" required maxlength="6"')}${attrFields(attrsFor(c, l.sub), l.attrs)}</div>
+  return `<div class="two">${SUBS[c] ? `<label>Pogrupis<select name="sub" id="f-sub"${c === 'gyvunams' ? ' required' : ''}>${opts(SUBS[c], l.sub, 'Pasirinkite')}</select></label>` : ''}${contact ? '' : `<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, l.condition === 'na' ? 'good' : l.condition)}</select></label>`}</div><div class="${contact ? 'stack' : 'two duo'}">${field(price, 'price', l.price ?? '', 'required inputmode="decimal"')}${contact ? '' : field('Kiekis, vnt.', 'stock', l.stock ?? 1, 'inputmode="numeric" required maxlength="6"')}</div>${state.feat?.payments && !contact ? '<p class="small mute">Gausite visą savo kainą: mokestį už apsaugą ir siuntimą sumoka pirkėjas.</p>' : ''}<div class="two">${attrFields(attrsFor(c, l.sub), l.attrs)}</div>
     ${c === 'gyvunams' && contact ? '<p class="small mute">Parduodant gyvūną skelbime reikia nurodyti registracijos numerį, amžių ir kilmės šalį, o šuniui, katei ar šeškui – ir mikroschemą.</p>' : c === 'nt' ? '<p class="small mute">Parduodant ar nuomojant pastatą skelbime nurodoma energinio naudingumo klasė iš sertifikato.</p>' : c === 'darbas' ? '<p class="small mute">Darbo skelbime darbdavys privalo nurodyti siūlomą atlyginimą arba jo intervalą. Reikalavimų dėl lyties, amžiaus ar šeimos rašyti negalima.</p>' : ''}
     ${
       contact
         ? ''
-        : `<fieldset><legend>Pristatymas</legend>${Object.entries(DELIVERY)
+        : `<fieldset><legend>Kaip galėsite perduoti prekę?</legend>${Object.entries(DELIVERY)
             .map(
               ([k, v]) =>
                 `<label class="ck"><input type="checkbox" name="delivery" value="${k}"${l.delivery?.includes(k) ? ' checked' : ''}>${v}</label>`,

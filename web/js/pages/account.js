@@ -53,10 +53,39 @@ export default {
       );
   },
   async paskyra() {
+    const sec = (title, items) =>
+      `<section><h2>${title}</h2><nav class="list" aria-label="${title}">${items
+        .filter(Boolean)
+        .map(([p, t, n]) => go(p, `<b>${t}</b>${n ? `<span class="dot">${n}</span>` : ''}`, 'li plain'))
+        .join('')}</nav></section>`;
     return () =>
       page(
-        `<div class="row sp"><h1>${esc(state.me.name)}</h1>${DEMO ? '' : act('logout', 'Atsijungti', 'b alt')}</div><nav class="list" aria-label="Paskyros skyriai">${[['mano', 'Mano skelbimai'], ['balansas', 'Mano pinigai'], ['statistika', 'Pardavėjo statistika'], ['uzsakymai', 'Perku'], ['uzsakymai?side=seller', 'Parduodu'], ['pasiulymai', 'Kainos pasiūlymai'], ['mano-parduotuve', 'Mano parduotuvė'], ['megstami', 'Įsiminti skelbimai'], ['paieskos', 'Išsaugotos paieškos'], ['pranesimai', 'Pranešimai'], ...(DEMO ? [] : [['programele', 'Programėlė ir pranešimai telefone']]), ['pardavejas/' + state.me.id, 'Mano viešas profilis'], ['sauga', DEMO ? 'Užblokuoti naudotojai' : 'Prisijungimas ir sauga'], ...(state.me.role === 'admin' ? [['admin', 'Administravimas']] : [])].map(([p, t]) => go(p, `<b>${t}</b>`, 'li plain')).join('')}</nav>
-      <h2>Mano duomenys</h2><form class="stack" data-form="profile">${profileFields(state.me)}<label class="ck"><input type="checkbox" name="emailNotify"${state.me.emailNotify ? ' checked' : ''}><span>Siųsti man laiškus apie užsakymus ir žinutes</span></label><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form>
+        `<div class="row sp"><h1>${esc(state.me.name)}</h1>${DEMO ? '' : act('logout', 'Atsijungti', 'b alt')}</div>
+        ${state.me.role === 'admin' ? sec('SKELBORA', [['admin', 'Administravimas']]) : ''}
+        <div class="menu">${sec('Pirkimas ir pardavimas', [
+          ['uzsakymai', 'Užsakymai', state.unread.orders],
+          ['pasiulymai', 'Kainos pasiūlymai'],
+          ['mano', 'Mano skelbimai'],
+          ['balansas', 'Mano pinigai'],
+          ['statistika', 'Pardavėjo statistika'],
+          ['mano-parduotuve', 'Mano parduotuvė'],
+        ])}${sec('Man patinka', [
+          ['megstami', 'Įsiminti skelbimai'],
+          ['paieskos', 'Išsaugotos paieškos'],
+        ])}${sec('Nustatymai', [
+          ['duomenys', 'Mano duomenys'],
+          ['pardavejas/' + state.me.id, 'Mano viešas profilis'],
+          ['pranesimai', 'Pranešimai', state.unread.notifications],
+          !DEMO && ['programele', 'Programėlė ir pranešimai telefone'],
+          ['sauga', DEMO ? 'Užblokuoti naudotojai' : 'Prisijungimas ir sauga'],
+        ])}</div>`,
+        'narrow',
+      );
+  },
+  async duomenys() {
+    return () =>
+      page(
+        `<h1>Mano duomenys</h1><form class="stack" data-form="profile">${profileFields(state.me)}<label class="ck"><input type="checkbox" name="emailNotify"${state.me.emailNotify ? ' checked' : ''}><span>Siųsti man laiškus apie užsakymus ir žinutes</span></label><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form>
       ${DEMO ? '' : `<h2>Privatumas</h2><div class="row"><a class="b alt" href="/api/me/export" download>Atsisiųsti mano duomenis</a>${act('close', 'Uždaryti paskyrą', 'b red')}</div>`}`,
         'narrow',
       );

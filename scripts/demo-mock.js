@@ -146,6 +146,32 @@ globalThis.SKELBORA_DEMO = (() => {
       if (!l.stock) l.status = 'reserved';
     }
   };
+  const needs = o =>
+    o.sellerId === cur
+      ? o.status === 'pending'
+        ? 'answer'
+        : o.status === 'accepted' && o.delivery !== 'pickup' && !unpaid(o)
+          ? 'ship'
+          : o.status === 'disputed' && o.payRequired
+            ? o.returnState === 'sent'
+              ? 'returned'
+              : !o.returnState && o.partialState !== 'offered'
+                ? 'solve'
+                : null
+            : null
+      : o.buyerId === cur
+        ? unpaid(o)
+          ? 'pay'
+          : o.status === 'accepted' && o.extendState === 'asked'
+            ? 'extend'
+            : o.status === 'shipped' && o.completeBy
+              ? 'check'
+              : o.status === 'disputed' && o.returnState === 'requested'
+                ? 'return'
+                : o.status === 'disputed' && o.partialState === 'offered' && !o.returnState
+                  ? 'partial'
+                  : null
+        : null;
   const oView = o => {
     const side = o.buyerId === cur ? 'buyer' : 'seller',
       other = U(side === 'buyer' ? o.sellerId : o.buyerId),
@@ -343,6 +369,7 @@ globalThis.SKELBORA_DEMO = (() => {
           messages: convs.filter(
             c => [c.buyerId, c.sellerId].includes(cur) && c.messages.length > (c.read[cur] ?? 0) && c.messages.at(-1).from !== cur,
           ).length,
+          orders: orders.filter(o => needs(o)).length,
           cart: Object.keys(carts[cur] ?? {}).length,
         },
       }),
@@ -433,6 +460,8 @@ globalThis.SKELBORA_DEMO = (() => {
               : l.status === 'active' && U(l.sellerId).status === 'active',
         );
         if (p.get('ids')) x = x.filter(l => p.get('ids').split(',').includes(l.id));
+        const counts = p.get('mine') ? x.reduce((a, l) => ({ ...a, [l.status]: (a[l.status] ?? 0) + 1 }), {}) : undefined;
+        if (p.get('mine') && p.get('status')) x = x.filter(l => l.status === p.get('status'));
         const all = x;
         const words = fold(p.get('q') ?? '')
           .split(/\s+/)
@@ -472,7 +501,7 @@ globalThis.SKELBORA_DEMO = (() => {
               .slice(0, 8)
               .map(mini)
           : [];
-        return { near, items: x.map(l => ({ ...mini(l), views: l.views, away: l.away })), total: x.length, page: 1, pages: 1 };
+        return { counts, near, items: x.map(l => ({ ...mini(l), views: l.views, away: l.away })), total: x.length, page: 1, pages: 1 };
       },
     ],
     [
@@ -1083,7 +1112,12 @@ globalThis.SKELBORA_DEMO = (() => {
       (_, b, p) => ({
         items: orders
           .filter(o => o[p.get('side') + 'Id'] === cur)
-          .map(o => ({ ...oView(o), unpaid: o.status === 'accepted' && unpaid(o) })),
+          .map(o => ({ ...oView(o), needs: needs(o), unpaid: o.status === 'accepted' && unpaid(o) }))
+          .sort((a, c) => !!c.needs - !!a.needs),
+        needs: {
+          buyer: orders.filter(o => o.buyerId === cur && needs(o)).length,
+          seller: orders.filter(o => o.sellerId === cur && needs(o)).length,
+        },
       }),
     ],
     [

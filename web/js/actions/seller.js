@@ -90,7 +90,7 @@ export default {
   st(b) {
     const to = b.dataset.to,
       run = async () => {
-        await api('POST', `/listings/${state.view.l.id}/status`, { status: to });
+        await api('POST', `/listings/${b.dataset.id ?? state.view.l.id}/status`, { status: to });
         toast('Išsaugota.');
         to === 'removed' ? nav('mano') : render(true);
       };

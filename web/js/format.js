@@ -14,6 +14,10 @@ export const when = d =>
 
 export const day = d => new Intl.DateTimeFormat('lt-LT', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(d));
 
+/** Artimas terminas be metų: „sausio 5 d.“ */
+export const dayShort = d =>
+  new Intl.DateTimeFormat('lt-LT', { month: 'long', day: 'numeric', timeZone: 'Europe/Vilnius' }).format(new Date(d));
+
 /** „šiandien“, „vakar“, „prieš 3 d.“, o seniau – data. */
 export const ago = d => {
   const mid = x => new Date(x).setHours(0, 0, 0, 0),
