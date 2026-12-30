@@ -44,7 +44,16 @@ const fake = http.createServer(async (req, res) => {
   if (p.startsWith('/v1/checkout/sessions/')) return send(200, S.sessions[p.split('/').pop()]);
   if (p.startsWith('/v1/payment_intents/')) {
     const s = Object.values(S.sessions).find(x => x.payment_intent === p.split('/').pop());
-    return send(200, { id: s.payment_intent, latest_charge: 'ch_' + s.id, transfer_group: s.group });
+    return send(200, { id: s.payment_intent, latest_charge: 'ch_' + s.id, transfer_group: s.group, amount_received: s.amount });
+  }
+  if (p === '/v1/balance') {
+    return send(200, {
+      available: [{ currency: 'eur', amount: 700 }],
+      pending: [
+        { currency: 'eur', amount: 300 },
+        { currency: 'usd', amount: 9 },
+      ],
+    });
   }
   for (const [name, list, by] of [
     ['transfers', S.transfers, 'transfer_group'],
@@ -52,7 +61,7 @@ const fake = http.createServer(async (req, res) => {
   ])
     if (p === '/v1/' + name) {
       if (req.method === 'GET') return send(200, { data: list.filter(x => x[by] === u.searchParams.get(by)) });
-      list.push({ ...body, metadata: { key: body['metadata[key]'] }, status: 'succeeded' });
+      list.push({ ...body, amount: +body.amount, metadata: { key: body['metadata[key]'] }, status: 'succeeded' });
       return send(200, { id: name + id });
     }
   if (p === '/v2/core/accounts') return send(200, (S.accounts['acct_' + id] = { id: 'acct_' + id, status: 'restricted' }));
@@ -168,6 +177,7 @@ before(async () => {
   await q('DROP SCHEMA public CASCADE');
   await q('CREATE SCHEMA public');
   await migrate(() => {});
+  await q(`ALTER TABLE users ALTER COLUMN phone SET DEFAULT '+37060000000'`); // kurjeriui reikia telefono
   hash = await hashPassword('slaptazodis-1');
   server = app.listen(0);
   await new Promise(r => server.once('listening', r));
@@ -240,7 +250,7 @@ test('Stripe: nutrūkus ryšiui po grąžinimo antrą kartą negrąžinama', asy
   S.fail = null;
   // Grąžinimas „Stripe“ pusėje įvyko, bet mes atsakymo negavome, o raktas jau pamirštas.
   S.keys.clear();
-  S.refunds.push({ payment_intent: d.ses.payment_intent, amount: '2170', status: 'succeeded', metadata: { key: 'ref-' + p.id } });
+  S.refunds.push({ payment_intent: d.ses.payment_intent, amount: 2170, status: 'succeeded', metadata: { key: 'ref-' + p.id } });
   await q('UPDATE payments SET next_at=now() WHERE id=$1', [p.id]);
   await P.processPayments();
   assert.equal((await d.row()).status, 'refunded');
@@ -253,13 +263,13 @@ test('Stripe: dalinis grąžinimas nelaukia pardavėjo sąskaitos ir įvyksta ka
   await q(`UPDATE orders SET status='completed' WHERE id=$1`, [d.id]);
   const mine = () => S.refunds.filter(x => x.payment_intent === d.ses.payment_intent);
   await P.processPayments();
-  assert.deepEqual([mine().length, mine()[0].amount, (await d.row()).status], [1, '500', 'release_pending']);
+  assert.deepEqual([mine().length, mine()[0].amount, (await d.row()).status], [1, 500, 'release_pending']);
   await activate(d.s);
   await d.s.get('/balance');
   await P.processPayments();
   assert.equal((await d.row()).status, 'released');
   assert.equal(mine().length, 1);
-  assert.equal(S.transfers.at(-1).amount, '1500');
+  assert.equal(S.transfers.at(-1).amount, 1500);
   assert.equal((await d.order(d.b)).events.filter(e => e.status === 'partial_refunded').length, 1);
 });
 test('Stripe: banko ginčas sustabdo pinigus ir siuntimą', async () => {
@@ -291,4 +301,22 @@ test('Stripe: banko ginčas sustabdo pinigus ir siuntimą', async () => {
   await P.processPayments();
   assert.equal((await l.row()).status, 'lost');
   assert.equal(S.transfers.length + S.refunds.length, count, 'bankas jau grąžino, antrą kartą pinigai nejuda');
+});
+test('Stripe: sutikrinimas randa tik tikrus skirtumus', async () => {
+  const { reconcile } = await import('../src/checks.js');
+  await q(`UPDATE payments SET updated_at=now() - interval '1 hour'`);
+  const r = await reconcile();
+  assert.ok(r.checked > 3, JSON.stringify(r));
+  assert.deepEqual([r.failed, r.have], [0, 1000]);
+  assert.equal(
+    r.bad,
+    0,
+    JSON.stringify((await q(`SELECT status, amount_cents, payout_cents, refund_cents, mismatch FROM payments WHERE mismatch<>''`)).rows),
+  );
+  // Kažkas ranka „Stripe“ skydelyje grąžino pinigus.
+  const d = await paid();
+  S.refunds.push({ payment_intent: d.ses.payment_intent, amount: 100, status: 'succeeded', metadata: {} });
+  await q(`UPDATE payments SET updated_at=now() - interval '1 hour' WHERE order_id=$1`, [d.id]);
+  assert.equal((await reconcile()).bad, 1);
+  assert.match((await d.row()).mismatch, /grąžinta: pas mus 0,00 €, pas partnerį 1,00 €/);
 });

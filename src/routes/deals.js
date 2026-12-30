@@ -8,17 +8,29 @@ import { payments, courier, features } from '../providers/index.js';
 import { startPayment, paymentWebhook, courierWebhook, currentPayment, processPayments, PAID } from '../payments.js';
 import { LOCAL } from '../mail.js';
 import { sign } from '../providers/sandbox-sign.js';
-import { DELIVERY } from '../../web/js/shared.js';
+import { DELIVERY, PARCELS, cleanPhone } from '../../web/js/shared.js';
 const r = Router();
 r.param('id', uuidParam);
 r.get('/features', (req, res) => res.json({ ...features, localMail: LOCAL }));
-r.get('/lockers', async (req, res) => res.json({ items: courier ? await courier.lockers() : [] }));
+let boxes = { at: 0, items: [] };
+/** Paštomatų sąrašas keičiasi retai: kurjerio klausiame kas 6 valandas, o jam neatsakius rodome turimą. */
+r.get('/lockers', async (req, res) => {
+  if (courier && Date.now() - boxes.at > 6 * 36e5)
+    try {
+      boxes = { at: Date.now(), items: await courier.lockers() };
+    } catch (e) {
+      if (!boxes.items.length) throw e;
+      console.error('Paštomatų sąrašas:', e.message);
+      boxes.at = Date.now() - 5.5 * 36e5;
+    }
+  res.json({ items: boxes.items });
+});
 r.post('/orders/:id/pay', auth, limit(30, 60), async (req, res) => res.json({ url: await startPayment(req.params.id, req.user.id) }));
 
 const deal = async (req, side) =>
   (
     await q(
-      `SELECT o.*, b.name AS buyer, s.name AS seller, s.city AS "sellerCity" FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.id=$1 AND o.${side}_id=$2`,
+      `SELECT o.*, b.name AS buyer, b.email AS "buyerEmail", s.name AS seller, s.email AS "sellerEmail", s.city AS "sellerCity" FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.id=$1 AND o.${side}_id=$2`,
       [req.params.id, req.user.id],
     )
   ).rows[0] ?? notFound('Užsakymas nerastas.');
@@ -28,7 +40,17 @@ r.post('/orders/:id/shipment', auth, limit(30, 60), async (req, res) => {
   if (o.status !== 'accepted') throw new HttpError(409, 'Siuntą galima kurti tik priimtam užsakymui.');
   if (!PAID.includes((await currentPayment({ query: q }, o.id))?.status)) throw new HttpError(409, 'Palaukite, kol pirkėjas apmokės.');
   if (!(await q('SELECT 1 FROM shipments WHERE order_id=$1', [o.id])).rowCount) {
-    const s = await courier.create({ key: o.id, order: o });
+    const s = await courier.create({
+      key: o.id,
+      order: o,
+      parcel: o.parcel ?? 'm',
+      delivery: o.delivery,
+      lockerId: o.locker_id,
+      address: o.address,
+      receiver: { name: o.buyer, phone: o.phone, email: o.buyerEmail },
+      // Pardavėjo telefonas perduodamas tik kurjeriui, prie užsakymo jo nesaugome.
+      sender: { name: o.seller, phone: cleanPhone(req.body.phone || req.user.phone), email: o.sellerEmail, city: o.sellerCity },
+    });
     await tx(async c => {
       // kol kvietėme kurjerį, užsakymas galėjo būti atšauktas
       const { order } = await lockOrder(c, o.id);
@@ -49,10 +71,15 @@ r.get('/orders/:id/label', auth, async (req, res) => {
       rows: [s],
     } = await q('SELECT * FROM shipments WHERE order_id=$1', [o.id]);
   if (!s) notFound('Siunta dar nesukurta.');
+  if (courier?.label && s.provider === courier.name)
+    return res
+      .attachment(`etikete-${s.tracking}.pdf`)
+      .type('pdf')
+      .send(await courier.label(s.provider_ref));
   res
     .type('html')
     .send(
-      `<!DOCTYPE html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Etiketė ${esc(s.tracking)}</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:24px;color:#000;background:#fff}div{border:2px solid #000;padding:20px;max-width:420px}h1{font-size:22px;margin:0 0 8px;overflow-wrap:anywhere}img{display:block}</style><div>${courier?.test ? '<p><b>BANDOMOJI ETIKETĖ. Siuntai nenaudoti.</b></p>' : ''}<h1>${esc(s.tracking)}</h1><img alt="Siuntos kodas" width="180" height="180" src="${await QR.toDataURL(s.tracking, { margin: 1, width: 180 })}"><p>${esc(s.carrier)}, ${DELIVERY[o.delivery]}</p><p><b>Gavėjas:</b> ${esc(o.buyer)}<br>${esc(o.address)}</p><p><b>Siuntėjas:</b> ${esc(o.seller)}, ${esc(o.sellerCity)}</p></div></html>`,
+      `<!DOCTYPE html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Etiketė ${esc(s.tracking)}</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:24px;color:#000;background:#fff}div{border:2px solid #000;padding:20px;max-width:420px}h1{font-size:22px;margin:0 0 8px;overflow-wrap:anywhere}img{display:block}</style><div>${courier?.test ? '<p><b>BANDOMOJI ETIKETĖ. Siuntai nenaudoti.</b></p>' : ''}<h1>${esc(s.tracking)}</h1><img alt="Siuntos kodas" width="180" height="180" src="${await QR.toDataURL(s.tracking, { margin: 1, width: 180 })}"><p>${esc(s.carrier)}, ${DELIVERY[o.delivery]}${o.parcel ? `. ${esc(PARCELS[o.parcel])}` : ''}</p><p><b>Gavėjas:</b> ${esc(o.buyer)}<br>${esc(o.address)}${o.phone ? `<br>${esc(o.phone.replace(/\d(?=\d{3})/g, '•'))}` : ''}</p><p><b>Siuntėjas:</b> ${esc(o.seller)}, ${esc(o.sellerCity)}</p></div></html>`,
     );
 });
 

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
-import { text, CATEGORIES } from '../../web/js/shared.js';
+import { SUPPORT_EMAIL } from '../company.js';
+import { origin, queueMail } from '../mail.js';
+import { text, noCard, CATEGORIES, SUPPORT_TOPICS } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, checkPassword, sharedLimit } from '../lib.js';
 import { FILTER_KEYS } from '../search.js';
 const r = Router();
@@ -72,6 +74,24 @@ r.post('/feedback', limit(20, 60), async (req, res) => {
     text(b.page ?? '', 'Puslapis', 0, 200),
     text(b.device ?? '', 'Įrenginys', 0, 60),
   ]);
+  res.status(201).json({});
+});
+/** Pagalba. Atsakymas siunčiamas tik administratoriui atsakius, todėl svetimam adresui laiškų užsakyti negalima. */
+r.post('/support', sharedLimit('support', 5, 60), async (req, res) => {
+  const email = req.user?.email ?? text(req.body.email, 'el. paštas', 1, 200).toLowerCase(),
+    topic = SUPPORT_TOPICS.includes(req.body.topic) ? req.body.topic : bad('Pasirinkite temą.'),
+    body = noCard(text(req.body.body, 'Klausimas', 10, 3000));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad('Patikrinkite el. pašto adresą.');
+  await tx(async c => {
+    await c.query('INSERT INTO support_tickets (user_id, email, topic, body) VALUES ($1,$2,$3,$4)', [
+      req.user?.id ?? null,
+      email,
+      topic,
+      body,
+    ]);
+    if (SUPPORT_EMAIL)
+      await queueMail(c, { email: SUPPORT_EMAIL }, `Pagalba: ${topic}`, `${email} rašo:\n\n${body}\n\nAtsakyti: ${origin()}/admin`, email);
+  });
   res.status(201).json({});
 });
 const save = async (userId, listingId, body) => {

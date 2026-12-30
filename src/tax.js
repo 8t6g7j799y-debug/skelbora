@@ -1,6 +1,7 @@
 // Pardavėjų duomenys mokesčių administratoriui (DAC7). Taisyklės aprašytos docs/MOKESCIAI.md, prieš paleidimą jas turi patikrinti teisininkas.
 import { q, tx } from './db.js';
 import { notify, bad } from './lib.js';
+import { cell, money } from './csv.js';
 import { seal, unseal } from './secrets.js';
 import { text } from '../web/js/shared.js';
 /** Pranešama apie pardavėją, kuris per kalendorinius metus pasiekė bent vieną ribą. Duomenų paprašome šiek tiek anksčiau. */
@@ -153,12 +154,6 @@ export async function checkTax(now = new Date()) {
       });
   }
 }
-const cell = v => {
-  const s = String(v ?? '');
-  // Skaičiuoklė tekstą, prasidedantį šiais ženklais, palaikytų formule.
-  return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replaceAll('"', '""')}"`;
-};
-const money = c => (c / 100).toFixed(2).replace('.', ',');
 /** Metinė ataskaita administratoriui: tik ribą pasiekę pardavėjai. */
 export async function report(year) {
   const list = (await totals(year)).filter(over).sort((a, b) => b.cents - a.cents),

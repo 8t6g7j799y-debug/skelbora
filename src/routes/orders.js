@@ -15,6 +15,8 @@ import {
   addWorkDays,
   bundlePercent,
   bundlePrice,
+  parcelOf,
+  cleanPhone,
 } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, notify, verified, checkBlock, pageOf } from '../lib.js';
 import { NEEDS, OPEN, UNPAID } from '../needs.js';
@@ -139,9 +141,10 @@ export async function createOrder(user, b) {
   const delivery = oneOf(b.delivery, DELIVERY, 'pristatymo būdas');
   const place =
     courier && delivery === 'locker' ? ((await courier.locker(String(b.lockerId ?? ''))) ?? bad('Pasirinkite paštomatą.')) : null;
-  const shipping = courier ? courier.price(delivery) : 0;
   const address = delivery === 'pickup' ? '' : place ? place.name : text(b.address, 'Pristatymo adresas', 5, 200),
-    note = text(b.note ?? '', 'Pastaba', 0, 500);
+    note = text(b.note ?? '', 'Pastaba', 0, 500),
+    // Paštomatas ir kurjeris be telefono siuntos nepristato.
+    phone = courier && delivery !== 'pickup' ? cleanPhone(b.phone || user.phone) : '';
   return tx(async c => {
     if ((await c.query('SELECT status FROM users WHERE id=$1 FOR SHARE', [user.id])).rows[0]?.status !== 'active')
       throw new HttpError(401, 'Paskyra nebeaktyvi.');
@@ -172,6 +175,7 @@ export async function createOrder(user, b) {
       const offer = x.quantity === 1 ? await agreed(c, l.id, user.id) : null;
       x.unit = offer?.amount_cents ?? l.price_cents;
       x.title = l.title;
+      x.parcel = l.parcel;
       if (offer) used.push(offer.id);
       if (x.priceCents !== x.unit) fail(409, 'Kaina ką tik pasikeitė. Peržiūrėkite skelbimą iš naujo.');
       x.agreed = !!offer;
@@ -191,6 +195,15 @@ export async function createOrder(user, b) {
       total += x.unit * x.quantity;
     }
     if (total > 1e9) bad('Suma per didelė.');
+    const parcel = delivery === 'pickup' ? null : parcelOf(items),
+      shipping = courier && parcel ? courier.price(delivery, parcel) : 0;
+    if (shipping === null)
+      throw new HttpError(
+        409,
+        delivery === 'locker'
+          ? 'Tiek prekių į vieną paštomato skyrių netelpa. Pasirinkite kurjerį arba pirkite dalimis.'
+          : 'Tokio dydžio siuntos kurjeris neveža.',
+      );
     if (seller.status !== 'active') throw itemError(409, 'Šis skelbimas nebeaktyvus.', items[0].listingId);
     await checkBlock(c, user.id, sellerId);
     const title = items[0].title + (items.length > 1 ? ` ir dar ${items.length - 1}` : '');
@@ -216,8 +229,8 @@ export async function createOrder(user, b) {
     const {
       rows: [o],
     } = await c.query(
-      `INSERT INTO orders (listing_id, buyer_id, seller_id, title, price_cents, delivery, address, note, shipping_cents, locker_id, pay_required, quantity, seller_type, status, protection_cents, pay_by)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CASE WHEN $11 THEN now() + $16 * interval '1 minute' END) RETURNING id`,
+      `INSERT INTO orders (listing_id, buyer_id, seller_id, title, price_cents, delivery, address, note, shipping_cents, locker_id, pay_required, quantity, seller_type, status, protection_cents, parcel, phone, pay_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$17,$18,CASE WHEN $11 THEN now() + $16 * interval '1 minute' END) RETURNING id`,
       [
         items[0].listingId,
         user.id,
@@ -235,6 +248,8 @@ export async function createOrder(user, b) {
         direct ? 'accepted' : 'pending',
         protection,
         PAY_MINUTES,
+        parcel,
+        phone,
       ],
     );
     for (const x of items)
@@ -268,7 +283,7 @@ r.get('/orders/last-delivery', auth, async (req, res) => {
   const {
     rows: [o],
   } = await q(
-    `SELECT delivery, locker_id AS "lockerId", CASE WHEN locker_id IS NULL THEN address ELSE '' END AS address FROM orders WHERE buyer_id=$1 AND delivery IN ('locker','courier') ORDER BY created_at DESC LIMIT 1`,
+    `SELECT delivery, phone, locker_id AS "lockerId", CASE WHEN locker_id IS NULL THEN address ELSE '' END AS address FROM orders WHERE buyer_id=$1 AND delivery IN ('locker','courier') ORDER BY created_at DESC LIMIT 1`,
     [req.user.id],
   );
   res.json({ last: o ?? null });

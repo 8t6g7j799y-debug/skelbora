@@ -82,7 +82,7 @@ Laiškų eilė.
 | Stulpelis | Tipas | Gali būti tuščias | Rodo į |
 |---|---|---|---|
 | id | bigint | ne |  |
-| user_id | uuid | ne | users |
+| user_id | uuid | taip | users |
 | to_email | text | ne |  |
 | subject | text | ne |  |
 | body | text | ne |  |
@@ -91,6 +91,7 @@ Laiškų eilė.
 | sent_at | timestamp with time zone | taip |  |
 | last_error | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
+| reply_to | text | ne |  |
 
 ## email_tokens
 
@@ -208,6 +209,7 @@ Skelbimai.
 | review_flags | jsonb | ne |  |
 | review_ok | ARRAY | ne |  |
 | queued_at | timestamp with time zone | taip |  |
+| parcel | text | taip |  |
 
 ## messages
 
@@ -314,6 +316,8 @@ Užsakymai ir jų terminai.
 | return_tracking | text | ne |  |
 | partial_cents | integer | taip |  |
 | partial_state | text | taip |  |
+| parcel | text | taip |  |
+| phone | text | ne |  |
 
 ## payments
 
@@ -340,6 +344,8 @@ Mokėjimai, pervedimai ir grąžinimai.
 | provider_charge | text | taip |  |
 | chargeback | text | taip |  |
 | part_refunded | boolean | ne |  |
+| checked_at | timestamp with time zone | taip |  |
+| mismatch | text | ne |  |
 
 ## payout_accounts
 
@@ -480,6 +486,7 @@ Siuntos.
 | status | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
 | updated_at | timestamp with time zone | ne |  |
+| checked_at | timestamp with time zone | taip |  |
 
 ## shops
 
@@ -495,6 +502,22 @@ Parduotuvės.
 | website | text | ne |  |
 | logo | text | taip |  |
 | created_at | timestamp with time zone | ne |  |
+
+## support_tickets
+
+Pagalbos užklausos ir atsakymai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| user_id | uuid | taip | users |
+| email | text | ne |  |
+| topic | text | ne |  |
+| body | text | ne |  |
+| reply | text | ne |  |
+| status | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| done_at | timestamp with time zone | taip |  |
 
 ## tax_notices
 
@@ -519,6 +542,16 @@ Pardavėjų duomenys mokesčių ataskaitai (užšifruoti).
 | user_id | uuid | ne | users |
 | data | text | ne |  |
 | updated_at | timestamp with time zone | ne |  |
+
+## terms_accepted
+
+Kas, kada ir kurią taisyklių versiją priėmė.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| version | text | ne |  |
+| accepted_at | timestamp with time zone | ne |  |
 
 ## users
 
@@ -548,6 +581,8 @@ Naudotojai.
 | adult_at | timestamp with time zone | taip |  |
 | bundle_two | integer | ne |  |
 | bundle_more | integer | ne |  |
+| terms_version | text | taip |  |
+| email_bad_at | timestamp with time zone | taip |  |
 
 ## webhook_events
 

@@ -64,6 +64,7 @@ before(async () => {
   await q('DROP SCHEMA public CASCADE');
   await q('CREATE SCHEMA public');
   await migrate(() => {});
+  await q(`ALTER TABLE users ALTER COLUMN phone SET DEFAULT '+37060000000'`); // kurjeriui reikia telefono
   hash = await hashPassword('slaptazodis-1');
   server = app.listen(0);
   await new Promise(r => server.once('listening', r));
@@ -186,9 +187,9 @@ test('perkant siūlomas paskutinis pristatymas, tik savas', async () => {
   };
   await buy({ delivery: 'courier', address: 'Kaunas, Bandymų g. 7' });
   await buy({ delivery: 'pickup' });
-  assert.deepEqual(await get(b), { delivery: 'courier', lockerId: null, address: 'Kaunas, Bandymų g. 7' });
+  assert.deepEqual(await get(b), { delivery: 'courier', phone: '+37060000000', lockerId: null, address: 'Kaunas, Bandymų g. 7' });
   await buy({ delivery: 'locker', lockerId: 'T01' });
-  assert.deepEqual(await get(b), { delivery: 'locker', lockerId: 'T01', address: '' });
+  assert.deepEqual(await get(b), { delivery: 'locker', phone: '+37060000000', lockerId: 'T01', address: '' });
   assert.equal(await get(s), null);
 });
 test('užsakymuose matyti, iš ko laukiama veiksmo, ir tokie rodomi pirmi', async () => {

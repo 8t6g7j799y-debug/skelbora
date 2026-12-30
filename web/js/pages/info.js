@@ -1,8 +1,9 @@
 // Taisyklės ir puslapis bandytojams.
-import { eur } from '../format.js';
+import { day, esc, eur } from '../format.js';
 import { how, howSafe } from '../how.js';
+import { SUPPORT_TOPICS, TERMS_VERSION } from '../shared.js';
 import { DEMO, state } from '../state.js';
-import { go, page } from '../ui.js';
+import { act, go, page } from '../ui.js';
 
 export const TASKS = [
   ['Raskite prekę', 'Raskite baldą Klaipėdoje, pigesnį nei 200 €.'],
@@ -14,6 +15,20 @@ export const TASKS = [
 ];
 
 export default {
+  async kontaktai() {
+    const c = state.feat?.company;
+    return () =>
+      page(
+        `<h1>Kontaktai ir pagalba</h1>${
+          c
+            ? `<dl><dt>Įmonė</dt><dd>${esc(c.name)}</dd>${c.code ? `<dt>Įmonės kodas</dt><dd>${esc(c.code)}</dd>` : ''}${c.vat ? `<dt>PVM kodas</dt><dd>${esc(c.vat)}</dd>` : ''}${c.address ? `<dt>Adresas</dt><dd>${esc(c.address)}</dd>` : ''}${c.email ? `<dt>El. paštas</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd>` : ''}</dl>`
+            : '<p class="small mute">Svetainė dar bandoma. Įmonės duomenys čia atsiras prieš viešą paleidimą.</p>'
+        }
+        <h2>Dažni klausimai</h2><details><summary>Prekė neatvyko arba neatitinka aprašymo</summary><p>Atidarykite užsakymą ir spauskite „Turiu problemą“. Pinigai sustabdomi, kol klausimas išsprendžiamas.</p><p>${go('uzsakymai', 'Atidaryti užsakymus')}</p></details><details><summary>Kada gausiu pinigus už parduotą prekę?</summary><p>Kai pirkėjas patvirtina, kad viskas gerai, arba praėjus 2 dienoms nuo pristatymo. Perkant iš verslininko – po 14 dienų.</p></details><details><summary>Pamiršau slaptažodį</summary><p>${go('pamirsau', 'Atkurti slaptažodį')}</p></details><details><summary>Noriu pranešti apie skelbimą ar žmogų</summary><p>Skelbimo arba pardavėjo puslapyje spauskite „Pranešti“. Taip išnagrinėsime greičiau.</p></details><details><summary>Noriu ištrinti savo duomenis</summary><p>Paskyrą uždarysite ir duomenis atsisiųsite puslapyje „Mano duomenys“.</p></details>
+        <h2>Parašykite mums</h2><form class="stack" data-form="support"><label>Tema<select name="topic" required><option value="">Pasirinkite</option>${SUPPORT_TOPICS.map(t => `<option>${t}</option>`).join('')}</select></label>${state.me ? `<p class="small">Atsakysime adresu <b>${esc(state.me.email)}</b>.</p>` : '<label>Jūsų el. paštas<input name="email" type="email" autocomplete="email" required maxlength="200"></label>'}<label>Kuo galime padėti?<textarea name="body" required minlength="10" maxlength="3000"></textarea></label><p class="small mute">Nerašykite slaptažodžių ir banko kortelės duomenų.</p><p class="err" role="alert"></p><div><button class="b">Siųsti</button></div></form>`,
+        'narrow',
+      );
+  },
   async 'kaip-veikia'() {
     return () =>
       page(
@@ -40,6 +55,7 @@ export default {
     return () =>
       page(
         `<h1>Taisyklės ir privatumas</h1><p class="tag hot" style="white-space:normal">Darbinis projektas. Prieš viešą paleidimą tekstą turi parengti arba patikrinti teisininkas.</p>
+      <p class="small mute">Galioja nuo ${day(TERMS_VERSION)}</p>${state.me?.needTerms ? `<div class="buy row sp"><span>Perskaitę patvirtinkite, kad sutinkate. Mygtukas yra ir puslapio apačioje.</span>${act('terms', 'Sutinku su taisyklėmis')}</div>` : ''}
       <h2>Kas gali naudotis</h2><p>Pirkti ir parduoti gali tik pilnamečiai, sulaukę 18 metų.</p>
       <h2>Ko negalima skelbti</h2><p>Gyvūnų be privalomų duomenų, ginklų ir šaudmenų, narkotinių medžiagų, receptinių vaistų, tabako ir alkoholio, vogtų ar suklastotų prekių, asmens dokumentų, svetimų asmens duomenų ir kitų prekių, kuriomis prekiauti draudžia įstatymai.</p>
       <h2>Kaip vyksta pirkimas</h2><p>Siunčiama prekė nuperkama paspaudus „Pirkti dabar“ ir apmokama per 60 minučių. Atsiimant vietoje pirkėjas siunčia užklausą, pardavėjas ją priima, o atsiskaitote susitikę. Kol prijungtas tik bandomasis režimas, tikri pinigai nejuda.</p>
@@ -52,7 +68,7 @@ export default {
       <h2>Kaip nagrinėjami pranešimai</h2><p>Kiekvieną pranešimą peržiūri administratorius. Sprendimas turi turėti motyvą, jį gauna skelbimo autorius ir pranešėjas. Sistema taip pat automatiškai pažymi skelbimus, kuriuos verta patikrinti (pvz., neįprastai maža kaina arba svetima nuotrauka), bet sprendžia visada žmogus. Dėl pašalinto skelbimo ar apribotos paskyros galima pateikti apeliaciją.</p>
       <h2>Kokie duomenys saugomi</h2><p>El. paštas (kitiems nerodomas), vardas, miestas, telefonas (jei nurodote), skelbimai, žinutės ir užsakymai. Pristatymo adresą pardavėjas mato tik priėmęs užsakymą. Kilus ginčui, kol jis atviras, administratorius mato to užsakymo šalių susirašinėjimą, ir kiekviena tokia peržiūra įrašoma. Naudojamas vienas būtinas prisijungimo slapukas, sekimo slapukų nėra. Neseniai žiūrėtų skelbimų sąrašas ir nebaigto skelbimo tekstas laikomi tik jūsų įrenginyje. Laiškus apie užsakymus ir žinutes galite išjungti. Įjungus pranešimus telefone, juos pristato naršyklės gamintojo tarnyba (pvz., „Google“ arba „Apple“): pranešimas užšifruotas, jo turinio ji nemato. Savo duomenis galite atsisiųsti, o paskyrą uždaryti paskyros puslapyje.</p>
       <h2>Kiek laiko duomenys saugomi</h2><ul class="dots"><li>Pokalbiai: 2 metus nuo paskutinės žinutės.</li><li>Pristatymo adresas: metus po užsakymo pabaigos.</li><li>Parduotų ir pašalintų prekių nuotraukos: metus.</li><li>Pranešimai svetainėje: pusę metų.</li><li>Nepatvirtinta paskyra ištrinama po 30 dienų.</li><li>Užsakymų ir mokėjimų įrašai: tiek, kiek reikalauja mokesčių ir apskaitos įstatymai.</li></ul>
-      <h2>Mokesčių inspekcijai perduodami duomenys</h2><p>Jei per metus parduodate bent 30 prekių arba už daugiau nei 2000 €, Europos Sąjungos taisyklės (DAC7) įpareigoja mus surinkti jūsų vardą, pavardę, gimimo datą, adresą bei mokesčių mokėtojo kodą ir kartą per metus pranešti apie jūsų pardavimus. Duomenis saugome užšifruotus. Jų nepateikus po dviejų priminimų ir 60 dienų, pinigų pervedimai sustabdomi, kol duomenis pateiksite. Pasiekus ribą, šie duomenys saugomi ir uždarius paskyrą.</p>`,
+      <h2>Mokesčių inspekcijai perduodami duomenys</h2><p>Jei per metus parduodate bent 30 prekių arba už daugiau nei 2000 €, Europos Sąjungos taisyklės (DAC7) įpareigoja mus surinkti jūsų vardą, pavardę, gimimo datą, adresą bei mokesčių mokėtojo kodą ir kartą per metus pranešti apie jūsų pardavimus. Duomenis saugome užšifruotus. Jų nepateikus po dviejų priminimų ir 60 dienų, pinigų pervedimai sustabdomi, kol duomenis pateiksite. Pasiekus ribą, šie duomenys saugomi ir uždarius paskyrą.</p>${state.me?.needTerms ? `<div>${act('terms', 'Sutinku su taisyklėmis')}</div>` : ''}`,
         'narrow',
       );
   },

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { ADMIN_TODO, NEEDS, OPEN } from '../needs.js';
-import { text, oneOf, SELLER_TYPES } from '../../web/js/shared.js';
+import { text, oneOf, SELLER_TYPES, TERMS_VERSION } from '../../web/js/shared.js';
 import {
   HttpError,
   bad,
@@ -18,6 +18,7 @@ import {
   sharedLimit,
   countHit,
   hitsOf,
+  oldTerms,
 } from '../lib.js';
 import { taxProfile, totals, thisYear, over } from '../tax.js';
 import { checkCode } from '../totp.js';
@@ -44,6 +45,9 @@ const mine = u => ({
   emailNotify: u.email_notify,
   twoFactor: u.totp_enabled,
   awaySince: u.away_since,
+  needTerms: oldTerms(u),
+  termsVersion: u.terms_version,
+  emailBad: !!u.email_bad_at,
   bundle: { two: u.bundle_two, more: u.bundle_more },
   createdAt: u.created_at,
 });
@@ -64,6 +68,16 @@ function profile(b) {
   ];
 }
 
+const acceptTerms = async (c, id) => {
+  await c.query('INSERT INTO terms_accepted (user_id, version) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, TERMS_VERSION]);
+  await c.query('UPDATE users SET terms_version=$2 WHERE id=$1', [id, TERMS_VERSION]);
+};
+/** Priimama tik ta versija, kurią žmogus matė ekrane. */
+r.post('/me/terms', auth, limit(30, 60), async (req, res) => {
+  if (req.body.version !== TERMS_VERSION) throw new HttpError(409, 'Taisyklės ką tik pasikeitė. Atnaujinkite puslapį.');
+  await tx(c => acceptTerms(c, req.user.id));
+  res.json({});
+});
 r.post('/auth/register', sharedLimit('register', 10, 60), async (req, res) => {
   const email = text(req.body.email, 'el. paštas', 1, 200).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad('Patikrinkite el. pašto adresą.');
@@ -80,8 +94,9 @@ r.post('/auth/register', sharedLimit('register', 10, 60), async (req, res) => {
       [email, hash, ...p],
     );
     if (!u) throw new HttpError(409, 'Šiuo el. paštu paskyra jau sukurta. Prisijunkite.');
+    await acceptTerms(c, u.id);
     await sendLink(c, u, 'verify');
-    return u;
+    return { ...u, terms_version: TERMS_VERSION };
   });
   await startSession(res, user.id);
   res.status(201).json({ user: mine(user) });
@@ -193,7 +208,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     profile: mine(req.user),
     listings: await all('SELECT id, title, description, price_cents, status, created_at FROM listings WHERE seller_id=$1'),
     orders:
-      await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at,
+      await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at, CASE WHEN buyer_id=$1 THEN phone END AS phone,
       CASE WHEN buyer_id=$1 OR status IN ('accepted','shipped','disputed','completed') THEN address ELSE '' END AS address FROM orders WHERE $1 IN (buyer_id, seller_id)`),
     messagesSent: await all('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1'),
     reviewsWritten: await all('SELECT about, rating, body, created_at FROM reviews WHERE author_id=$1'),
@@ -211,6 +226,8 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     ),
     payoutAccount: await all('SELECT provider, ready, created_at FROM payout_accounts WHERE user_id=$1'),
     feedback: await all('SELECT task, body, created_at FROM feedback WHERE user_id=$1'),
+    termsAccepted: await all('SELECT version, accepted_at FROM terms_accepted WHERE user_id=$1'),
+    supportTickets: await all('SELECT topic, body, reply, created_at FROM support_tickets WHERE user_id=$1'),
     taxData: await taxProfile(req.user.id),
     reports: await all('SELECT reason, detail, status, created_at FROM reports WHERE reporter_id=$1'),
   });
@@ -274,7 +291,7 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
     await c.query('DELETE FROM email_outbox WHERE user_id=$1', [id]);
     await c.query('DELETE FROM favorites WHERE user_id=$1', [id]);
     await c.query('DELETE FROM notifications WHERE user_id=$1', [id]);
-    await c.query(`UPDATE orders SET address='', note='' WHERE buyer_id=$1`, [id]);
+    await c.query(`UPDATE orders SET address='', note='', phone='' WHERE buyer_id=$1`, [id]);
     await c.query(
       `UPDATE users SET email='closed-'||id||'@invalid', password_hash='closed', name='Uždaryta paskyra', city='', phone='',
       company_name='', company_code='', business_address='', role='user', status='closed' WHERE id=$1`,

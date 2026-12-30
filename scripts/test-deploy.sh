@@ -33,3 +33,14 @@ docker compose exec -T app sh -c "DATABASE_URL=\$(echo \$DATABASE_URL | sed 's#/
 echo "4. Atsarginė kopija padaryta ir atkurta."
 docker compose restart app >/dev/null; i=0; until get /api/health/ready >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 30 ] || exit 1; sleep 2; done
 echo "5. Perkrovus programa pasileidžia pati. Diegimas veikia."
+cat >> .env <<EOF
+APP_ENV=staging
+STAGING_PASSWORD=bandomasis-slaptazodis
+PAYMENTS=sandbox
+COURIER=sandbox
+COMPANY_NAME=Bandymas
+EOF
+docker compose up -d >/dev/null; i=0; until get /api/health/ready >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 30 ] || exit 1; sleep 2; done
+[ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/)" = 401 ]
+curl -fsSk -u bandymas:bandomasis-slaptazodis https://localhost/api/features | grep -q '"staging":true'
+echo "6. Bandomasis režimas veikia ir uždarytas slaptažodžiu."

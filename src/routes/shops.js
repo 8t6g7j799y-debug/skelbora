@@ -130,7 +130,7 @@ r.delete('/follows/:id', auth, async (req, res) => {
 /* Krepšelis: kiekviena prekė tampa atskira užklausa savo pardavėjui. */
 r.get('/cart', auth, async (req, res) => {
   const { rows } = await q(
-    `SELECT l.id, l.title, l.price_cents AS "priceCents", l.category, l.delivery, l.stock, l.multi, c.quantity, u.id AS "sellerId", u.name AS "sellerName", json_build_object('two', u.bundle_two, 'more', u.bundle_more) AS bundle, l.status='active' AND u.status='active' AND l.stock >= c.quantity AS available,
+    `SELECT l.id, l.title, l.price_cents AS "priceCents", l.category, l.delivery, l.stock, l.multi, l.parcel, c.quantity, u.id AS "sellerId", u.name AS "sellerName", json_build_object('two', u.bundle_two, 'more', u.bundle_more) AS bundle, l.status='active' AND u.status='active' AND l.stock >= c.quantity AS available,
     (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image, (SELECT amount_cents FROM offers o WHERE o.listing_id=l.id AND o.buyer_id=$1 AND o.status='accepted' AND o.expires_at > now()) AS "agreedCents"
     FROM cart_items c JOIN listings l ON l.id=c.listing_id JOIN users u ON u.id=l.seller_id WHERE c.user_id=$1 ORDER BY u.name, u.id, c.created_at`,
     [req.user.id],

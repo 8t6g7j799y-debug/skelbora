@@ -2,6 +2,7 @@ import { app } from './app.js';
 import { q, pool } from './db.js';
 import { startMailer } from './mail.js';
 import { sealOld } from './secrets.js';
+import { companyGaps } from './company.js';
 import { stopLive } from './live.js';
 import { startPusher } from './push.js';
 import { startJobs } from './jobs.js';
@@ -19,6 +20,8 @@ if (process.env.NODE_ENV === 'production' && !process.env.SECRET_KEY) {
   );
   process.exit(1);
 }
+if (process.env.NODE_ENV === 'production' && companyGaps().length)
+  console.warn('Prieš viešą paleidimą .env faile užpildykite:', companyGaps().join(', '));
 const port = Number(process.env.PORT) || 4000;
 await q('DELETE FROM sessions WHERE expires_at < now()').catch(e => {
   console.error('Duomenų bazė neparuošta. Paleiskite: npm run migrate\n', e.message);

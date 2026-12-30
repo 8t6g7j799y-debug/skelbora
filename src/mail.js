@@ -2,18 +2,20 @@ import nodemailer from 'nodemailer';
 import { randomBytes, createHash } from 'node:crypto';
 import { q, tx } from './db.js';
 export const origin = () => (process.env.PUBLIC_ORIGIN || `http://localhost:${process.env.PORT || 4000}`).replace(/\/$/, '');
-const MAX_TRIES = 6;
+export const MAX_TRIES = 6;
 const line = s =>
   String(s)
     .replace(/[\r\n]+/g, ' ')
     .slice(0, 150);
 
-export const queueMail = (c, user, subject, body) =>
-  c.query('INSERT INTO email_outbox (user_id, to_email, subject, body) VALUES ($1,$2,$3,$4)', [
-    user.id,
+/** user.id gali nebūti: į pagalbos užklausą atsakoma ir neprisijungusiam. */
+export const queueMail = (c, user, subject, body, replyTo = '') =>
+  c.query('INSERT INTO email_outbox (user_id, to_email, subject, body, reply_to) VALUES ($1,$2,$3,$4,$5)', [
+    user.id ?? null,
     user.email,
     line(subject),
     `${body}\n\nSKELBORA\n${origin()}`,
+    replyTo,
   ]);
 
 const KINDS = {
@@ -98,7 +100,13 @@ async function deliver(m) {
     greetingTimeout: 10000,
     socketTimeout: 20000,
   });
-  await transport.sendMail({ from: process.env.MAIL_FROM, to: { name: '', address: m.to_email }, subject: m.subject, text: m.body });
+  await transport.sendMail({
+    from: process.env.MAIL_FROM,
+    to: { name: '', address: m.to_email },
+    subject: m.subject,
+    text: m.body,
+    ...(m.reply_to && { replyTo: { name: '', address: m.reply_to } }),
+  });
 }
 /** Išsiunčia vieną laišką iš eilės. Grąžina false, kai siųsti nebėra ko. */
 export const sendNext = (send = deliver) =>
@@ -114,6 +122,15 @@ export const sendNext = (send = deliver) =>
       await c.query(`UPDATE email_outbox SET sent_at=now(), attempts=attempts+1, body='', last_error='' WHERE id=$1`, [m.id]); // turinio (ir nuorodų) nebesaugome
     } catch (e) {
       console.error(`Laiško ${m.id} išsiųsti nepavyko:`, e.message);
+      // Dėžutės nėra arba ji uždaryta: nebekartojame, o naudotojui tai parodome prisijungus.
+      if (e.command === 'RCPT TO' && e.responseCode >= 550 && e.responseCode <= 554) {
+        await c.query(`UPDATE email_outbox SET attempts=${MAX_TRIES}, last_error=$2 WHERE id=$1`, [
+          m.id,
+          line('Dėžutė nepriima: ' + e.message),
+        ]);
+        if (m.user_id) await c.query('UPDATE users SET email_bad_at=now() WHERE id=$1 AND lower(email)=lower($2)', [m.user_id, m.to_email]);
+        return true;
+      }
       await c.query(
         `UPDATE email_outbox SET attempts=attempts+1, last_error=$2, next_at=now() + power(4, attempts) * interval '1 minute' WHERE id=$1`,
         [m.id, line(e.message)],

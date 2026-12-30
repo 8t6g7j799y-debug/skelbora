@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { q } from './db.js';
 import { isUuid } from './lib.js';
 import { origin, LOCAL, localMail } from './mail.js';
+import { STAGING, company } from './company.js';
 import { features } from './providers/index.js';
 import { how, howSafe } from '../web/js/how.js';
 import { CATEGORIES, CONDITIONS, attrsFor, isContact } from '../web/js/shared.js';
@@ -198,13 +199,23 @@ r.get('/kaip-veikia', (req, res) =>
       .join('')}<p>${howSafe(features)}</p>`,
   }),
 );
+r.get('/kontaktai', (req, res) =>
+  send(res, {
+    title: 'Kontaktai ir pagalba – SKELBORA',
+    desc: 'Kaip susisiekti su SKELBORA: pagalba dėl užsakymų, pinigų, paskyros ir skelbimų.',
+    path: 'kontaktai',
+    body: `<h1>Kontaktai ir pagalba</h1>${company ? `<p>${[company.name, company.code && 'įmonės kodas ' + company.code, company.vat && 'PVM kodas ' + company.vat, company.address, company.email].filter(Boolean).map(esc).join(', ')}</p>` : ''}`,
+  }),
+);
 r.get('/taisykles', (req, res) => send(res, { title: 'Taisyklės ir privatumas – SKELBORA', path: 'taisykles' }));
 r.get('/pardavejas/:id', (req, res) => send(res, { title: 'Pardavėjas – SKELBORA', index: false })); // žmonių profilių paieškos sistemoms nesiūlome
 r.get(
   PRIVATE.flatMap(p => [`/${p}`, `/${p}/:id`]),
   (req, res) => send(res, { index: false }),
 );
-r.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nDisallow: /api/\n\nSitemap: ${origin()}/sitemap.xml\n`));
+r.get('/robots.txt', (req, res) =>
+  res.type('text').send(STAGING ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nDisallow: /api/\n\nSitemap: ${origin()}/sitemap.xml\n`),
+);
 r.get('/sitemap.xml', async (req, res) => {
   const { rows } = await q(
     `SELECT l.id, l.updated_at AS t FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.status='active' AND u.status='active' ORDER BY l.updated_at DESC LIMIT 45000`,
@@ -215,6 +226,7 @@ r.get('/sitemap.xml', async (req, res) => {
     'paieska',
     'kaip-veikia',
     'imones',
+    'kontaktai',
     'taisykles',
     ...shops.map(s => 'parduotuve/' + s.slug),
     ...Object.keys(CATEGORIES).map(c => 'paieska?category=' + c),

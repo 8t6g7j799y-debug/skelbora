@@ -96,6 +96,24 @@ export async function refund({ key, ref, amountCents }) {
   await call('POST', '/v1/refunds', { key: daily(key), body: { payment_intent: intent.id, amount: amountCents, metadata: { key } } });
 }
 
+const total = async (path, of) => {
+  const list = (await call('GET', path)).data;
+  if (list.length === 100) throw new Error('Stripe: per daug įrašų vienam mokėjimui.');
+  return list.filter(x => !['failed', 'canceled'].includes(x.status)).reduce((a, x) => a + of(x), 0);
+};
+/** Kasdieniam sutikrinimui: kiek iš tikrųjų gauta, pervesta ir grąžinta. Nieko nekeičia. */
+export async function look({ ref }) {
+  const intent = await intentOf(ref);
+  return {
+    paid: intent.amount_received,
+    moved: await total(`/v1/transfers?limit=100&transfer_group=${enc(intent.transfer_group)}`, x => x.amount - (x.amount_reversed ?? 0)),
+    back: await total(`/v1/refunds?limit=100&payment_intent=${enc(intent.id)}`, x => x.amount),
+  };
+}
+export async function balance() {
+  const b = await call('GET', '/v1/balance');
+  return [...b.available, ...b.pending].filter(x => x.currency === 'eur').reduce((a, x) => a + x.amount, 0);
+}
 /** Pardavėjo sąskaita. Tapatybę ir banko sąskaitą tikrina „Stripe“, mes šių duomenų negauname. */
 export async function createAccount({ key, email, displayName }) {
   const a = await call('POST', '/v2/core/accounts', {

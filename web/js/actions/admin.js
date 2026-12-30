@@ -1,6 +1,6 @@
 // Administratoriaus sprendimai.
 import { api } from '../api.js';
-import { eur } from '../format.js';
+import { esc, eur } from '../format.js';
 import { nav, render } from '../router.js';
 import { state } from '../state.js';
 import { area, ask, toast } from '../ui.js';
@@ -65,6 +65,17 @@ export default {
       note,
     );
   },
+  'adm-support': b =>
+    ask(
+      'Atsakyti',
+      `<p>Atsakymą išsiųsime adresu <b>${esc(b.dataset.to)}</b>.</p>${area('Atsakymas', 'reply', 5, 3000)}`,
+      'Siųsti atsakymą',
+      async f => {
+        await api('POST', '/admin/support/' + b.dataset.id, { reply: f.reply });
+        toast('Atsakymas išsiųstas.');
+        render(true);
+      },
+    ),
   'adm-appeal': b =>
     reasonAsk(b.dataset.up ? 'Patenkinti apeliaciją' : 'Atmesti apeliaciją', 'Patvirtinti', b.dataset.up ? 'restore' : 'keep', r =>
       api('POST', '/admin/appeals/' + b.dataset.id, { accepted: !!b.dataset.up, reason: r }),

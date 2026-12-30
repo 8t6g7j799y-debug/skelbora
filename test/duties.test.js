@@ -34,6 +34,7 @@ before(async () => {
   await q('DROP SCHEMA public CASCADE');
   await q('CREATE SCHEMA public');
   await migrate(() => {});
+  await q(`ALTER TABLE users ALTER COLUMN phone SET DEFAULT '+37060000000'`); // kurjeriui reikia telefono
   hash = await hashPassword('slaptazodis-1');
   server = app.listen(0);
   await new Promise(r => server.once('listening', r));

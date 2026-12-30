@@ -4,6 +4,7 @@ import { dropDraft } from '../components/draft.js';
 import { api } from '../api.js';
 import { esc } from '../format.js';
 import { nav, needLogin, render } from '../router.js';
+import { TERMS_VERSION } from '../shared.js';
 import { state } from '../state.js';
 import { ask, field, toast } from '../ui.js';
 
@@ -111,6 +112,11 @@ export default {
     i.type = on ? 'text' : 'password';
     b.textContent = on ? 'Slėpti' : 'Rodyti';
     b.setAttribute('aria-pressed', on);
+  },
+  async terms() {
+    await api('POST', '/me/terms', { version: TERMS_VERSION });
+    toast('Ačiū, sutikimas įrašytas.');
+    render();
   },
   async resend() {
     await api('POST', '/auth/verify/resend', {});

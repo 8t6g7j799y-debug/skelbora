@@ -4,6 +4,9 @@ import { q } from './db.js';
 import { loadUser, HttpError } from './lib.js';
 import { Invalid } from '../web/js/shared.js';
 import { UPLOAD_DIR } from './files.js';
+import { STAGING } from './company.js';
+import { countFailure } from './checks.js';
+import { sha } from './lib.js';
 import account from './routes/account.js';
 import listings from './routes/listings.js';
 import liveRoutes from './routes/live.js';
@@ -34,6 +37,23 @@ app.use((req, res, next) => {
   if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
+// Bandomoji svetainė: slaptažodis visiems puslapiams, išskyrus partnerių pranešimus ir stebėjimą. Paieškos sistemoms ji nerodoma.
+if (STAGING) {
+  const pass = process.env.STAGING_PASSWORD ?? '';
+  if (pass.length < 8) throw new Error('APP_ENV=staging: nustatykite STAGING_PASSWORD (bent 8 simboliai).');
+  app.use((req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    if (/^\/api\/(webhooks|health)\//.test(req.path)) return next();
+    const [, b = ''] = /^Basic (.+)$/.exec(req.get('authorization') ?? '') ?? [],
+      given = Buffer.from(b, 'base64').toString().split(':').slice(1).join(':');
+    if (sha(given) === sha(pass)) return next();
+    res
+      .set('WWW-Authenticate', 'Basic realm="SKELBORA bandymas", charset="UTF-8"')
+      .status(401)
+      .type('text')
+      .send('Bandomoji svetainė. Reikia slaptažodžio.');
+  });
+}
 app.use('/uploads', express.static(UPLOAD_DIR, { index: false, maxAge: '30d', immutable: true, fallthrough: false }));
 
 // PostgreSQL tekste nulinio simbolio nepriima, o normaliam naudotojui jo niekada nereikia.
@@ -93,6 +113,7 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') message = 'Failas per didelis.';
   else if (err.type?.startsWith('entity.')) message = 'Neteisinga užklausa.';
   else if (status >= 500) {
+    countFailure();
     console.error(req.method, req.path, err);
     message = 'Serverio klaida. Pabandykite dar kartą.';
   } else if (!(err instanceof HttpError) && !(err instanceof Invalid)) message = status === 404 ? 'Nerasta.' : 'Neteisinga užklausa.';

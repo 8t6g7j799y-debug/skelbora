@@ -17,6 +17,7 @@ export default {
         delivery: x.querySelector('[name=d]').value,
         address: f.address,
         lockerId: f.lockerId,
+        phone: f.phone,
         priceCents: it.agreedCents ?? it.priceCents,
         bundlePercent: percentOf(x),
       };

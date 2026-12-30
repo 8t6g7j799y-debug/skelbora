@@ -33,7 +33,7 @@ export async function cleanOld() {
   done.chats = chats.n;
   done.address = (
     await q(
-      `UPDATE orders SET address='', note='' WHERE id IN (SELECT id FROM orders WHERE (address<>'' OR note<>'') AND status NOT IN ${OPEN} AND ${old('updated_at', KEEP.address)} LIMIT 1000)`,
+      `UPDATE orders SET address='', note='', phone='' WHERE id IN (SELECT id FROM orders WHERE (address<>'' OR note<>'' OR phone<>'') AND status NOT IN ${OPEN} AND ${old('updated_at', KEEP.address)} LIMIT 1000)`,
     )
   ).rowCount;
   const photos = (
@@ -48,6 +48,7 @@ export async function cleanOld() {
     notes: `DELETE FROM notifications WHERE id IN (SELECT id FROM notifications WHERE ${old('created_at', KEEP.notes)} LIMIT 5000)`,
     mail: `DELETE FROM email_outbox WHERE sent_at IS NOT NULL AND ${old('sent_at', KEEP.mail)}`,
     reports: `DELETE FROM reports WHERE status<>'open' AND ${old('created_at', KEEP.reports)}`,
+    support: `DELETE FROM support_tickets WHERE status='done' AND ${old('done_at', KEEP.reports)}`,
     feedback: `DELETE FROM feedback WHERE done AND ${old('created_at', KEEP.reports)}`,
     tax: `DELETE FROM tax_profiles t USING users u WHERE u.id=t.user_id AND u.status='closed' AND ${old('t.updated_at', KEEP.tax)} AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.seller_id=u.id AND NOT (${old('o.updated_at', KEEP.tax)}))`,
   }))

@@ -2,10 +2,11 @@
 import { q, tx } from './db.js';
 import { notify } from './lib.js';
 import { makeMissingThumbs } from './thumbs.js';
-import { processPayments, checkPayoutAccounts, currentPayment, PAID } from './payments.js';
+import { processPayments, checkPayoutAccounts, trackShipments, currentPayment, PAID } from './payments.js';
 import { lockOrder, autoFinish } from './routes/orders.js';
 import { filters } from './search.js';
 import { checkTax } from './tax.js';
+import { checkHealth, reconcile } from './checks.js';
 import { cleanOld } from './retention.js';
 /** Retiems darbams: vykdo ne dažniau kaip kas nurodytą valandų skaičių. */
 const every = (hours, job) => {
@@ -135,6 +136,9 @@ export function startJobs(minutes = 5) {
     () => q('DELETE FROM rate_hits WHERE until < now()'),
     every(12, () => checkTax()),
     every(6, cleanOld),
+    every(1 / 6, checkHealth),
+    trackShipments,
+    every(24, () => reconcile()),
   ];
   const run = async () => {
     if (busy) return;

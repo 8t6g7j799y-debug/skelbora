@@ -19,5 +19,7 @@ export const ADMIN_TODO = {
   reports: `(SELECT count(DISTINCT coalesce(listing_id, user_id))::int FROM reports WHERE status='open')`,
   disputes: `(SELECT count(*)::int FROM orders WHERE status='disputed')`,
   appeals: `(SELECT count(*)::int FROM appeals WHERE status='open')`,
+  support: `(SELECT count(*)::int FROM support_tickets WHERE status='open')`,
+  mismatch: `(SELECT count(*)::int FROM payments WHERE mismatch<>'')`,
   queue: `(SELECT count(*)::int FROM listings WHERE queued_at IS NOT NULL AND status IN ('active','reserved'))`,
 };

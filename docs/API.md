@@ -12,6 +12,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 
 | Metodas | Adresas | Prieiga | Paskirtis |
 |---|---|---|---|
+| POST | `/me/terms` | prisijungęs | Sutikti su dabartine taisyklių versija |
 | POST | `/auth/register` | visi | Sukurti paskyrą |
 | POST | `/auth/verify` | visi | Patvirtinti el. paštą vienkartine nuoroda |
 | POST | `/auth/verify/resend` | prisijungęs | Dar kartą siųsti patvirtinimą |
@@ -41,6 +42,9 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/admin/appeals/:id` | administratorius | Išnagrinėti apeliaciją |
 | POST | `/admin/feedback/:fid/done` | administratorius | Pastaba atlikta |
 | POST | `/admin/reviews/:id/hide` | administratorius | Paslėpti atsiliepimą |
+| POST | `/admin/support/:id` | administratorius | Atsakyti į pagalbos užklausą |
+| GET | `/admin/accounting/:month` | administratorius | Mėnesio pinigų suvestinė (MMMM-mm) |
+| GET | `/admin/accounting/:month/csv` | administratorius | Mėnesio pinigų judėjimas buhalteriui (CSV) |
 | GET | `/admin/tax/:year` | administratorius | Mokesčių ataskaitos suvestinė |
 | GET | `/admin/tax/:year/csv` | administratorius | Mokesčių ataskaita (CSV), atsisiuntimas įrašomas į žurnalą |
 | GET | `/admin/queue` | administratorius | Skelbimai, kuriuos sistema siūlo patikrinti |
@@ -76,6 +80,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | PUT | `/blocks/:id` | prisijungęs | Užblokuoti |
 | DELETE | `/blocks/:id` | prisijungęs | Atblokuoti |
 | POST | `/feedback` | visi | Bandytojo pastaba |
+| POST | `/support` | visi | Pagalbos užklausa, galima ir neprisijungus |
 | POST | `/listings/:id/appeal` | prisijungęs | Apeliacija dėl pašalinto skelbimo |
 | POST | `/appeals/account` | visi | Apeliacija dėl apribotos paskyros |
 

@@ -69,6 +69,7 @@ before(async () => {
   await q('CREATE SCHEMA public');
   await migrate(() => {});
   await migrate(() => {});
+  await q(`ALTER TABLE users ALTER COLUMN phone SET DEFAULT '+37060000000'`); // kurjeriui reikia telefono
   server = app.listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://localhost:${server.address().port}/api`;

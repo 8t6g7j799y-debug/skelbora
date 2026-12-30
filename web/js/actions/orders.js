@@ -5,7 +5,7 @@ import { reloadChat } from '../pages/messages.js';
 import { nav, needLogin, render } from '../router.js';
 import { DELIVERY, bundlePercent, bundlePrice, protectionFor } from '../shared.js';
 import { state } from '../state.js';
-import { TEST, area, ask, field, pic, toast } from '../ui.js';
+import { TEST, area, ask, field, phoneField, pic, shipPrice, toast } from '../ui.js';
 
 export const payFor = async id => {
   const { url } = await api('POST', `/orders/${id}/pay`, {});
@@ -24,7 +24,9 @@ export default {
       agreed = l.offer?.status === 'accepted',
       unit = agreed ? l.offer.amountCents : l.priceCents,
       // Siunčiant galioja pirkėjo apsauga, todėl šie būdai pirmi, o parenkamas tas, kurį žmogus rinkosi pastarąjį kartą.
-      ways = f.payments ? ['locker', 'courier', 'pickup'].filter(d => l.delivery.includes(d)) : l.delivery,
+      ways = f.payments
+        ? ['locker', 'courier', 'pickup'].filter(d => l.delivery.includes(d) && shipPrice(f, d, [{ parcel: l.parcel }]) !== null)
+        : l.delivery,
       first = ways.includes(last?.delivery) ? last.delivery : ways[0],
       near = x => (x === state.me.city ? 0 : 1),
       cities = [...new Set(lockers.map(x => x.city))].sort((a, b) => near(a) - near(b) || a.localeCompare(b, 'lt'));
@@ -32,7 +34,7 @@ export default {
       'Pirkti dabar',
       `<div class="row mini">${pic({ image: l.images[0]?.url, category: l.category })}<p><b>${esc(l.title)}</b><br>${eur(unit)}${agreed ? ' (sutarta kaina)' : ''}</p></div>
       ${l.multi && !agreed ? `<label for="b-qty">Kiekis <small>Liko ${l.stock} vnt.</small></label><div class="qty"><button type="button" class="b alt" data-q="-1" aria-label="Mažiau">−</button><input name="quantity" id="b-qty" type="number" inputmode="numeric" min="1" max="${Math.min(999, l.stock)}" value="1" required><button type="button" class="b alt" data-q="1" aria-label="Daugiau">+</button></div>` : ''}
-      <fieldset class="opts"><legend>Pristatymas</legend>${ways.map(d => `<label><input type="radio" name="delivery" value="${d}"${d === first ? ' checked' : ''} required><span>${DELIVERY[d]}</span><span class="mute">${f.courier && d !== 'pickup' ? eur(f.courier.prices[d]) : d === 'pickup' && f.payments ? 'be apsaugos' : ''}</span></label>`).join('')}</fieldset>
+      <fieldset class="opts"><legend>Pristatymas</legend>${ways.map(d => `<label><input type="radio" name="delivery" value="${d}"${d === first ? ' checked' : ''} required><span>${DELIVERY[d]}</span><span class="mute">${f.courier && d !== 'pickup' ? eur(shipPrice(f, d, [{ parcel: l.parcel }]) ?? 0) : d === 'pickup' && f.payments ? 'be apsaugos' : ''}</span></label>`).join('')}</fieldset>
       ${
         lockers.length
           ? `<label id="b-locker">Paštomatas<select name="lockerId"><option value="">Pasirinkite</option>${cities
@@ -47,6 +49,7 @@ export default {
           : ''
       }
       <label id="b-addr"><span id="b-addrt"></span><small>Pardavėjas matys tik po ${f.payments ? 'apmokėjimo' : 'užsakymo priėmimo'}</small><input name="address" maxlength="200" autocomplete="street-address" value="${esc(last?.address)}"></label>
+      ${f.courier ? phoneField(last?.phone || state.me.phone, ' id="b-phone"') : ''}
       <details><summary>Pridėti pastabą pardavėjui</summary>${area('Pastaba', 'note', 0, 500)}</details><div id="b-sum" role="status"></div>${f.payments?.test ? `<p class="small">${TEST} Pinigai nebus nuskaityti.</p>` : ''}`,
       'Siųsti užklausą',
       async v => {
@@ -69,11 +72,16 @@ export default {
           box = $('b-locker'),
           useBox = d === 'locker' && box,
           addr = d !== 'pickup' && !useBox,
-          ship = f.courier?.prices[d] ?? 0,
-          qty = Math.max(1, Number($('b-qty')?.value) || 1);
+          qty = Math.max(1, Number($('b-qty')?.value) || 1),
+          cost = shipPrice(f, d, [{ parcel: l.parcel, quantity: qty }]),
+          ship = cost ?? 0;
         if (box) {
           box.hidden = !useBox;
           box.querySelector('select').required = !!useBox;
+        }
+        if ($('b-phone')) {
+          $('b-phone').hidden = d === 'pickup';
+          form.elements.phone.required = d !== 'pickup';
         }
         $('b-addr').hidden = !addr;
         $('b-addr').querySelector('input').required = addr;
@@ -85,6 +93,9 @@ export default {
         $('b-sum').innerHTML = direct
           ? `<dl class="sum"><dt>Prekė</dt><dd>${eur(each * qty)}</dd>${prot ? `<dt>Pirkėjo apsauga</dt><dd>${eur(prot)}</dd>` : ''}<dt>Siuntimas</dt><dd>${ship ? eur(ship) : 'Nemokamai'}</dd><dt><b>Iš viso</b></dt><dd><b>${total}</b></dd></dl><p class="small mute">Prekė bus rezervuota jums, apmokėti turėsite per 60 minučių.</p>`
           : '<p>Užklausa neįpareigoja mokėti. Dėl apmokėjimo susitarsite su pardavėju.</p>';
+        form.querySelector('.go .b').disabled = cost === null;
+        if (cost === null)
+          $('b-sum').innerHTML = '<p class="err">Tiek prekių viena siunta netelpa. Sumažinkite kiekį arba pasirinkite kitą būdą.</p>';
         form.querySelector('h2').textContent = direct ? 'Pirkti dabar' : 'Pirkimo užklausa';
         form.querySelector('.go .b').textContent = direct ? `Apmokėti ${total}` : 'Siųsti užklausą';
       };
@@ -258,9 +269,20 @@ export default {
     render(true);
   },
   async shipment() {
-    await api('POST', `/orders/${state.view.o.id}/shipment`, {});
-    toast('Siunta sukurta.');
-    render(true);
+    const { id } = state.view.o,
+      make = async phone => {
+        await api('POST', `/orders/${id}/shipment`, { phone });
+        toast('Siunta sukurta.');
+        return render(true);
+      };
+    // Kurjeriui reikia ir siuntėjo numerio. Jei jis jau yra paskyroje, neklausiame.
+    if (state.me.phone) return make(state.me.phone);
+    ask(
+      'Jūsų telefonas',
+      '<p>Jo reikia kurjeriui, jei su siunta kas nors nutiktų. Pirkėjui nerodome.</p><label>Telefonas<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="+370 612 34567"></label>',
+      'Sukurti siuntą',
+      v => make(v.phone),
+    );
   },
   async 'sim-ship'() {
     await api('POST', '/sandbox/shipments/' + state.view.o.id, {});

@@ -89,6 +89,17 @@ export default {
           'narrow',
         );
     const y = new Date().getFullYear(),
+      zero = c => eur(c).replace('Atiduodu', '0 €'),
+      months =
+        part === 'pinigai' && !DEMO && m
+          ? await Promise.all(
+              [0, 1, 2].map(async k => {
+                const t = new Date(y, new Date().getMonth() - k, 1),
+                  month = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`;
+                return { month, ...(await api('GET', '/admin/accounting/' + month)) };
+              }),
+            )
+          : [],
       tax =
         part === 'pinigai' && !DEMO
           ? await Promise.all([y, y - 1].map(async k => ({ year: k, ...(await api('GET', '/admin/tax/' + k)) })))
@@ -104,7 +115,7 @@ export default {
             .map(([k, t]) => `<div><b>${d.counts[k]}</b>${t}</div>`)
             .join(
               '',
-            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}${
+            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}${d.reconciled ? `<h2>Sutikrinimas su partneriu</h2><p>${when(d.reconciled.at)}: patikrinta mokėjimų ${d.reconciled.checked}, neatitikimų ${d.reconciled.bad}.</p>${d.reconciled.have === null ? '' : `<p>Partnerio balanse <b>${eur(d.reconciled.have)}</b>, pardavėjams ir pirkėjams priklauso <b>${eur(d.reconciled.owe)}</b>.</p>`}` : ''}${months.length ? `<h2>Išrašas buhalteriui</h2><div class="list">${months.map(x => `<div class="li plain case"><div><b>${x.month}</b> Pirkimų: ${x.paid}. Apsaugos mokesčiai: ${zero(x.fee)}, siuntimas: ${zero(x.shipping)}</div>${x.count ? `<div class="row acts"><a class="b alt" href="/api/admin/accounting/${x.month}/csv" download>Atsisiųsti ${x.month}</a></div>` : ''}</div>`).join('')}</div><p class="small mute">Mokėjimų partnerio komisinių čia nėra, juos rasite partnerio ataskaitoje.</p>` : ''}${d.gaps?.length ? `<h2>Prieš paleidimą</h2><p>Serverio nustatymuose trūksta: ${d.gaps.join(', ')}.</p>` : ''}${
             tax.length
               ? `<h2>Mokesčių ataskaita (DAC7)</h2><p class="small mute">Pardavėjai, per metus pardavę bent 30 prekių arba už daugiau nei 2000 €. Praėjusių metų duomenys mokesčių inspekcijai teikiami iki sausio 31 d. Faile yra asmens kodai, todėl kiekvienas atsisiuntimas įrašomas į žurnalą.</p><div class="list">${tax
                   .map(
@@ -117,6 +128,21 @@ export default {
           'narrow',
         );
     const work = [
+      list(
+        'Nesutampančios sumos',
+        (d.mismatch ?? []).map(
+          x =>
+            `<div class="li plain case"><div><b>${esc(x.title)}</b>, ${eur(x.amountCents)}<p>${esc(x.mismatch)}</p><span class="small mute">Mokėjimas ${x.id}</span></div></div>`,
+        ),
+        '<p class="small mute">Mūsų ir mokėjimų partnerio įrašai skiriasi. Pinigų niekas automatiškai nejudina: pirma išsiaiškinkite priežastį partnerio skydelyje. Sumoms sutapus, įrašas dingsta kitą dieną.</p>',
+      ),
+      list(
+        'Pagalbos užklausos',
+        (d.support ?? []).map(
+          t =>
+            `<div class="li plain case"><div><b>${esc(t.topic)}</b><p class="pre">${esc(t.body)}</p><span class="mute small">${t.userId ? go('pardavejas/' + t.userId, esc(t.name)) : 'Neprisijungęs'}, ${esc(t.email)}, ${when(t.createdAt)}</span></div><div class="row acts">${act('adm-support', 'Atsakyti', 'b', `data-id="${t.id}" data-to="${esc(t.email)}"`)}</div></div>`,
+        ),
+      ),
       m?.stuck.length
         ? `<div class="warn">${icon('bell')}<div>${m.stuck.map(x => `<p><b>Stringa mokėjimas: ${eur(x.amountCents)}.</b> Bandymų: ${x.attempts}. ${esc(x.error)} <span class="small">(${x.id})</span></p>`).join('')}</div></div>`
         : '',

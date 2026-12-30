@@ -77,7 +77,7 @@ r.post('/auth/email', slow, async (req, res) => {
     await tx(async c => {
       const t = await useToken(c, req.body.token, 'email');
       if (!t) bad('Nuoroda nebegalioja arba jau panaudota.');
-      await c.query('UPDATE users SET email=$2, email_verified_at=now() WHERE id=$1', [t.user_id, t.new_email]);
+      await c.query('UPDATE users SET email=$2, email_verified_at=now(), email_bad_at=NULL WHERE id=$1', [t.user_id, t.new_email]);
       await c.query('DELETE FROM email_tokens WHERE user_id=$1', [t.user_id]); // senu adresu siųstos nuorodos nebegalioja
     });
   } catch (e) {

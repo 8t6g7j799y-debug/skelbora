@@ -1,7 +1,7 @@
 // Pasikartojančios sąsajos dalys: mygtukai, laukai, kortelės, dialogai, puslapio rėmas.
 import { art, icon } from './art.js';
 import { esc, eur, priceOf } from './format.js';
-import { CONDITIONS, LISTING_STATUS, ORDER_STATUS, isContact, protectionFor } from './shared.js';
+import { CONDITIONS, LISTING_STATUS, ORDER_STATUS, isContact, protectionFor, parcelOf } from './shared.js';
 import { DEMO, H, root, state } from './state.js';
 
 export const pic = x => `<div class="pic">${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : art(x.category)}</div>`;
@@ -92,8 +92,9 @@ export function shell(html, cls = '') {
   <nav aria-label="Pagrindinis meniu">${go('paieska', `${icon('search')}<span class="txt">Skelbimai</span>`)}${go('imones', `${icon('shop')}<span class="txt">Parduotuvės</span>`, 'd')}${state.me ? go('krepselis', `${icon('cart')}<span class="txt">Krepšelis</span>${n(state.unread.cart)}`) + go('megstami', `${icon('heart')}<span class="txt">Įsiminti</span>`) + go('pranesimai', `${icon('bell')}<span class="txt">Pranešimai</span>${n(state.unread.notifications)}`) + go('zinutes', `${icon('chat')}<span class="txt">Žinutės</span>${n(state.unread.messages)}`, 'd') + go('uzsakymai', `${icon('box')}<span class="txt">Užsakymai</span>${n(state.unread.orders)}`, 'd') + go('paskyra', `${icon('user')}<span class="txt">${esc(state.me.name)}</span> ${n(state.unread.admin)}`, 'd') : go('prisijungti', 'Prisijungti')}
   ${go('ikelti', `${icon('plus')}Įdėti skelbimą`, 'b d')}</nav></div></header>
   ${state.me && !state.me.emailVerified ? `<div class="note"><div class="w row"><span>Patvirtinkite el. paštą <b>${esc(state.me.email)}</b>. Be to negalėsite skelbti, pirkti ir rašyti.</span>${state.feat?.localMail ? '<a class="b" href="/vietinis-pastas" target="_blank">Atidaryti laiškus</a>' : ''}${act('resend', 'Siųsti laišką dar kartą', 'b alt')}</div></div>` : ''}
+  ${state.feat?.staging ? '<div class="note"><div class="w row"><span><b>Bandomoji svetainė.</b> Pinigai nejuda, duomenys gali būti ištrinti.</span></div></div>' : ''}${state.me?.needTerms && !state.path.startsWith('taisykles') ? `<div class="note"><div class="w row"><span><b>Pasikeitė taisyklės.</b> Kad galėtumėte skelbti, pirkti ir rašyti, perskaitykite jas ir patvirtinkite.</span>${go('taisykles', 'Skaityti taisykles', 'b')}</div></div>` : ''}${state.me?.emailBad ? `<div class="note"><div class="w row"><span>Laiškai į <b>${esc(state.me.email)}</b> nepasiekia dėžutės. Pakeiskite el. paštą, kad negautumėte pranešimų per vėlai.</span>${go('sauga', 'Pakeisti', 'b')}</div></div>` : ''}
   <main class="${cls}">${html}</main>
-  <footer><div class="w row sp"><span>SKELBORA. Skelbimai Lietuvoje.</span><span class="row">${go('kaip-veikia', 'Kaip tai veikia')}${go('imones', 'Parduotuvės ir ūkininkai')}${go('bandymas', 'Išbandykite ir įvertinkite')}${go('taisykles', 'Taisyklės ir privatumas')}</span></div></footer>
+  <footer><div class="w row sp"><span>SKELBORA. Skelbimai Lietuvoje.${state.feat?.company ? `<br><span class="small">${esc([state.feat.company.name, state.feat.company.code && 'kodas ' + state.feat.company.code].filter(Boolean).join(', '))}</span>` : ''}</span><span class="row">${go('kaip-veikia', 'Kaip tai veikia')}${go('kontaktai', 'Kontaktai ir pagalba')}${go('imones', 'Parduotuvės ir ūkininkai')}${go('bandymas', 'Išbandykite ir įvertinkite')}${go('taisykles', 'Taisyklės ir privatumas')}</span></div></footer>
   <nav class="tabs" aria-label="Apatinis meniu">${tab('', 'home', 'Pradžia')}${tab('uzsakymai', 'box', 'Užsakymai', n(state.unread.orders))}${tab('ikelti', 'plus', 'Įdėti', '', 'add')}${tab('zinutes', 'chat', 'Žinutės', n(state.unread.messages))}${tab('paskyra', 'user', 'Paskyra', n(state.unread.admin))}</nav>`;
   for (const a of root.querySelectorAll('.top nav a')) {
     const l = a.querySelector('.txt');
@@ -132,3 +133,9 @@ export function moreBtn(d, url, draw) {
 export const page = (html, cls = '') => shell(`<div class="w stack ${cls}">${html}</div>`);
 
 export const logo = s => `<span class="logoimg">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : art(s.field)}</span>`;
+
+/** Siuntimo kaina pagal bendrą prekių dydį. null – taip išsiųsti negalima. */
+export const shipPrice = (f, delivery, items) =>
+  !f.courier || delivery === 'pickup' ? 0 : (f.courier.prices[delivery]?.[parcelOf(items)] ?? null);
+export const phoneField = (value, attrs = '') =>
+  `<label${attrs}>Telefonas kurjeriui <small>Pardavėjui nerodomas. Į jį ateis paštomato kodas.</small><input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+370 612 34567" value="${esc(value ?? '')}"></label>`;

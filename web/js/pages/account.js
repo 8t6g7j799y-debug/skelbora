@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { canInstall, installed, isIos, pushState } from '../components/device.js';
 import { profileFields } from '../components/profile-form.js';
-import { esc, when } from '../format.js';
+import { day, esc, when } from '../format.js';
 import { DEMO, H, state } from '../state.js';
 import { act, card, empty, field, go, moreBtn, page } from '../ui.js';
 
@@ -90,7 +90,7 @@ export default {
     return () =>
       page(
         `<h1>Mano duomenys</h1><form class="stack" data-form="profile">${profileFields(state.me)}<label class="ck"><input type="checkbox" name="emailNotify"${state.me.emailNotify ? ' checked' : ''}><span>Siųsti man laiškus apie užsakymus ir žinutes</span></label><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form>
-      ${DEMO ? '' : `<h2>Privatumas</h2><div class="row"><a class="b alt" href="/api/me/export" download>Atsisiųsti mano duomenis</a>${act('close', 'Uždaryti paskyrą', 'b red')}</div>`}`,
+      ${DEMO ? '' : `${state.me.termsVersion ? `<p class="small mute">Sutikote su taisyklėmis, galiojančiomis nuo ${day(state.me.termsVersion)}.</p>` : ''}<h2>Privatumas</h2><div class="row"><a class="b alt" href="/api/me/export" download>Atsisiųsti mano duomenis</a>${act('close', 'Uždaryti paskyrą', 'b red')}</div>`}`,
         'narrow',
       );
   },

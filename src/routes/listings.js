@@ -129,7 +129,7 @@ r.get('/listings/:id', async (req, res) => {
   const {
     rows: [l],
   } = await q(
-    `SELECT ${COLS}, l.description, l.attrs, l.multi, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
+    `SELECT ${COLS}, l.description, l.attrs, l.multi, l.parcel, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
     u.company_name AS "companyName", u.company_code AS "companyCode", u.business_address AS "businessAddress", CASE WHEN u.seller_type<>'private' THEN u.email END AS "businessEmail", u.created_at AS "sellerSince", u.phone<>'' AS "hasPhone", json_build_object('two', u.bundle_two, 'more', u.bundle_more) AS bundle, u.status AS "userStatus",
     (SELECT round(avg(rating),1)::float FROM reviews WHERE subject_id=u.id AND about='seller' AND status='visible') AS rating,
     (SELECT count(*)::int FROM reviews WHERE subject_id=u.id AND about='seller' AND status='visible') AS "reviewCount"
@@ -213,11 +213,12 @@ const vals = l => [
   l.stock,
   l.stock > 1,
   l.allowOffers,
+  l.parcel,
 ];
 r.post('/listings', verified, limit(40, 60), async (req, res) => {
   const { rows } = await q(
-    `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, parcel)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
     [req.user.id, ...vals(cleanListing(req.body))],
   );
   // Registruojantis miesto neklausiama: jį sužinome iš pirmo skelbimo ir kitą kartą įrašome patys.
@@ -244,8 +245,8 @@ r.post('/listings/import', verified, limit(10, 60), async (req, res) => {
   await tx(async c => {
     for (const l of clean) {
       const { rows } = await c.query(
-        `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, status)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+        `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, parcel, status)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
         [req.user.id, ...vals(l), publish === true ? 'active' : 'hidden'],
       );
       ids.push(rows[0].id);
@@ -268,7 +269,7 @@ r.patch('/listings/:id', auth, async (req, res) => {
     const l = await own(c, req.params.id, req.user.id);
     if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Rezervuoto ar parduoto skelbimo keisti negalima.');
     await c.query(
-      `UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, updated_at=now() WHERE id=$1`,
+      `UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, parcel=$14, updated_at=now() WHERE id=$1`,
       [l.id, ...v],
     );
     // Atpigus iki sutartos ar siūlytos kainos, derybos nebetenka prasmės: perkama už skelbimo kainą.

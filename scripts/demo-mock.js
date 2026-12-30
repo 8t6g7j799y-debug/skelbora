@@ -22,6 +22,7 @@ import {
   text,
   bundlePercent,
   bundlePrice,
+  parcelOf,
 } from '../web/js/shared.js';
 
 globalThis.SKELBORA_DEMO = (() => {
@@ -115,7 +116,11 @@ globalThis.SKELBORA_DEMO = (() => {
   const F = {
     fee: { percent: 5, cents: 70 },
     payments: { test: true },
-    courier: { test: true, carrier: 'Bandomasis kurjeris', prices: { locker: 250, courier: 450 } },
+    courier: {
+      test: true,
+      carrier: 'Bandomasis kurjeris',
+      prices: { locker: { s: 200, m: 250, l: 350 }, courier: { s: 400, m: 450, l: 550, xl: 900 } },
+    },
   };
   const LOCK = ['Vilnius', 'Kaunas', 'Klaipėda'].flatMap((city, i) =>
     [1, 2].map(n => ({ id: `T${i}${n}`, city, name: `${city}, bandomasis paštomatas Nr. ${n}` })),
@@ -221,7 +226,8 @@ globalThis.SKELBORA_DEMO = (() => {
       l = Li(items[0].listingId),
       title = l.title + (items.length > 1 ? ` ir dar ${items.length - 1}` : '');
     for (const x of items) if (!x.ag) x.unitCents = bundlePrice(x.unitCents, percent);
-    const sc = F.courier.prices[b.delivery] ?? 0,
+    const size = parcelOf(items.map(x => ({ parcel: Li(x.listingId).parcel, quantity: x.quantity }))),
+      sc = b.delivery === 'pickup' ? 0 : b.old ? 0 : (F.courier.prices[b.delivery]?.[size] ?? err('Tiek prekių viena siunta netelpa.')),
       lk = LOCK.find(x => x.id === b.lockerId);
     if (b.delivery === 'locker' && !b.old && !lk) err('Pasirinkite paštomatą.');
     const o = {
@@ -948,6 +954,13 @@ globalThis.SKELBORA_DEMO = (() => {
       (_, b) => {
         U(cur).tax = { ...b, tin: '•••' + String(b.tin).slice(-3) };
         return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/support$/,
+      () => {
+        err('Demonstracija užklausų nesiunčia.');
       },
     ],
     ['GET', /^\/me\/shop$/, () => ({ shop: shops.find(s => s.id === cur) ?? null })],

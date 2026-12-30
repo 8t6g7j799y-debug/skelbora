@@ -3,6 +3,8 @@ import { q, tx } from '../db.js';
 import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, isUuid, uuidParam, notify } from '../lib.js';
 import { report, reportCsv, thisYear } from '../tax.js';
+import { accounting, accountingCsv, lastReconcile } from '../checks.js';
+import { SUPPORT_EMAIL, companyGaps } from '../company.js';
 import { ADMIN_TODO } from '../needs.js';
 import { queueMail, origin } from '../mail.js';
 import { closePending } from './listings.js';
@@ -61,7 +63,17 @@ r.get('/admin/overview', async (req, res) => {
   const { rows: feedback } = await q(
     `SELECT f.id, f.task, f.body, f.device, f.created_at AS "createdAt", u.name AS author FROM feedback f LEFT JOIN users u ON u.id=f.user_id WHERE NOT f.done ORDER BY f.created_at DESC LIMIT 200`,
   );
+  const { rows: support } = await q(
+    `SELECT t.id, t.email, t.topic, t.body, t.created_at AS "createdAt", t.user_id AS "userId", u.name FROM support_tickets t LEFT JOIN users u ON u.id=t.user_id WHERE t.status='open' ORDER BY t.created_at LIMIT 100`,
+  );
+  const { rows: mismatch } = await q(
+    `SELECT p.id, p.mismatch, p.amount_cents AS "amountCents", o.title, p.order_id AS "orderId" FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.mismatch<>'' ORDER BY p.updated_at LIMIT 50`,
+  );
   res.json({
+    support,
+    mismatch,
+    reconciled: features.payments ? await lastReconcile() : null,
+    gaps: companyGaps(),
     feedback,
     stale,
     money: features.payments
@@ -237,6 +249,43 @@ r.post('/admin/reviews/:id/hide', async (req, res) => {
     await audit(c, req, 'Atsiliepimas paslėptas', req.params.id, reason);
   });
   res.json({});
+});
+/** Atsakymas į pagalbos užklausą: laišku, o prisijungusiam – ir pranešimu. */
+r.post('/admin/support/:id', async (req, res) => {
+  const reply = text(req.body.reply, 'Atsakymas', 5, 3000);
+  await tx(async c => {
+    const {
+      rows: [t],
+    } = await c.query(`UPDATE support_tickets SET status='done', reply=$2, done_at=now() WHERE id=$1 AND status='open' RETURNING *`, [
+      req.params.id,
+      reply,
+    ]);
+    if (!t) throw new HttpError(409, 'Į šią užklausą jau atsakyta.');
+    await queueMail(
+      c,
+      { id: t.user_id, email: t.email },
+      `Atsakymas: ${t.topic}`,
+      `Sveiki,\n\n${reply}\n\nJūsų klausimas:\n${t.body}`,
+      SUPPORT_EMAIL,
+    );
+    if (t.user_id) await notify(c, t.user_id, `Atsakėme į jūsų klausimą (${t.topic}). Atsakymą rasite el. pašte.`, '', false);
+    await audit(c, req, 'Atsakyta į užklausą', t.topic, reply.slice(0, 200));
+  });
+  res.json({});
+});
+/* Pinigų judėjimas buhalteriui. */
+const monthOf = v => {
+  const m = /^(20\d\d)-(0[1-9]|1[0-2])$/.exec(v);
+  return m ? [Number(m[1]), Number(m[2])] : bad('Neteisingas mėnuo.');
+};
+r.get('/admin/accounting/:month', async (req, res) => {
+  const { rows, ...sums } = await accounting(...monthOf(req.params.month));
+  res.json({ ...sums, count: rows.length });
+});
+r.get('/admin/accounting/:month/csv', async (req, res) => {
+  const csv = await accountingCsv(...monthOf(req.params.month));
+  await audit({ query: q }, req, 'Atsisiųstas išrašas buhalteriui', req.params.month, 'Mėnesio pinigų judėjimas');
+  res.attachment(`skelbora-pinigai-${req.params.month}.csv`).type('text/csv; charset=utf-8').send(csv);
 });
 /* Mokesčių ataskaita. Joje asmens kodai, todėl atsisiuntimas įrašomas į žurnalą. */
 const yearOf = v => (/^20\d\d$/.test(v) && Number(v) <= thisYear() ? Number(v) : bad('Neteisingi metai.'));

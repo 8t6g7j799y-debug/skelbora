@@ -195,6 +195,30 @@ export const REVIEW_FLAGS = {
   price: 'Neįprastai maža kaina',
 };
 export const REPORT_REASONS = ['Draudžiama prekė', 'Įtariama apgaulė', 'Klaidinanti informacija', 'Įžeidžiantis turinys', 'Kita'];
+/** Keičiant taisykles pakeiskite ir datą: visų naudotojų bus paprašyta sutikti iš naujo. */
+export const TERMS_VERSION = '2026-12-30';
+export const SUPPORT_TOPICS = ['Užsakymas arba siunta', 'Pinigai', 'Paskyra', 'Skelbimas', 'Asmens duomenys', 'Klaida svetainėje', 'Kita'];
+export const PARCELS = {
+  s: 'Maža: knyga, drabužis',
+  m: 'Vidutinė: batų dėžė',
+  l: 'Didelė: kelioninis krepšys',
+  xl: 'Labai didelė: į paštomatą netelpa',
+};
+const ROOM = { s: 1, m: 2, l: 5, xl: 99 };
+/** Bendras siuntos dydis, kai keliauja kelios prekės. items: [{ parcel, quantity }] */
+export function parcelOf(items) {
+  const n = items.reduce((a, x) => a + (ROOM[x.parcel] ?? ROOM.m) * (x.quantity ?? 1), 0);
+  return Object.keys(ROOM).find(k => n <= ROOM[k]) ?? 'xl';
+}
+/** Telefonas kurjeriui: 8…, 0… ir +370… suvienodinami. */
+export function cleanPhone(v) {
+  let s = String(v ?? '').replace(/[\s()-]/g, '');
+  if (/^[08]\d{8}$/.test(s)) s = '+370' + s.slice(1);
+  else if (/^00\d+$/.test(s)) s = '+' + s.slice(2);
+  else if (/^370\d{8}$/.test(s)) s = '+' + s;
+  if (!/^\+\d{8,15}$/.test(s)) fail('Patikrinkite telefono numerį, pvz., +370 612 34567.');
+  return s;
+}
 export const OPEN = ['pending', 'accepted', 'shipped', 'disputed'];
 export const MAX_IMAGES = 8;
 
@@ -357,6 +381,8 @@ export function cleanListing(b) {
   const delivery = contact ? ['contact'] : [...new Set(Array.isArray(b.delivery) ? b.delivery : [])];
   if (!delivery.length) fail('Pasirinkite bent vieną pristatymo būdą.');
   if (!contact) delivery.forEach(d => oneOf(d, DELIVERY, 'pristatymas'));
+  const parcel = delivery.some(d => ['locker', 'courier'].includes(d)) ? oneOf(b.parcel || 'm', PARCELS, 'siuntos dydis') : null;
+  if (parcel === 'xl' && delivery.includes('locker')) fail('Tokio dydžio siunta į paštomatą netelpa. Pasirinkite kurjerį arba atsiėmimą.');
   const stock = contact ? 1 : (b.stock ?? 1);
   if (!Number.isInteger(stock) || stock < 1 || stock > 100000) fail('Kiekis: nuo 1 iki 100 000.');
   return {
@@ -371,6 +397,7 @@ export function cleanListing(b) {
     condition: contact ? 'na' : oneOf(b.condition, CONDITIONS, 'būklė'),
     city: text(b.city, 'miestas', 1, 60),
     delivery,
+    parcel,
   };
 }
 export function cleanShipping(b) {

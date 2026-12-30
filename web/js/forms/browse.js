@@ -23,6 +23,11 @@ export default {
     el.reset();
     toast('Ačiū, pastabą gavome.');
   },
+  async support(f, el) {
+    await api('POST', '/support', f);
+    el.reset();
+    toast('Gavome jūsų klausimą. Atsakysime el. paštu.');
+  },
   shops(f) {
     const sp = new URLSearchParams(Object.entries(f).filter(([, v]) => v.trim()));
     nav('imones' + (sp.size ? '?' + sp : ''));

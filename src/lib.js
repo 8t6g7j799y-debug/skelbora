@@ -4,6 +4,7 @@ import { ping } from './live.js';
 import { queuePush } from './push.js';
 import { q } from './db.js';
 import { queueMail, origin } from './mail.js';
+import { TERMS_VERSION } from '../web/js/shared.js';
 const kdf = promisify(scrypt);
 
 export class HttpError extends Error {
@@ -58,13 +59,17 @@ export async function loadUser(req, res, next) {
   next();
 }
 export const auth = (req, res, next) => next(req.user ? undefined : new HttpError(401, 'Prisijunkite, kad galėtumėte tęsti.'));
+/** Ar reikia iš naujo sutikti su taisyklėmis. */
+export const oldTerms = u => u.terms_version !== null && u.terms_version !== TERMS_VERSION;
 /** Skelbti, pirkti ir rašyti gali tik patvirtinę el. paštą. */
 export const verified = (req, res, next) =>
   next(
     !req.user
       ? new HttpError(401, 'Prisijunkite, kad galėtumėte tęsti.')
       : req.user.email_verified_at
-        ? undefined
+        ? oldTerms(req.user)
+          ? new HttpError(403, 'Pasikeitė taisyklės. Perskaitykite jas ir patvirtinkite, kad sutinkate.')
+          : undefined
         : new HttpError(403, 'Pirmiausia patvirtinkite el. paštą: nuorodą rasite savo laiškuose.'),
   );
 export const admin = (req, res, next) =>
@@ -143,7 +148,7 @@ export async function mailUser(c, userId, body, link) {
   const {
     rows: [u],
   } = await c.query(
-    `SELECT id, name, email FROM users WHERE id=$1 AND status='active' AND email_notify AND email_verified_at IS NOT NULL`,
+    `SELECT id, name, email FROM users WHERE id=$1 AND status='active' AND email_notify AND email_verified_at IS NOT NULL AND email_bad_at IS NULL`,
     [userId],
   );
   if (u)

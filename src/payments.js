@@ -298,10 +298,33 @@ export const processPayments = async () => {
 export async function courierWebhook(raw, headers) {
   const e = courier?.parseWebhook(raw, headers);
   if (!e || !['in_transit', 'delivered'].includes(e.status)) throw new HttpError(400, 'Netinkamas parašas.');
+  await courierEvent(e);
+}
+/** Kurjeriui, kuris pats nepraneša: kas valandą paklausiame, kur siunta. */
+export async function trackShipments(provider = courier) {
+  if (!provider?.track) return 0;
+  const { rows } = await q(
+    `UPDATE shipments SET checked_at=now() WHERE order_id IN (SELECT s.order_id FROM shipments s JOIN orders o ON o.id=s.order_id WHERE s.provider=$1 AND s.status<>'delivered' AND o.status IN ('accepted','shipped')
+      AND (s.checked_at IS NULL OR s.checked_at < now() - interval '55 minutes') ORDER BY s.checked_at NULLS FIRST LIMIT 500) RETURNING provider_ref, status`,
+    [provider.name],
+  );
+  let n = 0;
+  for (const s of rows)
+    try {
+      const status = await provider.track(s.provider_ref);
+      if (status === s.status || !['in_transit', 'delivered'].includes(status)) continue;
+      await courierEvent({ id: `track-${s.provider_ref}-${status}`, ref: s.provider_ref, status }, provider);
+      n++;
+    } catch (e) {
+      console.error(`Siunta ${s.provider_ref}:`, e.message);
+    }
+  return n;
+}
+async function courierEvent(e, by = courier) {
   await tx(async c => {
     const {
       rows: [k],
-    } = await c.query('SELECT order_id FROM shipments WHERE provider=$1 AND provider_ref=$2', [courier.name, e.ref]);
+    } = await c.query('SELECT order_id FROM shipments WHERE provider=$1 AND provider_ref=$2', [by.name, e.ref]);
     if (!k) throw new HttpError(404, 'Siunta nerasta.');
     const { order: o } = await lockOrder(c, k.order_id),
       {
@@ -309,10 +332,7 @@ export async function courierWebhook(raw, headers) {
       } = await c.query('SELECT * FROM shipments WHERE order_id=$1 FOR UPDATE', [k.order_id]);
     if (
       !(
-        await c.query('INSERT INTO webhook_events (provider, event_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [
-          'courier-' + courier.name,
-          e.id,
-        ])
+        await c.query('INSERT INTO webhook_events (provider, event_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', ['courier-' + by.name, e.id])
       ).rowCount
     )
       return;

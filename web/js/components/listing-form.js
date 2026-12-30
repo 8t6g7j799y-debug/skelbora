@@ -1,7 +1,7 @@
 // Skelbimo forma, kurios laukai priklauso nuo kategorijos.
 import { icon } from '../art.js';
 import { esc, opts } from '../format.js';
-import { CATEGORIES, CONDITIONS, CONFIRM, DELIVERY, MAX_IMAGES, SUBS, attrsFor, isContact } from '../shared.js';
+import { CATEGORIES, CONDITIONS, CONFIRM, DELIVERY, MAX_IMAGES, PARCELS, SUBS, attrsFor, isContact } from '../shared.js';
 import { state } from '../state.js';
 import { act, field } from '../ui.js';
 
@@ -39,7 +39,7 @@ export const dynFields = l => {
             )
             .join(
               '',
-            )}</fieldset><label class="ck"><input type="checkbox" name="allowOffers"${l.allowOffers !== false ? ' checked' : ''}><span>Pirkėjai gali siūlyti savo kainą</span></label>`
+            )}<label>Siuntos dydis <small>Jei siųsite. Nuo jo priklauso siuntimo kaina pirkėjui</small><select name="parcel" id="f-parcel">${opts(PARCELS, l.parcel ?? 'm')}</select></label></fieldset><label class="ck"><input type="checkbox" name="allowOffers"${l.allowOffers !== false ? ' checked' : ''}><span>Pirkėjai gali siūlyti savo kainą</span></label>`
     }
     ${CONFIRM[c] ? `<label class="ck"><input type="checkbox" name="confirm" required><span>${CONFIRM[c]}</span></label>` : ''}`;
 };
