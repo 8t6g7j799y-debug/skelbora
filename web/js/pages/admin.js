@@ -142,7 +142,7 @@ export default {
               ? `<h2>Mokesčių ataskaita (DAC7)</h2><p class="small mute">Pardavėjai, per metus pardavę bent 30 prekių arba už daugiau nei 2000 €. Praėjusių metų duomenys mokesčių inspekcijai teikiami iki sausio 31 d. Faile yra asmens kodai, todėl kiekvienas atsisiuntimas įrašomas į žurnalą.</p><div class="list">${tax
                   .map(
                     t =>
-                      `<div class="li plain case"><div><b>${t.year} m.</b> Pardavėjų: ${t.count}${t.count ? `, iš viso ${eur(t.cents)}` : ''}${t.missing.length ? `<p class="small"><b>Trūksta duomenų:</b> ${t.missing.map(m => go('pardavejas/' + m.id, esc(m.name))).join(', ')}</p>` : ''}</div>${taxFile(t)}</div>`,
+                      `<div class="li plain case"><div><b>${t.year} m.</b> Pardavėjų: ${t.count}${t.count ? `, iš viso ${eur(t.cents)}` : ''}${t.missing.length ? `<p class="small"><b>Trūksta duomenų:</b> ${t.missing.map(m => go('pardavejas/' + m.id, esc(m.name))).join(', ')}</p>` : ''}${taxFile(t)}</div></div>`,
                   )
                   .join('')}</div>`
               : ''
