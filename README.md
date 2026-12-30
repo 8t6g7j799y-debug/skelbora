@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-beta.2
+# SKELBORA 1.0.0-beta.3
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -152,7 +152,7 @@ Terminai: 60 min. apmokėti, 5 darbo dienos išsiųsti, 2 dienos (iš verslinink
 ## Ko dar nėra
 
 - Tikrų mokėjimų. „Stripe“ jungtis parašyta, bet su tikra jų paskyra neišbandyta. Dabar veikia bandomasis režimas, pinigai nejuda.
-- Tikrų kurjerių. Paštomatai, etiketės ir sekimas – bandomieji, kol nėra sutarties su kurjeriu.
+- Tikrų kurjerių. „Omniva“ jungtis parašyta, bet be sutarties neišbandyta (`docs/KURJERIS.md`). Dabar paštomatai, etiketės ir sekimas – bandomieji.
 - Teisininko parengtų taisyklių ir privatumo politikos. Dabartinis tekstas tik darbinis.
 - Nepriklausomo saugumo audito.
 - Bandymo su tikrais žmonėmis.

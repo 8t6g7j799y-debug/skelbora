@@ -260,7 +260,7 @@ test('nuotraukos žinutėse matomos tik pokalbio dalyviams', async () => {
   const m = (await d.s.get(`/conversations/${k.id}`)).messages.at(-1);
   assert.equal(m.image, true);
   const get = c => fetch(`${base}/messages/${m.id}/image`, { headers: { cookie: c?.cookie ?? '' } });
-  assert.equal((await get(d.s)).headers.get('content-type'), 'image/png');
+  assert.equal((await get(d.s)).headers.get('content-type'), 'image/jpeg');
   assert.equal((await get(x)).status, 404);
   assert.equal((await get()).status, 401);
   const f = readdirSync(dir + '-private')[0];

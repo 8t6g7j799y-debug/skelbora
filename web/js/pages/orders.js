@@ -124,7 +124,7 @@ export default {
         ? act('pay', `Apmokėti ${eur(o.priceCents + o.shippingCents + (o.protectionCents ?? 0))}`)
         : '',
       auto && !o.shipment ? act('shipment', 'Sukurti siuntą') : '',
-      o.shipment && o.side === 'seller' && !DEMO
+      o.shipment && o.side === 'seller' && live && !DEMO
         ? `<a class="b alt" href="/api/orders/${o.id}/label" target="_blank" rel="noopener">Atidaryti etiketę</a>`
         : '',
       ...(o.issue ?? []).map(a =>

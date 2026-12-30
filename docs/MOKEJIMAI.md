@@ -23,6 +23,8 @@ Pardavėjas gali parduoti ir neturėdamas sąskaitos. „Mano pinigai“ puslapy
 
 Tikroje svetainėje bandomieji raktai (`sk_test_`) nepriimami. Bandykite bandomojoje: `APP_ENV=staging` (žr. `deploy/DIEGIMAS.md`).
 
+Pralaimėjus banko ginčą, kai pardavėjui jau pervesta, nuostolis lieka platformai. Su `CHARGEBACK_RECOVERY=on` administratorius kiekvienu atveju gali nuspręsti sumą išskaičiuoti iš būsimų pardavėjo pervedimų. Pardavėjas gauna motyvą, skolą galima panaikinti. Įjunkite tik tada, kai tai leidžia teisininko patvirtintos taisyklės. Bandymas: „Stripe“ bandomoji kortelė su ginču po pervedimo.
+
 Kasdien `src/checks.js` palygina kiekvieną neseną mokėjimą su „Stripe“ (gauta, pervesta, grąžinta) ir balansą su tuo, kas priklauso žmonėms. Skirtumai rodomi administratoriui.
 
 ## Ką patikrinti su bandomąja paskyra

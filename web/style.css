@@ -1617,6 +1617,10 @@ summary {
 .opts label > :last-child {
   margin-left: auto;
 }
+.opts label span:only-of-type {
+  margin-right: auto;
+  text-align: left;
+}
 .sum {
   grid-template-columns: minmax(0, 1fr) auto;
 }

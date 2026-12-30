@@ -39,14 +39,18 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/admin/listings/:id/remove` | administratorius | Pašalinti skelbimą |
 | POST | `/admin/reports/:id` | administratorius | Išnagrinėti pranešimą |
 | POST | `/admin/orders/:id/resolve` | administratorius | Išspręsti ginčą |
+| POST | `/admin/payments/:id/recover` | administratorius | Pralaimėto banko ginčo sumą išskaičiuoti iš pardavėjo pervedimų |
+| POST | `/admin/adjustments/:id/cancel` | administratorius | Panaikinti pardavėjo skolą |
 | POST | `/admin/appeals/:id` | administratorius | Išnagrinėti apeliaciją |
 | POST | `/admin/feedback/:fid/done` | administratorius | Pastaba atlikta |
 | POST | `/admin/reviews/:id/hide` | administratorius | Paslėpti atsiliepimą |
 | POST | `/admin/support/:id` | administratorius | Atsakyti į pagalbos užklausą |
 | GET | `/admin/accounting/:month` | administratorius | Mėnesio pinigų suvestinė (MMMM-mm) |
+| GET | `/admin/invoices/:month/csv` | administratorius | Mėnesio sąskaitos faktūros (CSV) |
 | GET | `/admin/accounting/:month/csv` | administratorius | Mėnesio pinigų judėjimas buhalteriui (CSV) |
 | GET | `/admin/tax/:year` | administratorius | Mokesčių ataskaitos suvestinė |
 | GET | `/admin/tax/:year/csv` | administratorius | Mokesčių ataskaita (CSV), atsisiuntimas įrašomas į žurnalą |
+| GET | `/admin/tax/:year/xml` | administratorius | Metinė DAC7 ataskaita (XML) |
 | GET | `/admin/queue` | administratorius | Skelbimai, kuriuos sistema siūlo patikrinti |
 | POST | `/admin/listings/:id/approve` | administratorius | Skelbimas tinka: išimamas iš eilės |
 | GET | `/admin/photos` | administratorius | Dar neperžiūrėtos skelbimų nuotraukos |
@@ -63,7 +67,9 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | GET | `/lockers` | visi | Paštomatai |
 | POST | `/orders/:id/pay` | prisijungęs | Pradėti mokėjimą. Grąžina { url } |
 | POST | `/orders/:id/shipment` | prisijungęs | Sukurti siuntą |
+| POST | `/orders/:id/return-shipment` | prisijungęs | Pirkėjas sukuria grąžinimo siuntą į pardavėjo paštomatą |
 | GET | `/orders/:id/label` | prisijungęs | Siuntos etiketė (HTML) |
+| GET | `/invoices/:id` | prisijungęs | Pirkėjo sąskaita faktūra (HTML) |
 | GET | `/sandbox/payments/:id` | prisijungęs | Bandomasis mokėjimas (tik sandbox) |
 | POST | `/sandbox/payments/:id` | prisijungęs | Imituoti mokėjimo rezultatą (tik sandbox) |
 | POST | `/sandbox/shipments/:id` | prisijungęs | Imituoti kitą siuntos etapą (tik sandbox) |
@@ -93,7 +99,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | GET | `/listings` | visi | Paieška, filtrai, mano ir įsiminti skelbimai |
 | GET | `/listings/:id` | visi | Vienas skelbimas |
 | GET | `/listings/:id/similar` | visi | Panašūs skelbimai |
-| GET | `/listings/:id/phone` | prisijungęs | Pardavėjo telefonas |
+| GET | `/listings/:id/phone` | patvirtintas | Pardavėjo telefonas |
 | POST | `/listings` | patvirtintas | Įdėti skelbimą |
 | POST | `/listings/import` | patvirtintas | Įkelti iki 200 skelbimų iš lentelės |
 | PATCH | `/listings/:id` | prisijungęs | Redaguoti skelbimą |

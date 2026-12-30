@@ -1,6 +1,6 @@
 # Likę darbai iki paleidimo
 
-Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.2. Programavimo darbai, kuriems nereikia sutarčių, serverio ar pinigų, baigti.
+Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.3. Programavimo darbai, kuriems nereikia sutarčių, serverio ar pinigų, baigti.
 
 ## Ką turite padaryti jūs, eilės tvarka
 
@@ -19,11 +19,12 @@ Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.2. Programavimo darbai, kuriem
 | Darbas | Ko laukiama |
 |---|---|
 | „Stripe“ patikra ir pataisymai | Bandomosios paskyros |
-| Kurjerio jungtis: tikri paštomatai, etiketė, sekimas | Sutarties ir prieigos duomenų |
-| Mokesčių ataskaitos failas inspekcijos formatu | Registracijos ir formato aprašymo |
+| „Omniva“ jungties patikra (`docs/KURJERIS.md`) | Sutarties ir prieigos duomenų |
+| DAC7 failo patikra pagal VMI schemą (`docs/MOKESCIAI.md`) | VMI schemos ZIP failo |
+| Sąskaitų įjungimas (`docs/SASKAITOS.md`) | Buhalterio atsakymų |
 | Pirkimas už uždirbtus pinigus | „Stripe“ patikros ir teisininko atsakymo |
 | Pranešimų į tikrą telefoną patikra | Viešo HTTPS adreso |
 
 ## Kas padaryta
 
-Mokėjimų eiga ir „Stripe“ jungtis, pirkėjo apsauga, ginčai ir dalinis grąžinimas, derybos pokalbyje, krepšelis ir nuolaidos kelioms prekėms, parduotuvės, įkėlimas iš lentelės, atsiliepimai abiem pusėms, pranešimai telefone, administravimas, įtartinų skelbimų ir nuotraukų peržiūra, mokesčių duomenys (DAC7), duomenų saugojimo terminai, kontaktai ir pagalba, taisyklių versijos, siuntos dydžiai, kasdienis pinigų sutikrinimas, įspėjimai, išrašas buhalteriui, bandomoji svetainė, dviejų žingsnių prisijungimas, atsarginės kopijos, automatiškai išbandomas diegimas.
+Mokėjimų eiga ir „Stripe“ jungtis, pirkėjo apsauga, ginčai ir dalinis grąžinimas, derybos pokalbyje, krepšelis ir nuolaidos kelioms prekėms, parduotuvės, įkėlimas iš lentelės, atsiliepimai abiem pusėms, pranešimai telefone, administravimas, įtartinų skelbimų ir nuotraukų peržiūra, mokesčių duomenys (DAC7), duomenų saugojimo terminai, kontaktai ir pagalba, taisyklių versijos, siuntos dydžiai, kasdienis pinigų sutikrinimas, įspėjimai, išrašas buhalteriui, bandomoji svetainė, dingusios ir grįžtančios siuntos, grąžinimo etiketės, sąskaitos faktūros, užšifruotos kopijos kitoje vietoje, atnaujinimas su grįžimu, dviejų žingsnių prisijungimas, atsarginės kopijos, automatiškai išbandomas diegimas.

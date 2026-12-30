@@ -141,6 +141,36 @@ Sekamos parduotuvės.
 | shop_id | uuid | ne | shops |
 | checked_at | timestamp with time zone | ne |  |
 
+## invoice_counters
+
+Paskutinis sąskaitos numeris pagal seriją.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| series | text | ne |  |
+| last | integer | ne |  |
+
+## invoices
+
+Išrašytos sąskaitos faktūros, nekeičiamos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| series | text | ne |  |
+| number | integer | ne |  |
+| kind | text | ne |  |
+| order_id | uuid | ne | orders |
+| credits | uuid | taip | invoices |
+| issued_at | timestamp with time zone | ne |  |
+| seller | jsonb | ne |  |
+| buyer_name | text | ne |  |
+| lines | jsonb | ne |  |
+| vat_rate | numeric | ne |  |
+| net_cents | integer | ne |  |
+| vat_cents | integer | ne |  |
+| total_cents | integer | ne |  |
+
 ## listing_images
 
 Skelbimų nuotraukos.
@@ -318,6 +348,10 @@ Užsakymai ir jų terminai.
 | partial_state | text | taip |  |
 | parcel | text | taip |  |
 | phone | text | ne |  |
+| claim | text | taip |  |
+| late_told | boolean | ne |  |
+| return_locker | text | taip |  |
+| return_by | timestamp with time zone | taip |  |
 
 ## payments
 
@@ -346,6 +380,8 @@ Mokėjimai, pervedimai ir grąžinimai.
 | part_refunded | boolean | ne |  |
 | checked_at | timestamp with time zone | taip |  |
 | mismatch | text | ne |  |
+| return_cents | integer | ne |  |
+| withheld_cents | integer | taip |  |
 
 ## payout_accounts
 
@@ -421,6 +457,23 @@ Pranešimai apie pažeidimus.
 | resolution | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
 
+## return_shipments
+
+Grąžinimo siuntos.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| order_id | uuid | ne | orders |
+| provider | text | ne |  |
+| provider_ref | text | ne |  |
+| carrier | text | ne |  |
+| tracking | text | ne |  |
+| cost_cents | integer | ne |  |
+| status | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| updated_at | timestamp with time zone | ne |  |
+| checked_at | timestamp with time zone | taip |  |
+
 ## reviews
 
 Atsiliepimai.
@@ -460,6 +513,26 @@ Pritaikytos migracijos.
 | name | text | ne |  |
 | sha256 | text | ne |  |
 | applied_at | timestamp with time zone | ne |  |
+
+## seller_adjustments
+
+Kompensacijos ir skolos pardavėjams.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| seller_id | uuid | ne | users |
+| order_id | uuid | ne | orders |
+| kind | text | ne |  |
+| cents | integer | ne |  |
+| left_cents | integer | ne |  |
+| status | text | ne |  |
+| reason | text | ne |  |
+| attempts | integer | ne |  |
+| next_at | timestamp with time zone | ne |  |
+| last_error | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| done_at | timestamp with time zone | taip |  |
 
 ## sessions
 

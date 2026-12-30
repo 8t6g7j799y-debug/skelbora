@@ -12,7 +12,8 @@ Senus duomenis programa ištrina pati, kas 6 valandas. Terminai surašyti `src/r
 | Nepatvirtintos paskyros | 30 dienų | |
 | Išnagrinėti pranešimai apie pažeidimus | 2 metai | |
 | Atsakyti pagalbos klausimai | 2 metai nuo atsakymo | |
+| Sąskaitos faktūros | Netrinama | Reikia apskaitai, terminą turi nustatyti buhalteris |
 | Mokesčių duomenys | 10 metų po paskyros uždarymo | Tik jei pasiekta DAC7 riba, kitaip ištrinama iškart |
 | Užsakymai ir mokėjimai | Netrinama | Reikia apskaitai, terminą turi nustatyti buhalteris |
 
-Atsarginėse kopijose ištrinti duomenys išlieka iki 14 dienų (`KEEP_DAYS`).
+Atsarginėse kopijose serveryje ištrinti duomenys išlieka iki 14 dienų (`KEEP_DAYS`), užšifruotose kopijose kitoje vietoje – iki 30 dienų (`OFFSITE_DAYS`).

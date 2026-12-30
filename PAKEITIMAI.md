@@ -1,5 +1,17 @@
 # Pakeitimai
 
+## 1.0.0-beta.3 (2026-12-30)
+
+- **Dingusios ir sugadintos siuntos.** Pirkėjas pasirenka, kas nutiko, sprendžia administratorius. Jis gali atlyginti abiem pusėms, tada nuostolį padengia platforma. Neatsiimta siunta grįžta pardavėjui, o pirkėjui grąžinami pinigai.
+- **Grąžinimo siunta.** Pardavėjas pasirenka paštomatą, pirkėjas gauna etiketę, siuntimo kaina atimama iš grąžinamos sumos. Gavęs prekę pardavėjas turi 2 dienas ją patikrinti.
+- **„Omniva“ jungtis** pagal viešą aprašymą. Su tikra sutartimi dar neišbandyta.
+- **Sąskaitos faktūros** už pirkėjo apsaugą ir kreditinės. Išjungtos, kol nepatvirtins buhalteris.
+- **DAC7 ataskaita XML formatu.** Pagal VMI schemą dar nepatikrinta.
+- **Pralaimėti banko ginčai.** Administratorius gali sumą išskaičiuoti iš pardavėjo pervedimų. Išjungta, kol nepatvirtins teisininkas.
+- **Kopijos** daromos pačios kasnakt, užšifruojamos ir siunčiamos į kitą vietą. Nutrūkus kopijoms įspėjama.
+- **Atnaujinimas viena komanda** (`scripts/update.sh`), o nepavykus grąžinama ankstesnė versija su duomenimis.
+- **Saugumo peržiūra.** Iš nuotraukų šalinamos vietos koordinatės. Vardas nebegali turėti nuorodų, kad mūsų laiškais nebūtų siunčiama reklama. Neapmokėto pirkimo adreso pardavėjas nemato ir atsisiuntęs savo duomenis. Telefonus mato tik patvirtinę el. paštą.
+
 ## 1.0.0-beta.2 (2026-12-30)
 
 - **Kontaktai ir pagalba.** Įmonės duomenys įrašomi `.env` faile ir rodomi poraštėje bei atskirame puslapyje. Pagalbos klausimą gali siųsti ir neprisijungęs, administratorius atsako iš „Darbai“.

@@ -118,6 +118,7 @@ globalThis.SKELBORA_DEMO = (() => {
     payments: { test: true },
     courier: {
       test: true,
+      sandbox: true,
       carrier: 'Bandomasis kurjeris',
       prices: { locker: { s: 200, m: 250, l: 350 }, courier: { s: 400, m: 450, l: 550, xl: 900 } },
     },
@@ -135,6 +136,7 @@ globalThis.SKELBORA_DEMO = (() => {
     if (['cancelled', 'resolved_buyer'].includes(to)) {
       if (p.status === 'paid') {
         p.status = 'refunded';
+        p.returnCents = o.returnState && o.returnShipment ? o.returnShipment.costCents : 0;
         sys(o, 'refunded');
         note(o.buyerId, `Pinigai grąžinti: ${o.title}`, 'uzsakymas/' + o.id);
       } else if (p.status === 'created') p.status = 'failed';
@@ -161,9 +163,9 @@ globalThis.SKELBORA_DEMO = (() => {
         : o.status === 'accepted' && o.delivery !== 'pickup' && !unpaid(o)
           ? 'ship'
           : o.status === 'disputed' && o.payRequired
-            ? o.returnState === 'sent'
+            ? o.returnState === 'sent' || o.claim === 'returned'
               ? 'returned'
-              : !o.returnState && o.partialState !== 'offered'
+              : !o.claim && !o.returnState && o.partialState !== 'offered'
                 ? 'solve'
                 : null
             : null
@@ -294,6 +296,10 @@ globalThis.SKELBORA_DEMO = (() => {
           closeP(l, `Parduota kitam pirkėjui: ${l.title}`, o);
         }
     ev(o, nextStatus(a), detail);
+    if (a === 'dispute' && ['lost', 'damaged'].includes(b.kind)) {
+      o.claim = b.kind;
+      sys(o, 'claim_' + b.kind);
+    }
     settle(o, o.status);
     note(side === 'buyer' ? o.sellerId : o.buyerId, `${ORDER_STATUS[o.status]}: ${o.title}`, 'uzsakymas/' + o.id);
   }
@@ -1190,12 +1196,48 @@ globalThis.SKELBORA_DEMO = (() => {
     ],
     [
       'POST',
-      /^\/sandbox\/shipments\/(\w+)$/,
+      /^\/orders\/(\w+)\/return-shipment$/,
       id => {
+        const o = Or(id);
+        o.returnShipment = { status: 'created', carrier: F.courier.carrier, tracking: 'TEST' + String(1000 + ++seq), costCents: 250 };
+        sys(o, 'return_label', cur);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/sandbox\/shipments\/(\w+)$/,
+      (id, b) => {
         const o = Or(id),
-          s = o.shipment;
+          s = b.back ? o.returnShipment : o.shipment;
+        if (b.returning) {
+          ev(o, 'disputed', 'Kurjeris praneša, kad siunta neatsiimta ir grįžta siuntėjui.', '');
+          o.disputeReason = 'Siunta neatsiimta ir grįžta siuntėjui.';
+          o.claim = 'returned';
+          sys(o, 'claim_returned');
+          note(o.sellerId, `Siunta grįžta jums: ${o.title}`, 'uzsakymas/' + id);
+          return {};
+        }
+        if (b.back) {
+          s.status = s.status === 'created' ? 'in_transit' : 'delivered';
+          if (o.returnState === 'requested') {
+            o.returnState = 'sent';
+            sys(o, 'return_sent');
+          }
+          if (s.status === 'delivered') {
+            o.returnBy = ago(-48);
+            sys(o, 'return_delivered');
+            note(o.sellerId, `Grąžinta prekė pristatyta: ${o.title}`, 'uzsakymas/' + id);
+          }
+          return {};
+        }
         s.status = s.status === 'created' ? 'in_transit' : 'delivered';
         sys(o, s.status);
+        if (s.status === 'delivered' && o.claim === 'lost') {
+          o.claim = null;
+          o.status = 'shipped';
+          sys(o, 'claim_found');
+        }
         if (s.status === 'delivered')
           ((o.completeBy = ago(o.sellerType === 'private' ? -48 : -14 * 24)),
             note(o.buyerId, `Siunta pristatyta: ${o.title}`, 'uzsakymas/' + id));
@@ -1284,6 +1326,16 @@ globalThis.SKELBORA_DEMO = (() => {
                 ? { open: true, until: got ? new Date(Date.parse(got.createdAt) + 15 * 864e5).toISOString() : null }
                 : null,
             unpaid: o.unpaid,
+            claim: o.claim ?? null,
+            // Demonstracijoje apie dingusią siuntą pranešti galima iškart, tikroje svetainėje – po 7 dienų.
+            lostFrom:
+              v.side === 'buyer' && o.status === 'shipped' && o.payRequired && o.shipment?.status !== 'delivered' ? o.updatedAt : null,
+            returnShipment: o.returnShipment ?? null,
+            returnTo: LOCK.find(x => x.id === o.returnLocker)?.name,
+            returnPrice: o.returnLocker && !o.returnShipment ? 250 : null,
+            canReturnLocker: v.side === 'seller',
+            compensation: v.side === 'seller' ? (o.compensation ?? null) : null,
+            invoices: [],
             autoShip: !!o.payRequired,
             shippingCents: o.shippingCents,
             issue: issueActions({ ...o, single: o.items.length === 1 }, v.side),
@@ -1291,6 +1343,7 @@ globalThis.SKELBORA_DEMO = (() => {
               status: o.payment.status,
               amountCents: o.payment.amountCents,
               refundCents: o.payment.refundCents,
+              returnCents: o.payment.returnCents,
               ...(v.side === 'seller' && { feeCents: 0, payoutCents: sellerGets(o) }),
             },
             address: v.side === 'seller' && !deal ? '' : o.address,
@@ -1350,16 +1403,24 @@ globalThis.SKELBORA_DEMO = (() => {
         if (a === 'ask_return') {
           o.partialState = null;
           o.returnState = 'requested';
+          o.returnLocker = b.lockerId ?? null;
           sys(o, 'return_requested', cur);
           note(other, `Pardavėjas prašo grąžinti prekę: ${o.title}`, 'uzsakymas/' + id);
           return {};
         }
         if (a === 'return_sent') {
-          const s = cleanShipping(b);
+          const s = o.returnShipment ?? cleanShipping(b);
           o.returnState = 'sent';
           sys(o, 'return_sent', cur);
           o.events.at(-1).detail = `${s.carrier}, ${s.tracking}`;
           note(other, `Prekė išsiųsta atgal: ${o.title}`, 'uzsakymas/' + id);
+          return {};
+        }
+        if (a === 'return_bad') {
+          o.returnState = 'contested';
+          o.returnBy = null;
+          sys(o, 'return_contested', cur);
+          o.events.at(-1).detail = text(b.reason, 'Paaiškinimas', 10, 1000);
           return {};
         }
         for (const i of o.items) {
@@ -1536,7 +1597,7 @@ globalThis.SKELBORA_DEMO = (() => {
           order: { ...o, reason: o.disputeReason },
           buyer: side(o.buyerId),
           seller: side(o.sellerId),
-          payment: o.payment && { status: o.payment.status, amountCents: o.payment.amountCents },
+          payment: o.payment && { status: o.payment.status, amountCents: o.payment.amountCents, payoutCents: sellerGets(o) },
           events: o.events.map(e => ({ ...e, actor: e.by ? U(e.by).name : 'SKELBORA' })),
           photos: Li(o.listingId).images.map(i => i.url),
           messages: (c?.messages ?? []).map(m => ({ ...m, image: !!m.url, fromBuyer: m.from === o.buyerId })),
@@ -1666,14 +1727,24 @@ globalThis.SKELBORA_DEMO = (() => {
       /^\/admin\/orders\/(\w+)\/resolve$/,
       (id, b) => {
         const o = Or(id);
-        audit(b.winner === 'buyer' ? 'Ginčas: pirkėjo naudai' : 'Ginčas: pardavėjo naudai', o.title, b.reason);
-        ev(o, b.winner === 'buyer' ? 'resolved_buyer' : 'completed', b.reason);
+        const both = b.winner === 'both',
+          back = b.winner === 'buyer' && !['lost', 'damaged'].includes(o.claim);
+        audit(
+          both ? 'Siunta: nuostolį dengia platforma' : b.winner === 'buyer' ? 'Ginčas: pirkėjo naudai' : 'Ginčas: pardavėjo naudai',
+          o.title,
+          b.reason,
+        );
+        ev(o, b.winner === 'seller' ? 'completed' : 'resolved_buyer', b.reason, '');
+        if (both) {
+          o.compensation = { cents: sellerGets(o), status: 'done' };
+          sys(o, 'compensated');
+        }
         settle(o, o.status);
         for (const i of o.items) {
           const l = Li(i.listingId);
           if (!l.stock) {
-            l.status = b.winner === 'buyer' ? 'hidden' : 'sold';
-            if (b.winner === 'buyer') l.stock = i.quantity;
+            l.status = back ? 'hidden' : 'sold';
+            if (back) l.stock = i.quantity;
           }
         }
         [o.buyerId, o.sellerId].forEach(u => note(u, `Ginčas išspręstas: ${o.title}`, 'uzsakymas/' + id));

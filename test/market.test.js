@@ -665,9 +665,8 @@ test('sumažintos nuotraukos: sąraše mažoji, skelbime pilna, trinant dingsta 
   const meta = await sharp(path.join(dir, path.basename(small))).metadata();
   assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 747, 560]);
   assert.ok(statSync(path.join(dir, path.basename(small))).size * 3 < big.length);
-  // Sugadinta nuotrauka priimama, tik sąraše rodoma ji pati.
   const broken = await send(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 7)]));
-  assert.equal(broken.status, 201);
+  assert.equal(broken.status, 400, 'sugadinta nuotrauka nepriimama');
   // Senesnės nuotraukos sumažinamos vėliau, dingęs failas netrukdo.
   await q('UPDATE listing_images SET thumb=NULL');
   await makeMissingThumbs();

@@ -154,7 +154,7 @@ test('nuotraukos: tikrinamas turinys, kiekis, ištrinamas failas', async () => {
   const rest = await Promise.all(Array.from({ length: 9 }, () => s.req('POST', `/listings/${id}/images`, png, 'image/png')));
   assert.equal(rest.filter(r => r.status === 201).length, 7, 'riba 8 galioja ir keliant vienu metu');
   assert.equal((await s.req('DELETE', `/listings/${id}/images/${im.id}`)).status, 200);
-  assert.equal(readdirSync(dir).length, n0 + 7);
+  assert.equal(readdirSync(dir).length, n0 + 14, 'septynios nuotraukos ir jų mažosios kopijos');
 });
 test('pilnas pirkimas: užklausa → priimta → išsiųsta → gauta → atsiliepimas', async () => {
   const s = await user('Pardavėja'),
@@ -536,7 +536,8 @@ test('pagrindinė nuotrauka', async () => {
   const two = await s.req('POST', `/listings/${id}/images`, png, 'image/png');
   assert.equal((await s.req('PUT', `/listings/${id}/images/${two.id}/main`)).status, 200);
   assert.equal((await s.get(`/listings/${id}`)).listing.images[0].id, two.id);
-  assert.equal((await s.get('/listings?mine=1')).items[0].image, two.url);
+  const { thumb } = (await q('SELECT thumb FROM listing_images WHERE id=$1', [two.id])).rows[0];
+  assert.equal((await s.get('/listings?mine=1')).items[0].image, '/uploads/' + thumb);
 });
 test('recenzija: slaptažodžio keitimas nutraukia svetimą el. pašto keitimą; 2FA atjungia kitus įrenginius', async () => {
   const { codeAt, stepNow } = await import('../src/totp.js'),
