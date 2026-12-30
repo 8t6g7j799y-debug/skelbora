@@ -71,7 +71,7 @@ export async function checkHealth() {
     {
       rows: [p],
     } = await q(
-      `SELECT count(*)::int AS n FROM payments WHERE status IN ('release_pending','refund_pending') AND attempts >= 5 AND last_error<>''`,
+      `SELECT ((SELECT count(*) FROM payments WHERE status IN ('release_pending','refund_pending') AND attempts >= 5 AND last_error<>'') + (SELECT count(*) FROM payouts WHERE status='new' AND attempts >= 5))::int AS n`,
     ),
     disk = await statfs(UPLOAD_DIR).then(
       d => d.bavail / d.blocks,

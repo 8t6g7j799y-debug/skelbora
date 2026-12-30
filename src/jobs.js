@@ -7,6 +7,7 @@ import { lockOrder, autoFinish, takeBack, event } from './routes/orders.js';
 import { filters } from './search.js';
 import { checkTax } from './tax.js';
 import { checkHealth, reconcile } from './checks.js';
+import { checkPayouts, payOld } from './wallet.js';
 import { cleanOld } from './retention.js';
 import { issueInvoices } from './invoices.js';
 /** Retiems darbams: vykdo ne dažniau kaip kas nurodytą valandų skaičių. */
@@ -144,6 +145,8 @@ export function startJobs(minutes = 5) {
   const all = [
     checkDeadlines,
     checkPayoutAccounts,
+    () => checkPayouts(),
+    every(24, payOld),
     makeMissingThumbs,
     async () => {
       while (await expireListings());

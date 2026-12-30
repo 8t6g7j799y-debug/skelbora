@@ -21,6 +21,8 @@ import {
   oldTerms,
 } from '../lib.js';
 import { taxProfile, totals, thisYear, over } from '../tax.js';
+import { MIN_PAYOUT, hasWallet, wallet } from '../wallet.js';
+import { payments } from '../providers/index.js';
 import { checkCode } from '../totp.js';
 import { sendLink, useToken } from '../mail.js';
 import { removeFiles, PRIVATE_DIR } from '../files.js';
@@ -233,6 +235,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     invoices: await all(
       'SELECT i.series, i.number, i.kind, i.lines, i.total_cents, i.issued_at FROM invoices i JOIN orders o ON o.id=i.order_id WHERE o.buyer_id=$1',
     ),
+    payouts: await all('SELECT cents, auto, status, created_at FROM payouts WHERE user_id=$1'),
     adjustments: await all('SELECT kind, cents, left_cents, status, reason, created_at FROM seller_adjustments WHERE seller_id=$1'),
     supportTickets: await all('SELECT topic, body, reply, created_at FROM support_tickets WHERE user_id=$1'),
     taxData: await taxProfile(req.user.id),
@@ -260,6 +263,10 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
     );
     const debts = await c.query(`SELECT 1 FROM seller_adjustments WHERE seller_id=$1 AND status='open' LIMIT 1`, [id]);
     if (debts.rowCount) throw new HttpError(409, 'Dar neužbaigti atsiskaitymai dėl siuntų arba banko ginčų. Žr. „Mano pinigai“.');
+    const left = hasWallet(payments) ? (await wallet(c, id)).cents : 0;
+    if (left >= MIN_PAYOUT) throw new HttpError(409, 'Balanse dar yra pinigų. Pirmiausia juos išsimokėkite puslapyje „Mano pinigai“.');
+    if ((await c.query(`SELECT 1 FROM payouts WHERE user_id=$1 AND status IN ('new','sent') LIMIT 1`, [id])).rowCount)
+      throw new HttpError(409, 'Išmoka dar keliauja į jūsų banką. Uždarykite paskyrą, kai ji bus gauta.');
     if (waits.rowCount) throw new HttpError(409, 'Dar neužbaigti jūsų pinigų pervedimai. Uždarykite paskyrą, kai jie pasieks sąskaitą.');
     // Ribą pasiekusio pardavėjo duomenis įstatymas įpareigoja saugoti ir uždarius paskyrą (žr. src/retention.js).
     if (!keepTax) await c.query('DELETE FROM tax_profiles WHERE user_id=$1', [id]);

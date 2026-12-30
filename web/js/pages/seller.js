@@ -19,6 +19,24 @@ const mineRow = l => {
   }${l.status === 'sold' ? go('ikelti?kaip=' + l.id, 'Įdėti panašų', 'b alt sm') : ''}</div></div></div>`;
 };
 
+const PAYOUT = { new: 'Ruošiama', sent: 'Išsiųsta į banką', paid: 'Išmokėta', failed: 'Bankas nepriėmė, pinigai grįžo į balansą' };
+/** Balansas: pinigai jau pardavėjo, į banką išmokami jam paprašius. */
+const purse = (d, z) => {
+  const w = d.wallet;
+  if (!w) return '';
+  const busy = w.payouts.some(p => p.status === 'new'),
+    ready = !d.account || d.account.ready;
+  return `${
+    w.cents >= w.min && ready && !d.taxBlocked && !busy
+      ? `<section class="buy stack"><div>${act('payout', `Išsimokėti ${z(w.cents)}`, 'b', `data-sum="${z(w.cents)}"`)}</div><p class="small mute">Išsimokėti galite bet kada, tai nemokama. Jei pinigai balanse guli ${w.days} dienų, išsiunčiame juos patys.</p></section>`
+      : busy
+        ? '<p>Išmoka ruošiama. Kai ją išsiųsime, gausite pranešimą.</p>'
+        : w.cents > 0 && w.cents < w.min
+          ? `<p class="small mute">Išsimokėti galima nuo ${z(w.min)}.</p>`
+          : ''
+  }${w.payouts.length ? `<details><summary>Išmokos į banką (${w.payouts.length})</summary><div class="list">${w.payouts.map(p => `<div class="li plain"><div>${PAYOUT[p.status]}<div class="small mute">${when(p.createdAt)}${p.auto ? ', automatiškai' : ''}</div></div><b>${z(p.cents)}</b></div>`).join('')}</div></details>` : ''}`;
+};
+
 export default {
   async mano(_, sp) {
     const now = Object.hasOwn(LISTING_STATUS, sp.get('status') ?? '') ? sp.get('status') : '',
@@ -63,10 +81,10 @@ export default {
       z = c => eur(c).replace('Atiduodu', '0 €');
     return () =>
       page(
-        `<h1>Mano pinigai</h1>${d.taxBlocked ? `<p class="warn wide">${icon('bell')}<span><b>Pervedimai sustabdyti.</b> Kad gautumėte pinigus, ${go('mokesciai', 'pateikite mokesčių duomenis')}.</span></p>` : ''}${f.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : f.payments ? '' : '<p>Mokėjimas platformoje šiuo metu neveikia.</p>'}<div class="nums"><div><b>${z(d.held)}</b>laikoma, kol pirkėjas patvirtins</div><div><b>${z(d.released)}</b>pervesta jums</div></div>${
+        `<h1>Mano pinigai</h1>${d.taxBlocked ? `<p class="warn wide">${icon('bell')}<span><b>Pervedimai sustabdyti.</b> Kad gautumėte pinigus, ${go('mokesciai', 'pateikite mokesčių duomenis')}.</span></p>` : ''}${f.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : f.payments ? '' : '<p>Mokėjimas platformoje šiuo metu neveikia.</p>'}<div class="nums"><div><b>${z(d.held)}</b>laikoma, kol pirkėjas patvirtins</div>${d.wallet ? `<div><b>${z(d.wallet.cents)}</b>jūsų balanse</div>` : `<div><b>${z(d.released)}</b>pervesta jums</div>`}</div>${purse(d, z)}${
           d.account
             ? d.account.ready
-              ? '<p><span class="tag ok">Sąskaita patvirtinta</span> Pinigai pervedami automatiškai.</p>'
+              ? `<p><span class="tag ok">Sąskaita patvirtinta</span>${d.wallet ? '' : ' Pinigai pervedami automatiškai.'}</p>`
               : `<section class="buy stack"><h2>${d.account.started ? 'Užbaikite sąskaitos patvirtinimą' : 'Kur pervesti pinigus?'}</h2><p>${d.account.started ? 'Mokėjimų partneris dar tikrina duomenis arba jų trūksta.' : 'Kad gautumėte pinigus, patvirtinkite tapatybę ir nurodykite banko sąskaitą. Tai reikia padaryti vieną kartą.'}</p><p class="small mute">Duomenis renka ir tikrina mokėjimų partneris „Stripe“. SKELBORA jūsų dokumentų ir banko sąskaitos nemato. Parduoti galite ir nepatvirtinę, pinigai palauks.</p><div>${act('payout-account', d.account.started ? 'Tęsti patvirtinimą' : 'Nurodyti sąskaitą')}</div></section>`
             : ''
         }

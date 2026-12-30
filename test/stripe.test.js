@@ -12,7 +12,7 @@ if (!url || !new URL(url).pathname.includes('test')) throw new Error('Reikia TES
 const root = mkdtempSync(path.join(tmpdir(), 'skelbora-')),
   HOOK = 'whsec_bandymui';
 
-const S = { calls: [], sessions: {}, transfers: [], refunds: [], accounts: {}, keys: new Map(), fail: null };
+const S = { calls: [], sessions: {}, transfers: [], refunds: [], payouts: [], accounts: {}, keys: new Map(), fail: null };
 let n = 0;
 const fake = http.createServer(async (req, res) => {
   let raw = '';
@@ -45,6 +45,26 @@ const fake = http.createServer(async (req, res) => {
   if (p.startsWith('/v1/payment_intents/')) {
     const s = Object.values(S.sessions).find(x => x.payment_intent === p.split('/').pop());
     return send(200, { id: s.payment_intent, latest_charge: 'ch_' + s.id, transfer_group: s.group, amount_received: s.amount });
+  }
+  if (p === '/v1/balance_settings') return send(200, {});
+  if (p.startsWith('/v1/payouts')) {
+    const acct = req.headers['stripe-account'];
+    if (p !== '/v1/payouts')
+      return send(
+        200,
+        S.payouts.find(x => x.id === p.split('/').pop() && x.acct === acct),
+      );
+    if (req.method === 'GET') return send(200, { data: S.payouts.filter(x => x.acct === acct) });
+    const o = {
+      id: 'po_' + id,
+      acct,
+      amount: +body.amount,
+      currency: body.currency,
+      metadata: { key: body['metadata[key]'] },
+      status: 'pending',
+    };
+    S.payouts.push(o);
+    return send(200, o);
   }
   if (p === '/v1/balance') {
     return send(200, {
@@ -332,4 +352,82 @@ test('kompensacija pervedama iš platformos balanso ir tik kartą', async () => 
   const t = S.transfers.at(-1);
   assert.deepEqual([t.amount, t.destination, t.source_transaction], [1234, 'acct_1', undefined]);
   await assert.rejects(stripe.transfer({ ...x, account: undefined }), /sąskaitos/);
+});
+
+test('Stripe: pinigai lieka pardavėjo balanse, kol jis paprašo išmokėti', async () => {
+  const W = await import('../src/wallet.js'),
+    d = await paid(),
+    ref = await activate(d.s);
+  await ship(d);
+  await d.act(d.b, 'confirm');
+  await d.s.get('/balance');
+  await P.processPayments();
+  const set = S.calls.filter(x => x.path === '/v1/balance_settings' && x.headers['stripe-account'] === ref);
+  assert.deepEqual([set.length, set[0].body['payments[payouts][schedule][interval]']], [1, 'manual']);
+  assert.ok(
+    S.calls.indexOf(set[0]) < S.calls.findIndex(x => x.path === '/v1/transfers' && x.body.destination === ref),
+    'pirma išjungiamos automatinės išmokos',
+  );
+  let w = (await d.s.get('/balance')).wallet;
+  assert.deepEqual([w.cents, w.payouts.length], [2000, 0]);
+  assert.equal((await d.s.del('/me', { password: 'slaptazodis-1' })).status, 409, 'su pinigais balanse paskyros neuždarysi');
+  const both = await Promise.all([d.s.post('/me/payout'), d.s.post('/me/payout')]);
+  assert.deepEqual(both.map(x => x.status).sort(), [200, 409], 'du paspaudimai – viena išmoka');
+  assert.equal((await d.s.get('/balance')).wallet.cents, 0);
+  // Išmoka įvyko, bet atsakymo negavome: kartojant antros nebūna.
+  const row = async () => (await q('SELECT * FROM payouts WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1', [d.s.id])).rows[0],
+    id = (await row()).id;
+  S.payouts.push({ id: 'po_senas', acct: ref, amount: 2000, metadata: { key: 'out-' + id }, status: 'pending' });
+  await Promise.all([P.processPayments(), P.processPayments()]);
+  assert.equal(S.payouts.filter(x => x.acct === ref).length, 1);
+  assert.deepEqual([(await row()).status, (await row()).provider_ref], ['sent', 'po_senas']);
+  // Bankas iš pradžių priėmė, bet vėliau grąžino.
+  const later = async status => {
+    S.payouts.find(x => x.id === 'po_senas').status = status;
+    await q(`UPDATE payouts SET checked_at=now() - interval '2 hours'`);
+    await W.checkPayouts();
+  };
+  await later('paid');
+  assert.equal((await row()).status, 'paid');
+  await later('failed');
+  assert.equal((await row()).status, 'failed');
+  w = (await d.s.get('/balance')).wallet;
+  assert.equal(w.cents, 2000, 'atmesta suma grįžta į balansą');
+  assert.ok((await d.s.get('/notifications')).items.some(x => /Bankas nepriėmė/.test(x.body)));
+  await later('failed');
+  assert.equal((await d.s.get('/balance')).wallet.cents, 2000);
+  // Pinigams gulint per ilgai, išmokama be prašymo.
+  assert.equal(await W.payOld(), 0);
+  await q(`UPDATE payments SET wallet_at=now() - interval '81 days' WHERE order_id=$1`, [d.id]);
+  await q(`UPDATE payouts SET created_at=now() - interval '82 days' WHERE user_id=$1`, [d.s.id]);
+  assert.equal(await W.payOld(), 1);
+  assert.equal(await W.payOld(), 0);
+  await P.processPayments();
+  assert.deepEqual([(await row()).auto, (await row()).status], [true, 'sent']);
+  assert.equal(S.payouts.at(-1).amount, 2000);
+  assert.equal((await d.s.post('/me/payout')).status, 409, 'tuščio balanso neišsimokėsi');
+});
+test('pelno ataskaita: iš pajamų atimami partnerių mokesčiai', async () => {
+  const { profit, costs } = await import('../src/profit.js'),
+    [y, m] = P.today().split('-').map(Number),
+    k = { ...costs(), monthCents: 1000, parcels: { s: 288, m: 380 } },
+    g = await profit(y, m, k),
+    paidOut = (
+      await q(
+        `SELECT count(*)::int AS n, sum(cents)::int AS cents, count(DISTINCT user_id)::int AS people FROM payouts WHERE status IN ('sent','paid') AND created_at > date_trunc('month', now() AT TIME ZONE 'Europe/Vilnius') AT TIME ZONE 'Europe/Vilnius'`,
+      )
+    ).rows[0];
+  assert.ok(g.sales >= 3 && g.refunded >= 2, JSON.stringify(g));
+  assert.equal(g.lines.accounts, -200 * paidOut.people);
+  assert.equal(g.lines.payouts, -Math.round(paidOut.cents * 0.0025 + 10 * paidOut.n));
+  assert.equal(g.lines.fee, g.sales * 170);
+  assert.equal(
+    g.total,
+    Object.values(g.lines).reduce((a, x) => a + x, 0),
+  );
+  assert.equal((await profit(y, m, { ...k, vat: 21 })).lines.fee, Math.round((g.sales * 170) / 1.21));
+  assert.equal((await profit(2020, 1, k)).total, -1000);
+  const admin = await user('admin');
+  assert.equal((await admin.get(`/admin/profit/${P.today().slice(0, 7)}`)).lines.courier, null, 'neįrašyta kurjerio kaina nelaikoma nuliu');
+  assert.equal((await admin.get('/admin/profit/2026-13')).status, 400);
 });

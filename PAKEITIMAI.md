@@ -1,5 +1,11 @@
 # Pakeitimai
 
+## 1.0.0-beta.5 (2026-12-30)
+
+- **Pardavėjo balansas.** Užbaigus užsakymą pinigai lieka pardavėjo balanse, o į banką išmokami jam paspaudus „Išsimokėti“. Taip platforma rečiau moka „Stripe“ mokestį už aktyvų pardavėją. Po 80 dienų išmokama be prašymo, banko atmesta suma grįžta į balansą. Seną tvarką grąžina `PAYOUT_MODE=auto`. Su tikra „Stripe“ paskyra nebandyta.
+- **Kiek lieka platformai.** Administratorius mato kiekvieno mėnesio pajamas, partnerių mokesčius ir likutį iš vieno pardavimo. Kurjerio kainas reikia įrašyti į `COST_PARCELS`.
+- **Pilnos taisyklės ir privatumo politika** svetainėje, vis dar pažymėtos „Darbinis projektas“. Naudotojų prašoma sutikti iš naujo.
+
 ## 1.0.0-beta.4 (2026-12-30)
 
 - **Pretenzijos kurjeriui.** Administratorius mato, kurių siuntų nuostolį padengė platforma, ir pažymi, ar pretenzija pateikta ir kiek kurjeris atlygino. Suma patenka į išrašą buhalteriui.

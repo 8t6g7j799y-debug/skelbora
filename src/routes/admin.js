@@ -3,6 +3,7 @@ import { q, tx } from '../db.js';
 import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, isUuid, uuidParam, notify } from '../lib.js';
 import { report, reportCsv, thisYear } from '../tax.js';
+import { profit } from '../profit.js';
 import { accounting, accountingCsv, lastReconcile } from '../checks.js';
 import { invoicing, invoiceTotals, invoicesCsv } from '../invoices.js';
 import { reportXml, taxFiles, decideTax } from '../dac7.js';
@@ -74,7 +75,11 @@ r.get('/admin/overview', async (req, res) => {
   const { rows: losses } = await q(
     `SELECT k.order_id AS id, k.loss_cents AS cents, k.status, k.got_cents AS "gotCents", k.note, coalesce(a.last_error,'') AS error, o.claim, o.title, o.shipping_carrier AS carrier, o.tracking_code AS tracking, s.name AS seller, k.created_at AS "createdAt", k.sent_at AS "sentAt" FROM courier_claims k JOIN orders o ON o.id=k.order_id JOIN users s ON s.id=o.seller_id LEFT JOIN seller_adjustments a ON a.order_id=o.id AND a.kind='parcel' ORDER BY k.status IN ('open','sent') DESC, k.created_at DESC LIMIT 50`,
   );
+  const { rows: payouts } = await q(
+    `SELECT p.id, p.cents, p.attempts, p.last_error AS error, u.name AS seller FROM payouts p JOIN users u ON u.id=p.user_id WHERE p.status='new' AND p.attempts > 1 ORDER BY p.created_at LIMIT 50`,
+  );
   res.json({
+    payouts,
     losses,
     recovery: RECOVERY,
     support,
@@ -363,6 +368,7 @@ r.get('/admin/accounting/:month', async (req, res) => {
   const { rows, ...sums } = await accounting(...monthOf(req.params.month));
   res.json({ ...sums, count: rows.length, invoices: invoicing ? await invoiceTotals(...monthOf(req.params.month)) : null });
 });
+r.get('/admin/profit/:month', async (req, res) => res.json(await profit(...monthOf(req.params.month))));
 r.get('/admin/invoices/:month/csv', async (req, res) => {
   const csv = await invoicesCsv(...monthOf(req.params.month));
   await audit({ query: q }, req, 'Atsisiųstas sąskaitų sąrašas', req.params.month, 'Mėnesio sąskaitos faktūros');

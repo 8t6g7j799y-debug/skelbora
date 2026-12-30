@@ -115,7 +115,7 @@ globalThis.SKELBORA_DEMO = (() => {
       });
   const F = {
     fee: { percent: 5, cents: 70 },
-    payments: { test: true },
+    payments: { test: true, wallet: true },
     courier: {
       test: true,
       sandbox: true,
@@ -126,6 +126,8 @@ globalThis.SKELBORA_DEMO = (() => {
   const LOCK = ['Vilnius', 'Kaunas', 'Klaipėda'].flatMap((city, i) =>
     [1, 2].map(n => ({ id: `T${i}${n}`, city, name: `${city}, bandomasis paštomatas Nr. ${n}` })),
   );
+  const payouts = [],
+    paidOut = () => payouts.filter(p => p.userId === cur).reduce((a, p) => a + p.cents, 0);
   const settle = (o, to) => {
     const p = o.payment;
     if (!p) return;
@@ -475,8 +477,20 @@ globalThis.SKELBORA_DEMO = (() => {
         return {
           held: sum('paid'),
           released: sum('released'),
+          wallet: { cents: sum('released') - paidOut(), min: 100, days: 80, payouts: payouts.filter(p => p.userId === cur) },
           items: x.map(o => ({ id: o.id, title: o.title, status: o.payment.status, payoutCents: sellerGets(o), updatedAt: o.updatedAt })),
         };
+      },
+    ],
+    [
+      'POST',
+      /^\/me\/payout$/,
+      () => {
+        const cents =
+          orders.filter(o => o.sellerId === cur && o.payment?.status === 'released').reduce((a, o) => a + sellerGets(o), 0) - paidOut();
+        if (cents < 100) err(409, 'Išsimokėti galima nuo 1,00 €.');
+        payouts.unshift({ id: 'i' + (payouts.length + 1), userId: cur, cents, status: 'paid', auto: false, createdAt: now() });
+        return { cents };
       },
     ],
     [

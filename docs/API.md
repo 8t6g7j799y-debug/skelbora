@@ -46,6 +46,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/admin/reviews/:id/hide` | administratorius | Paslėpti atsiliepimą |
 | POST | `/admin/support/:id` | administratorius | Atsakyti į pagalbos užklausą |
 | GET | `/admin/accounting/:month` | administratorius | Mėnesio pinigų suvestinė (MMMM-mm) |
+| GET | `/admin/profit/:month` | administratorius | Kiek platformai lieka iš mėnesio pardavimų (MMMM-mm) |
 | GET | `/admin/invoices/:month/csv` | administratorius | Mėnesio sąskaitos faktūros (CSV) |
 | GET | `/admin/accounting/:month/csv` | administratorius | Mėnesio pinigų judėjimas buhalteriui (CSV) |
 | GET | `/admin/tax/:year` | administratorius | Mokesčių ataskaitos suvestinė |
@@ -175,6 +176,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 |---|---|---|---|
 | POST | `/me/away` | prisijungęs | Atostogų režimas |
 | GET | `/balance` | prisijungęs | Pardavėjo pinigų suvestinė |
+| POST | `/me/payout` | patvirtintas | Išsimokėti visą balansą į banką |
 | POST | `/me/payout-account` | patvirtintas | Pardavėjo sąskaita pas mokėjimų partnerį. Grąžina { url } |
 | POST | `/me/bundle` | prisijungęs | Nuolaida perkant kelias prekes |
 | GET | `/me/tax` | prisijungęs | Metų pardavimai ir pateikti mokesčių duomenys (kodas paslėptas) |

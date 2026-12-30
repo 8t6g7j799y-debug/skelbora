@@ -184,6 +184,8 @@ test('ribą pasiekusiam pardavėjui: prašymas, du priminimai, pinigų sustabdym
   await checkTax(new Date(Date.UTC(Y + 1, 0, 4, 12)));
   assert.equal((await notes()).filter(x => /suvestinė/.test(x)).length, 1);
   // Uždarius paskyrą, įstatymo reikalaujami duomenys lieka.
+  assert.equal((await s.post('/me/payout')).cents, 250000);
+  await processPayments();
   assert.equal((await s.req('DELETE', '/me', { password: 'slaptazodis-1' })).status, 200);
   assert.equal((await q('SELECT 1 FROM tax_profiles WHERE user_id=$1', [s.id])).rowCount, 1);
 });

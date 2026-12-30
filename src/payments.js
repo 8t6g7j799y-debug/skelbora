@@ -5,6 +5,7 @@ import { payments, courier } from './providers/index.js';
 import { event, lockOrder } from './routes/orders.js';
 import { origin } from './mail.js';
 import { TAX_BLOCKED } from './tax.js';
+import { holdAccount, sendPayout } from './wallet.js';
 import { addWorkDays, LOST_DAYS } from '../web/js/shared.js';
 export const PAY_MINUTES = 60,
   SHIP_DAYS = 5,
@@ -240,6 +241,7 @@ export async function processNext(provider = payments) {
         ])
       ).rows[0]?.ref
     : undefined;
+  let kept = false; // pinigai lieka pardavėjo balanse, kol jis paprašys išmokėti
   const release = p.status === 'release_pending';
   let held = 0;
   try {
@@ -260,6 +262,8 @@ export async function processNext(provider = payments) {
     }
     if (release && provider.accounts && !account) return true; // pervedimas palauks sąskaitos
     if (release && (await q(`SELECT 1 FROM payments WHERE id=$1 AND ${TAX_BLOCKED}`, [p.id])).rowCount) return true; // palauks mokesčių duomenų
+    if (release)
+      kept = await holdAccount((await q('SELECT seller_id AS id FROM orders WHERE id=$1', [p.order_id])).rows[0].id, account, provider);
     if (release) held = await withhold(p.id);
     if (release)
       await provider.release({
@@ -277,11 +281,10 @@ export async function processNext(provider = payments) {
     return true;
   }
   await tx(async c => {
-    const { rowCount } = await c.query("UPDATE payments SET status=$2, last_error='', updated_at=now() WHERE id=$1 AND status=$3", [
-      p.id,
-      release ? 'released' : 'refunded',
-      p.status,
-    ]);
+    const { rowCount } = await c.query(
+      "UPDATE payments SET status=$2, last_error='', updated_at=now(), wallet_at=CASE WHEN $4 THEN now() END WHERE id=$1 AND status=$3",
+      [p.id, release ? 'released' : 'refunded', p.status, kept],
+    );
     if (!rowCount) return;
     const {
       rows: [o],
@@ -290,8 +293,8 @@ export async function processNext(provider = payments) {
     await notify(
       c,
       release ? o.seller_id : o.buyer_id,
-      `${release ? 'Pinigai pervesti pardavėjui' : 'Pinigai grąžinti'}: ${o.title}${held ? `. Išskaičiuota skola: ${euros(held)}` : ''}`,
-      `uzsakymas/${o.id}`,
+      `${release ? (kept ? 'Pinigai jau jūsų balanse' : 'Pinigai pervesti pardavėjui') : 'Pinigai grąžinti'}: ${o.title}${held ? `. Išskaičiuota skola: ${euros(held)}` : ''}`,
+      kept ? 'balansas' : `uzsakymas/${o.id}`,
     );
   });
   return true;
@@ -337,7 +340,9 @@ export async function payAdjustment(provider = payments) {
     [!!provider.accounts, provider.name],
   );
   if (!a) return false;
+  let kept = false;
   try {
+    kept = await holdAccount(a.seller_id, a.account, provider);
     await provider.transfer({ key: 'adj-' + a.id, cents: a.cents, currency: 'EUR', account: a.account });
   } catch (e) {
     console.error(`Kompensacija ${a.id}:`, e.message);
@@ -346,8 +351,8 @@ export async function payAdjustment(provider = payments) {
   }
   await tx(async c => {
     const { rowCount } = await c.query(
-      `UPDATE seller_adjustments SET status='done', left_cents=0, last_error='', done_at=now() WHERE id=$1 AND status='open'`,
-      [a.id],
+      `UPDATE seller_adjustments SET status='done', left_cents=0, last_error='', done_at=now(), wallet_at=CASE WHEN $2 THEN now() END WHERE id=$1 AND status='open'`,
+      [a.id, kept],
     );
     if (!rowCount) return;
     await event(c, a.order_id, null, 'compensated');
@@ -358,6 +363,7 @@ export async function payAdjustment(provider = payments) {
 export const processPayments = async () => {
   while (await processNext());
   while (await payAdjustment());
+  while (await sendPayout());
 };
 
 export async function courierWebhook(raw, headers) {

@@ -7,6 +7,7 @@ import { origin, LOCAL, localMail } from './mail.js';
 import { STAGING, company } from './company.js';
 import { features } from './providers/index.js';
 import { how, howSafe } from '../web/js/how.js';
+import { termsHtml } from '../web/js/terms.js';
 import { CATEGORIES, CONDITIONS, attrsFor, isContact } from '../web/js/shared.js';
 const r = Router(),
   html = await readFile(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -207,7 +208,14 @@ r.get('/kontaktai', (req, res) =>
     body: `<h1>Kontaktai ir pagalba</h1>${company ? `<p>${[company.name, company.code && 'įmonės kodas ' + company.code, company.vat && 'PVM kodas ' + company.vat, company.address, company.email].filter(Boolean).map(esc).join(', ')}</p>` : ''}`,
   }),
 );
-r.get('/taisykles', (req, res) => send(res, { title: 'Taisyklės ir privatumas – SKELBORA', path: 'taisykles' }));
+r.get('/taisykles', (req, res) =>
+  send(res, {
+    title: 'Taisyklės ir privatumas – SKELBORA',
+    desc: 'SKELBOROS naudojimosi taisyklės ir privatumo politika: pirkimas, grąžinimas, pinigai, duomenų saugojimas.',
+    path: 'taisykles',
+    body: `<h1>Taisyklės ir privatumas</h1>${termsHtml(features)}`,
+  }),
+);
 r.get('/pardavejas/:id', (req, res) => send(res, { title: 'Pardavėjas – SKELBORA', index: false })); // žmonių profilių paieškos sistemoms nesiūlome
 r.get(
   PRIVATE.flatMap(p => [`/${p}`, `/${p}/:id`]),

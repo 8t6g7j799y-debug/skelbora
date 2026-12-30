@@ -3,6 +3,7 @@ import { dropDraft } from '../components/draft.js';
 import { api } from '../api.js';
 import { drawPics } from '../components/listing-form.js';
 import { nav, render } from '../router.js';
+import { esc } from '../format.js';
 import { IMPORT_COLS } from '../shared.js';
 import { DEMO, state } from '../state.js';
 import { area, ask, toast } from '../ui.js';
@@ -11,6 +12,17 @@ export default {
   async 'payout-account'() {
     location.assign((await api('POST', '/me/payout-account', {})).url);
   },
+  payout: b =>
+    ask(
+      'Išsimokėti pinigus?',
+      `<p>Į jūsų banką bus išsiųsta <b>${esc(b.dataset.sum)}</b>, visa balanso suma. Dažniausiai pinigai ateina per kelias darbo dienas.</p>`,
+      'Išsimokėti',
+      async () => {
+        await api('POST', '/me/payout', {});
+        toast('Išmoka pradėta.');
+        render(true);
+      },
+    ),
   away(b) {
     const on = !!b.dataset.on,
       run = async () => {

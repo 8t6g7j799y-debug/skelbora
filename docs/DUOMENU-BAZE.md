@@ -397,6 +397,7 @@ Mokėjimai, pervedimai ir grąžinimai.
 | mismatch | text | ne |  |
 | return_cents | integer | ne |  |
 | withheld_cents | integer | taip |  |
+| wallet_at | timestamp with time zone | taip |  |
 
 ## payout_accounts
 
@@ -410,6 +411,27 @@ Pardavėjų sąskaitos pas mokėjimų partnerį.
 | ready | boolean | ne |  |
 | checked_at | timestamp with time zone | ne |  |
 | created_at | timestamp with time zone | ne |  |
+| held | boolean | ne |  |
+
+## payouts
+
+Pardavėjų išmokos iš balanso į banką.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| user_id | uuid | ne | users |
+| provider | text | ne |  |
+| cents | integer | ne |  |
+| auto | boolean | ne |  |
+| status | text | ne |  |
+| provider_ref | text | taip |  |
+| attempts | integer | ne |  |
+| next_at | timestamp with time zone | ne |  |
+| checked_at | timestamp with time zone | taip |  |
+| last_error | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| done_at | timestamp with time zone | taip |  |
 
 ## push_outbox
 
@@ -548,6 +570,7 @@ Kompensacijos ir skolos pardavėjams.
 | last_error | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
 | done_at | timestamp with time zone | taip |  |
+| wallet_at | timestamp with time zone | taip |  |
 
 ## sessions
 

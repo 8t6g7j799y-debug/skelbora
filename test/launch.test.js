@@ -271,3 +271,14 @@ test('stringantys laiškai ir pervedimai praneša apie save', async () => {
   assert.equal(await alarm('bandymas', 'Bandomasis įspėjimas'), true);
   assert.equal(await alarm('bandymas', 'Bandomasis įspėjimas'), false);
 });
+
+test('privatumo politikoje įrašyti terminai sutampa su tikrais, tekstas matomas ir be naršyklės programos', async () => {
+  const { KEEP } = await import('../src/retention.js'),
+    { KEEP_TEXT, terms } = await import('../web/js/terms.js');
+  assert.deepEqual(Object.fromEntries(Object.entries(KEEP_TEXT).map(([k, v]) => [k, v[2]])), KEEP);
+  const html = await (await fetch(base.replace('/api', '') + '/taisykles')).text();
+  for (const x of ['Naudojimosi taisyklės', 'Privatumo politika', 'vtis.lt', 'DAC7']) assert.ok(html.includes(x), x);
+  const all = JSON.stringify(terms({ company: { name: '<b>x</b>' }, fee: null }));
+  assert.ok(!all.includes('<b>x</b>') && !/undefined|null|NaN/.test(all));
+  assert.ok(!JSON.stringify(terms({ fee: null })).includes('pirkėjo apsaugą:'), 'be mokėjimų apsaugos nežadame');
+});

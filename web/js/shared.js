@@ -208,7 +208,7 @@ export const CLAIMS = { lost: 'Siunta dingo', damaged: 'Siunta sugadinta kelyje'
 export const LOST_DAYS = 7;
 export const REPORT_REASONS = ['Draudžiama prekė', 'Įtariama apgaulė', 'Klaidinanti informacija', 'Įžeidžiantis turinys', 'Kita'];
 /** Keičiant taisykles pakeiskite ir datą: visų naudotojų bus paprašyta sutikti iš naujo. */
-export const TERMS_VERSION = '2026-12-30';
+export const TERMS_VERSION = '2026-12-31';
 export const SUPPORT_TOPICS = ['Užsakymas arba siunta', 'Pinigai', 'Paskyra', 'Skelbimas', 'Asmens duomenys', 'Klaida svetainėje', 'Kita'];
 export const PARCELS = {
   s: 'Maža: knyga, drabužis',

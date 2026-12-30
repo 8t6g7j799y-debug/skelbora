@@ -2,6 +2,8 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { openPayoutAccount, refreshPayoutAccount } from '../payments.js';
+import { HOLD_DAYS, MIN_PAYOUT, askPayout, hasWallet, wallet } from '../wallet.js';
+import { payments } from '../providers/index.js';
 import { auth, bad, limit, verified } from '../lib.js';
 import { LIMIT, NONE, cleanTax, over, saveTax, taxProfile, thisYear, totals } from '../tax.js';
 import { COLS } from './listings.js';
@@ -38,7 +40,7 @@ r.post('/me/away', auth, limit(20, 60), async (req, res) => {
     }),
   );
 });
-/** Tik parodo pardavėjui, kas vyksta su jo pinigais. Jokių pervedimų čia neatliekama. */
+/** Pardavėjo pinigai: laikomi, balanse ir jau išmokėti. */
 r.get('/balance', auth, async (req, res) => {
   const {
     rows: [t],
@@ -56,14 +58,31 @@ r.get('/balance', auth, async (req, res) => {
     `SELECT a.kind, a.cents, a.left_cents AS "leftCents", a.status, a.reason, a.created_at AS "createdAt", o.id, o.title FROM seller_adjustments a JOIN orders o ON o.id=a.order_id WHERE a.seller_id=$1 ORDER BY a.created_at DESC LIMIT 50`,
     [req.user.id],
   );
+  let purse = null;
+  if (hasWallet(payments)) {
+    const w = await wallet({ query: q }, req.user.id);
+    purse = {
+      ...w,
+      min: MIN_PAYOUT,
+      days: HOLD_DAYS,
+      payouts: (
+        await q(
+          `SELECT id, cents, auto, status, created_at AS "createdAt" FROM payouts WHERE user_id=$1 ORDER BY created_at DESC LIMIT 30`,
+          [req.user.id],
+        )
+      ).rows,
+    };
+  }
   res.json({
     ...t,
+    wallet: purse,
     extra,
     items: rows,
     account: await refreshPayoutAccount(req.user.id),
     taxBlocked: (await q('SELECT 1 FROM tax_notices WHERE user_id=$1 AND blocked_at IS NOT NULL', [req.user.id])).rowCount > 0,
   });
 });
+r.post('/me/payout', verified, limit(10, 60), async (req, res) => res.json(await askPayout(req.user.id)));
 r.post('/me/payout-account', verified, limit(10, 60), async (req, res) => res.json({ url: await openPayoutAccount(req.user) }));
 /** Nuolaida perkant kelias prekes viena siunta. */
 r.post('/me/bundle', auth, limit(30, 60), async (req, res) => {

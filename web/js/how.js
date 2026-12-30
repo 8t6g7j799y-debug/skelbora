@@ -36,7 +36,7 @@ export const how = f => {
         fee
           ? [
               'Gaukite visą savo kainą',
-              'Pinigai pervedami, kai pirkėjas patvirtina, kad viskas gerai, arba praėjus 2 dienoms nuo pristatymo. Perkant iš verslininko – po 14 dienų.',
+              `Pinigai jūsų, kai pirkėjas patvirtina, kad viskas gerai, arba praėjus 2 dienoms nuo pristatymo. Perkant iš verslininko – po 14 dienų.${f.payments?.wallet ? ' Iš balanso į banką išsimokate, kada norite.' : ''}`,
             ]
           : ['Gaukite visą savo kainą', 'Atsiskaitote tiesiogiai, mokesčių nėra.'],
       ],

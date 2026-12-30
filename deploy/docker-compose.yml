@@ -37,6 +37,15 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       BUYER_FEE_PERCENT: ${BUYER_FEE_PERCENT:-5}
       BUYER_FEE_CENTS: ${BUYER_FEE_CENTS:-70}
+      PAYOUT_MODE: ${PAYOUT_MODE:-request}
+      COST_CARD_PERCENT: ${COST_CARD_PERCENT:-}
+      COST_CARD_CENTS: ${COST_CARD_CENTS:-}
+      COST_PAYOUT_PERCENT: ${COST_PAYOUT_PERCENT:-}
+      COST_PAYOUT_CENTS: ${COST_PAYOUT_CENTS:-}
+      COST_ACCOUNT_CENTS: ${COST_ACCOUNT_CENTS:-}
+      COST_DISPUTE_CENTS: ${COST_DISPUTE_CENTS:-}
+      COST_MONTH_CENTS: ${COST_MONTH_CENTS:-}
+      COST_PARCELS: ${COST_PARCELS:-}
     volumes: ['data:/data']
     depends_on: { db: { condition: service_healthy } }
   # Kasnakt kopija, o nurodžius BACKUP_REMOTE – ir užšifruota kopija kitoje vietoje.

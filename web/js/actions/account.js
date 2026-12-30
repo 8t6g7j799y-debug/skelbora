@@ -9,6 +9,13 @@ import { state } from '../state.js';
 import { ask, field, toast } from '../ui.js';
 
 export default {
+  /** Peršoka į puslapio vietą. Adresas nekeičiamas, nes demonstracijoje jame telpa pats puslapis. */
+  jump(b) {
+    const t = document.getElementById(b.dataset.to);
+    t.tabIndex = -1;
+    t.focus({ preventScroll: true });
+    t.scrollIntoView({ block: 'start' });
+  },
   async 'save-search'(b) {
     if (needLogin()) return;
     await api('POST', '/searches', { query: state.view.sp.toString() });

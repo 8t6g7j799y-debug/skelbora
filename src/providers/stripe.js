@@ -21,7 +21,7 @@ function form(value, prefix, out = new URLSearchParams()) {
   else if (value !== undefined) out.append(prefix, String(value));
   return out;
 }
-async function call(method, path, { body, key } = {}) {
+async function call(method, path, { body, key, account } = {}) {
   const v2 = path.startsWith('/v2/');
   const res = await fetch(API + path, {
     method,
@@ -30,6 +30,7 @@ async function call(method, path, { body, key } = {}) {
       ...(v2 && { 'Stripe-Version': V2 }),
       ...(body && { 'Content-Type': v2 ? 'application/json' : 'application/x-www-form-urlencoded' }),
       ...(key && { 'Idempotency-Key': key }),
+      ...(account && { 'Stripe-Account': account }), // veiksmas pardavėjo sąskaitoje
     },
     body: body && (v2 ? JSON.stringify(body) : form(body)),
     signal: AbortSignal.timeout(20000),
@@ -150,6 +151,27 @@ export async function accountLink({ ref, returnUrl }) {
     },
   });
   return l.url;
+}
+/** Automatinės išmokos į banką išjungiamos: pinigai laukia pardavėjo balanse pas „Stripe“, kol jis paprašys. */
+export async function holdPayouts({ account }) {
+  await call('POST', '/v1/balance_settings', { account, body: { payments: { payouts: { schedule: { interval: 'manual' } } } } });
+}
+const STATES = { paid: 'paid', failed: 'failed', canceled: 'failed' };
+/** Išmoka iš pardavėjo „Stripe“ balanso į jo banką. */
+export async function payout({ key, cents, currency = 'EUR', account }) {
+  if (!account) throw new Error('Pardavėjas dar neturi sąskaitos.');
+  const old = (await call('GET', '/v1/payouts?limit=100', { account })).data.find(x => x.metadata?.key === key);
+  if (old && STATES[old.status] !== 'failed') return { ref: old.id };
+  const p = await call('POST', '/v1/payouts', {
+    account,
+    key: daily(key),
+    body: { amount: cents, currency: currency.toLowerCase(), metadata: { key } },
+  });
+  return { ref: p.id };
+}
+export async function payoutState({ ref, account }) {
+  const p = await call('GET', '/v1/payouts/' + enc(ref), { account });
+  return { state: STATES[p.status] ?? 'sent', reason: p.failure_message ?? '' };
 }
 export async function accountReady(ref) {
   const a = await call('GET', `/v2/core/accounts/${enc(ref)}?include=configuration.recipient`);

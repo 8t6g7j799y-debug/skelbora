@@ -47,6 +47,39 @@ const taxFile = t => {
     )
     .join('')}`;
 };
+const GAIN = {
+  fee: 'Pirkėjų mokestis',
+  shipping: 'Siuntimas iš pirkėjų',
+  withheld: 'Išskaičiuota iš pardavėjų',
+  courierPaid: 'Atlygino kurjeris',
+  card: 'Kortelių mokestis',
+  courier: 'Kurjeriui',
+  payouts: 'Išmokų mokestis',
+  accounts: 'Mokestis už aktyvius pardavėjus',
+  compensated: 'Atlyginta pardavėjams',
+  disputes: 'Pralaimėti banko ginčai',
+  month: 'Pastovios išlaidos',
+};
+/** Kiek platformai lieka. Partnerių mokesčiai apytiksliai: pagal COST_ nustatymus. */
+const gainRows = (months, z) => {
+  const list = months.filter(m => m.gain && (m.gain.sales || m.gain.refunded || m.gain.total)),
+    sign = c => (c < 0 ? '−' : '') + z(Math.abs(c));
+  return list.length
+    ? `<h2>Kiek lieka platformai</h2><p class="small mute">Apytiksliai: partnerių mokesčiai skaičiuojami pagal nustatymuose įrašytus tarifus. Imami tą mėnesį pasibaigę užsakymai.</p><div class="list">${list
+        .map(
+          ({ month, gain: g }) =>
+            `<details class="li plain case"><summary><b>${month}: ${sign(g.total)}</b> <span class="small mute">Parduota ${g.sales}${g.refunded ? `, grąžinta ${g.refunded}` : ''}${g.perSale === null ? '' : `, iš pardavimo ${sign(g.perSale)}`}</span></summary><dl>${Object.entries(
+              g.lines,
+            )
+              .filter(([, c]) => c)
+              .map(([k, c]) => `<dt>${GAIN[k]}</dt><dd>${sign(c)}</dd>`)
+              .join(
+                '',
+              )}</dl>${g.lines.courier === null ? '<p class="small"><b>Neįrašyta, kiek mokate kurjeriui.</b> Tikrasis likutis mažesnis. Kainas nurodykite COST_PARCELS nustatyme.</p>' : ''}</details>`,
+        )
+        .join('')}</div>`
+    : '';
+};
 const age = d => {
   const n = Math.floor((Date.now() - new Date(d)) / 864e5);
   return n < 1 ? 'šiandien' : n === 1 ? 'vakar' : `prieš ${n} d.`;
@@ -118,7 +151,8 @@ export default {
               [0, 1, 2].map(async k => {
                 const t = new Date(y, new Date().getMonth() - k, 1),
                   month = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`;
-                return { month, ...(await api('GET', '/admin/accounting/' + month)) };
+                const [sums, gain] = await Promise.all([api('GET', '/admin/accounting/' + month), api('GET', '/admin/profit/' + month)]);
+                return { month, ...sums, gain };
               }),
             )
           : [],
@@ -137,7 +171,10 @@ export default {
             .map(([k, t]) => `<div><b>${d.counts[k]}</b>${t}</div>`)
             .join(
               '',
-            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}${d.reconciled ? `<h2>Sutikrinimas su partneriu</h2><p>${when(d.reconciled.at)}: patikrinta mokėjimų ${d.reconciled.checked}, neatitikimų ${d.reconciled.bad}.</p>${d.reconciled.have === null ? '' : `<p>Partnerio balanse <b>${eur(d.reconciled.have)}</b>, pardavėjams ir pirkėjams priklauso <b>${eur(d.reconciled.owe)}</b>.</p>`}` : ''}${months.length ? `<h2>Išrašas buhalteriui</h2><div class="list">${months.map(x => `<div class="li plain case"><div><b>${x.month}</b> Pirkimų: ${x.paid}. Apsaugos mokesčiai: ${zero(x.fee)}, siuntimas: ${zero(x.shipping)}</div>${x.invoices?.count ? `<div class="small mute">Sąskaitų: ${x.invoices.count}, iš viso ${zero(x.invoices.total)}, iš jų PVM ${zero(x.invoices.vat)}</div>` : ''}${x.count || x.invoices?.count ? `<div class="row acts">${x.count ? `<a class="b alt" href="/api/admin/accounting/${x.month}/csv" download>Pinigai ${x.month}</a>` : ''}${x.invoices?.count ? `<a class="b alt" href="/api/admin/invoices/${x.month}/csv" download>Sąskaitos ${x.month}</a>` : ''}</div>` : ''}</div>`).join('')}</div><p class="small mute">Mokėjimų partnerio komisinių čia nėra, juos rasite partnerio ataskaitoje.</p>` : ''}${d.gaps?.length ? `<h2>Prieš paleidimą</h2><p>Serverio nustatymuose trūksta: ${d.gaps.join(', ')}.</p>` : ''}${
+            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}${d.reconciled ? `<h2>Sutikrinimas su partneriu</h2><p>${when(d.reconciled.at)}: patikrinta mokėjimų ${d.reconciled.checked}, neatitikimų ${d.reconciled.bad}.</p>${d.reconciled.have === null ? '' : `<p>Partnerio balanse <b>${eur(d.reconciled.have)}</b>, pardavėjams ir pirkėjams priklauso <b>${eur(d.reconciled.owe)}</b>.</p>`}` : ''}${months.length ? `<h2>Išrašas buhalteriui</h2><div class="list">${months.map(x => `<div class="li plain case"><div><b>${x.month}</b> Pirkimų: ${x.paid}. Apsaugos mokesčiai: ${zero(x.fee)}, siuntimas: ${zero(x.shipping)}</div>${x.invoices?.count ? `<div class="small mute">Sąskaitų: ${x.invoices.count}, iš viso ${zero(x.invoices.total)}, iš jų PVM ${zero(x.invoices.vat)}</div>` : ''}${x.count || x.invoices?.count ? `<div class="row acts">${x.count ? `<a class="b alt" href="/api/admin/accounting/${x.month}/csv" download>Pinigai ${x.month}</a>` : ''}${x.invoices?.count ? `<a class="b alt" href="/api/admin/invoices/${x.month}/csv" download>Sąskaitos ${x.month}</a>` : ''}</div>` : ''}</div>`).join('')}</div><p class="small mute">Mokėjimų partnerio komisinių čia nėra, juos rasite partnerio ataskaitoje.</p>` : ''}${d.gaps?.length ? `<h2>Prieš paleidimą</h2><p>Serverio nustatymuose trūksta: ${d.gaps.join(', ')}.</p>` : ''}${gainRows(
+            months,
+            zero,
+          )}${
             tax.length
               ? `<h2>Mokesčių ataskaita (DAC7)</h2><p class="small mute">Pardavėjai, per metus pardavę bent 30 prekių arba už daugiau nei 2000 €. Praėjusių metų duomenys mokesčių inspekcijai teikiami iki sausio 31 d. Faile yra asmens kodai, todėl kiekvienas atsisiuntimas įrašomas į žurnalą.</p><div class="list">${tax
                   .map(
@@ -165,6 +202,9 @@ export default {
             `<div class="li plain case"><div><b>${esc(t.topic)}</b><p class="pre">${esc(t.body)}</p><span class="mute small">${t.userId ? go('pardavejas/' + t.userId, esc(t.name)) : 'Neprisijungęs'}, ${esc(t.email)}, ${when(t.createdAt)}</span></div><div class="row acts">${act('adm-support', 'Atsakyti', 'b', `data-id="${t.id}" data-to="${esc(t.email)}"`)}</div></div>`,
         ),
       ),
+      (d.payouts ?? []).length
+        ? `<div class="warn">${icon('bell')}<div>${d.payouts.map(x => `<p><b>Stringa išmoka į banką: ${eur(x.cents)}, ${esc(x.seller)}.</b> Bandymų: ${x.attempts}. ${esc(x.error)}</p>`).join('')}</div></div>`
+        : '',
       m?.stuck.length
         ? `<div class="warn">${icon('bell')}<div>${m.stuck.map(x => `<p><b>Stringa mokėjimas: ${eur(x.amountCents)}.</b> Bandymų: ${x.attempts}. ${esc(x.error)} <span class="small">(${x.id})</span></p>`).join('')}</div></div>`
         : '',

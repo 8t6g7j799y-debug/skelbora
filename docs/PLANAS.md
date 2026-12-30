@@ -1,6 +1,6 @@
 # Likę darbai iki paleidimo
 
-Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.4. Programavimo darbai, kuriems nereikia sutarčių, serverio ar pinigų, baigti.
+Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.5. Programavimo darbai, kuriems nereikia sutarčių, serverio ar pinigų, baigti.
 
 ## Ką turite padaryti jūs, eilės tvarka
 
@@ -18,7 +18,7 @@ Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.4. Programavimo darbai, kuriem
 
 | Darbas | Ko laukiama |
 |---|---|
-| „Stripe“ patikra ir pataisymai | Bandomosios paskyros |
+| „Stripe“ patikra ir pataisymai, ypač balansas ir išmokos | Bandomosios paskyros |
 | „Omniva“ jungties patikra (`docs/KURJERIS.md`) | Sutarties ir prieigos duomenų |
 | DAC7 failo patikra pagal VMI schemą (`docs/MOKESCIAI.md`) | VMI schemos ZIP failo |
 | Sąskaitų įjungimas (`docs/SASKAITOS.md`) | Buhalterio atsakymų |

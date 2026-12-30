@@ -10,6 +10,7 @@
  *              nebūtina: askPostcode – ar iš siuntėjo reikia pašto kodo (tada create gauna senderPostcode), events(paskutinis) → { events: [{ id, ref, status }], next, more } – bendras įvykių srautas,
  *              label(ref) → PDF Buffer, track(ref) → 'created'|'in_transit'|'delivered' (jei kurjeris pats nepraneša) }
  * Mokėjimams nebūtina: transfer({ key, cents, account }) – kompensacija pardavėjui iš platformos pinigų, look({ ref }) → { paid, moved, back } centais ir balance() → centai kasdieniam sutikrinimui
+ * Pardavėjo balansui (žr. src/wallet.js): payout({ key, cents, account }) → { ref, state? }, holdPayouts({ account }) – kad partneris pats neišmokėtų, payoutState({ ref, account }) → { state: 'sent'|'paid'|'failed', reason }.
  * key – idempotency raktas: pakartojus užklausą, partneris neturi atlikti veiksmo antrą kartą. parseWebhook grąžina null, jei parašas netinka. */
 import { STAGING, company } from '../company.js';
 import { PARCELS } from '../../web/js/shared.js';
@@ -41,7 +42,11 @@ export const features = {
   company,
   staging: STAGING,
   fee: FEE,
-  payments: payments && { test: payments.test, accounts: !!payments.accounts },
+  payments: payments && {
+    test: payments.test,
+    accounts: !!payments.accounts,
+    wallet: process.env.PAYOUT_MODE !== 'auto' && !!payments.payout,
+  },
   courier: courier && {
     test: courier.test,
     carrier: courier.carrier,

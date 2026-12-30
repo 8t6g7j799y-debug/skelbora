@@ -7,10 +7,23 @@ Kodas: `src/providers/stripe.js`. Testai: `test/stripe.test.js`, jie naudoja net
 
 1. Pirkėjas moka „Stripe“ puslapyje. Kortelės duomenų SKELBORA nemato.
 2. Pinigai lieka platformos „Stripe“ balanse, kol pirkėjas patvirtina gavimą arba pasibaigia terminas.
-3. Tada visa prekės kaina pervedama į pardavėjo „Stripe“ sąskaitą, o platformai lieka pirkėjo apsaugos mokestis. Iš jo sumokami ir „Stripe“ mokesčiai.
+3. Tada visa prekės kaina pervedama į pardavėjo „Stripe“ sąskaitą (jo balansą), o platformai lieka pirkėjo apsaugos mokestis. Iš jo sumokami ir „Stripe“ mokesčiai.
+   Į banką pinigai keliauja, kai pardavėjas paspaudžia „Išsimokėti“ (žr. „Pardavėjo balansas“).
 4. Atšaukus arba grąžinus prekę visa suma grąžinama pirkėjui.
 
 Pardavėjas gali parduoti ir neturėdamas sąskaitos. „Mano pinigai“ puslapyje jis vieną kartą patvirtina tapatybę ir nurodo banką „Stripe“ puslapyje. Iki tol pinigai laukia.
+
+## Pardavėjo balansas
+
+Kodas: `src/wallet.js`, lentelė `payouts`. „Stripe“ už kiekvieną mėnesį, kurį pardavėjui išmokėta bent kartą, ima 2 €, todėl retesnės išmokos platformai daug pigesnės.
+
+- Prieš pirmą pervedimą pardavėjo sąskaitoje išjungiamos automatinės išmokos (`/v1/balance_settings`, `interval=manual`). Nepavykus pervedimas atidedamas ir kartojamas.
+- Pardavėjas išsimoka visą balansą, nuo 1 €. Vienu metu galima viena išmoka.
+- „Stripe“ Lietuvoje pinigus laikyti leidžia iki 90 dienų, todėl po 80 dienų išmokama be prašymo.
+- Bankas išmoką gali atmesti ir vėliau. „Stripe“ apie tai klausiama kas valandą 10 dienų, atmesta suma grįžta į balansą.
+- `PAYOUT_MODE=auto` grąžina seną tvarką: „Stripe“ išmoka pats. Perjungus veikiančioje svetainėje jau esamoms sąskaitoms automatines išmokas reikia įjungti „Stripe“ skydelyje.
+
+Pelno ataskaita („Administravimas“ → „Pinigai“) skaičiuoja pagal `COST_…` nustatymus. Įrašykite `COST_PARCELS`, kitaip kurjerio išlaidų joje nebus.
 
 ## Įjungimas
 
@@ -32,6 +45,7 @@ Kasdien `src/checks.js` palygina kiekvieną neseną mokėjimą su „Stripe“ (
 - [ ] Sėkmingas mokėjimas, atmesta kortelė, pasibaigusi nuoroda (31 min.).
 - [ ] Pardavėjo sąskaita: sukūrimas, nebaigta anketa, patvirtinimas.
 - [ ] Pervedimas patvirtinus gavimą; suma „Stripe“ sutampa su „Mano pinigai“.
+- [ ] Pardavėjo sąskaitoje išjungtos automatinės išmokos, „Išsimokėti“ sukuria išmoką, bandomoji atmesta banko sąskaita grąžina pinigus į balansą.
 - [ ] Visas ir dalinis grąžinimas.
 - [ ] Banko ginčas: pradėtas, laimėtas, pralaimėtas.
 - [ ] Sąskaitų API versija `2026-12-16.preview` priimama. Jei ne, kitą nurodykite `STRIPE_V2_VERSION`.
