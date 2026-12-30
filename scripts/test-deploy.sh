@@ -11,7 +11,11 @@ DB_PASSWORD=$(hex)
 SECRET_KEY=$(hex)
 SMTP_URL=smtp://127.0.0.1:9
 MAIL_FROM=bandymas@example.com
+HTTP_PORT=18080
+HTTPS_PORT=18443
 EOF
+# Bandymų serveryje 80 ir 443 gali būti užimti, todėl adresas lieka https://localhost, o jungiamasi per kitą prievadą.
+curl() { command curl --connect-to localhost:443:localhost:18443 "$@"; }
 trap 'code=$?; [ $code = 0 ] || docker compose logs --tail 60; docker compose down -v >/dev/null 2>&1; rm -f .env; exit $code' EXIT
 docker compose up -d --build
 get() { curl -fsSk --max-time 10 "https://localhost$1"; }
