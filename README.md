@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-alpha.24
+# SKELBORA 1.0.0-beta.1
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -151,11 +151,13 @@ Terminai: 60 min. apmokėti, 5 darbo dienos išsiųsti, 2 dienos (iš verslinink
 
 ## Ko dar nėra
 
-- Tikrų mokėjimų, išmokų ir grąžinimų. Veikia tik bandomasis režimas, pinigai nejuda.
-- Tikrų kurjerių. Paštomatai, etiketės ir sekimas – bandomieji.
-- Pardavėjų tapatybės ir įmonių patikros, DAC7 ataskaitų.
+- Tikrų mokėjimų. „Stripe“ jungtis parašyta, bet su tikra jų paskyra neišbandyta. Dabar veikia bandomasis režimas, pinigai nejuda.
+- Tikrų kurjerių. Paštomatai, etiketės ir sekimas – bandomieji, kol nėra sutarties su kurjeriu.
 - Teisininko parengtų taisyklių ir privatumo politikos. Dabartinis tekstas tik darbinis.
-- Nepriklausomo saugumo audito. Docker diegimas paruoštas, bet tikrame serveryje neišbandytas.
+- Nepriklausomo saugumo audito.
+- Bandymo su tikrais žmonėmis.
+
+Diegimas su Docker automatiškai išbandomas po kiekvieno pakeitimo (`scripts/test-deploy.sh`): paleidimas, HTTPS, registracija, atsarginė kopija ir jos atkūrimas.
 
 ## Prieš viešą paleidimą
 
@@ -165,4 +167,4 @@ Terminai: 60 min. apmokėti, 5 darbo dienos išsiųsti, 2 dienos (iš verslinink
 
 ## Greičio bandymas
 
-`TEST_DATABASE_URL=... node scripts/loadtest.js 50000` (testinė bazė ištrinama). 2026-12-27 dviejų branduolių bandymų aplinkoje su 50 000 skelbimų ir 20 vienalaikių užklausų: pradžia apie 120 ms, paieška apie 125 ms, skelbimas apie 30 ms, keli filtrai kartu apie 440 ms (medianos).
+`TEST_DATABASE_URL=... node scripts/loadtest.js 50000` (testinė bazė ištrinama). 2026-12-30 dviejų branduolių bandymų aplinkoje su 50 000 skelbimų ir 20 vienalaikių užklausų: pradžia apie 80 ms, paieška apie 80 ms, skelbimas apie 30 ms, keli filtrai kartu apie 115 ms (medianos).

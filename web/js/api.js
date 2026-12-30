@@ -28,7 +28,7 @@ export async function api(method, url, body, raw) {
       throw Object.assign(
         new Error(
           navigator.onLine === false
-            ? 'Nėra interneto ryšio. Tai, ką įvedėte, nedingo.'
+            ? `Nėra interneto ryšio.${read ? '' : ' Tai, ką įvedėte, nedingo.'}`
             : read
               ? 'Nepavyko pasiekti serverio. Patikrinkite interneto ryšį.'
               : 'Atsakymo nesulaukėme. Prieš bandydami dar kartą pasitikrinkite, ar veiksmas nepavyko.',

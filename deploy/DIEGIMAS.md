@@ -1,6 +1,6 @@
 # Diegimas į viešą serverį
 
-Prieš tai perskaitykite README skyrių „Ko dar nėra“. Šie Docker failai paruošti, bet dar neišbandyti tikrame serveryje.
+Prieš tai perskaitykite README skyrių „Ko dar nėra“. Ši eiga automatiškai išbandoma „Linux“ serveryje su `scripts/test-deploy.sh`. Tikras domenas, pašto tiekėjas ir „Stripe“ dar neišbandyti.
 
 1. Reikia Linux serverio su Docker, domeno, nukreipto į serverio IP, ir pašto tiekėjo SMTP duomenų.
 2. Nukopijuokite projektą, tada: `cd deploy && cp .env.example .env` ir užpildykite `.env`.

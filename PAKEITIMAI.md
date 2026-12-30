@@ -1,5 +1,16 @@
 # Pakeitimai
 
+## 1.0.0-beta.1 (2026-12-30)
+
+- **Nuolaida perkant kelias prekes.** Pardavėjas nustato procentus už 2 ir už 3 ar daugiau prekių, krepšelis juos pritaiko pats.
+- **Mokesčių duomenys (DAC7).** Daug parduodantys pardavėjai paprašomi duomenų, primenama du kartus, po 60 dienų stabdomi pervedimai. Administratorius atsisiunčia metinę ataskaitą. Duomenys užšifruoti.
+- **Saugojimo terminai.** Seni pokalbiai, adresai, nuotraukos ir nepatvirtintos paskyros ištrinami patys.
+- **Amžius.** Registruojantis patvirtinama, kad žmogui yra 18 metų.
+- **Dingus internetui** rodoma juosta, nepavykęs puslapis ryšiui grįžus atsidaro pats, neišsiųsta žinutė nedingsta, užstrigusios užklausos nutraukiamos.
+- **Greitis.** Filtrai su 50 000 skelbimų veikia beveik 2,5 karto greičiau.
+- **Diegimas** automatiškai išbandomas tikrame „Linux“ serveryje: HTTPS, registracija, kopija ir jos atkūrimas.
+- Pataisyta: serverio paketas nebesusikurdavo dėl pasikeitusios bazės įrankių versijos, o mokėjimų nustatymai iš `.env` nepasiekdavo programos.
+
 ## 1.0.0-alpha.24 (2026-12-28)
 
 - Administravimas padalytas į dalis „Darbai“, „Naudotojai“, „Pinigai“ ir „Žurnalas“. Laukiančių darbų skaičius matomas meniu.
