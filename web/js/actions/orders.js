@@ -97,7 +97,7 @@ export default {
         if (cost === null)
           $('b-sum').innerHTML = '<p class="err">Tiek prekių viena siunta netelpa. Sumažinkite kiekį arba pasirinkite kitą būdą.</p>';
         form.querySelector('h2').textContent = direct ? 'Pirkti dabar' : 'Pirkimo užklausa';
-        form.querySelector('.go .b').textContent = direct ? `Apmokėti ${total}` : 'Siųsti užklausą';
+        form.querySelector('.go .b').textContent = cost === null ? 'Pirkti' : direct ? `Apmokėti ${total}` : 'Siųsti užklausą';
       };
     form.addEventListener('input', upd);
     form.addEventListener('click', e => {

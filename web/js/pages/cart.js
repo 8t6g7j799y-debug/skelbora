@@ -58,8 +58,13 @@ export function cartSum() {
   ad.querySelector('input').required = A;
   const pf = [...prot.values()].reduce((a, c) => a + protectionFor(c, state.view.f.fee), 0);
   el.querySelector('div > button.b:not([type=button])').disabled = big;
+  if (big) {
+    document.getElementById('c-sum').innerHTML =
+      '<span class="err small">Tiek prekių į vieną paštomato skyrių netelpa. Pasirinkite kurjerį arba pirkite dalimis.</span>';
+    return;
+  }
   document.getElementById('c-sum').innerHTML =
-    `${big ? '<span class="err small">Tiek prekių į vieną paštomato skyrių netelpa. Pasirinkite kurjerį arba pirkite dalimis.</span><br>' : ''}Iš viso ${eur(sum + pf).replace('Atiduodu', '0 €')}${saved ? `<br><span class="tag ok">Nuolaida kelioms prekėms −${eur(saved)}</span>` : ''}${pf ? `<br><span class="small mute" style="font-weight:400">Įskaičiuota pirkėjo apsauga ${eur(pf)}</span>` : ''}`;
+    `Iš viso ${eur(sum + pf).replace('Atiduodu', '0 €')}${saved ? `<br><span class="tag ok">Nuolaida kelioms prekėms −${eur(saved)}</span>` : ''}${pf ? `<br><span class="small mute" style="font-weight:400">Įskaičiuota pirkėjo apsauga ${eur(pf)}</span>` : ''}`;
 }
 
 export default {

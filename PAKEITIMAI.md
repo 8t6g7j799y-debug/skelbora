@@ -1,5 +1,17 @@
 # Pakeitimai
 
+## 1.0.0-beta.2 (2026-12-30)
+
+- **Kontaktai ir pagalba.** Įmonės duomenys įrašomi `.env` faile ir rodomi poraštėje bei atskirame puslapyje. Pagalbos klausimą gali siųsti ir neprisijungęs, administratorius atsako iš „Darbai“.
+- **Taisyklių versijos.** Įrašoma, kas, kada ir kurią versiją priėmė. Pakeitus taisykles, prieš skelbiant, perkant ar rašant prašoma sutikti iš naujo.
+- **Siuntos dydis ir telefonas.** Siuntimo kaina priklauso nuo dydžio, per didelei siuntai paštomatas nesiūlomas. Pirkėjo telefonas perduodamas tik kurjeriui, pardavėjas jo nemato.
+- **Kurjerio jungtis** gali grąžinti tikrą PDF etiketę ir pati tikrinti siuntos būseną, jei kurjeris nepraneša.
+- **Sutikrinimas.** Kasdien mokėjimai palyginami su partnerio įrašais, tikrinama, ar balanso užtenka.
+- **Įspėjimai** administratoriui: stringa laiškai ar pervedimai, baigiasi diskas, daug serverio klaidų. Galima siųsti ir į išorinį adresą (`ALERT_URL`).
+- **Išrašas buhalteriui:** mėnesio pinigų judėjimas CSV faile.
+- **Bandomoji svetainė:** `APP_ENV=staging` leidžia bandomuosius mokėjimus ir uždaro svetainę slaptažodžiu.
+- Neveikianti pašto dėžutė pažymima, naudotojas paprašomas pakeisti adresą.
+
 ## 1.0.0-beta.1 (2026-12-30)
 
 - **Nuolaida perkant kelias prekes.** Pardavėjas nustato procentus už 2 ir už 3 ar daugiau prekių, krepšelis juos pritaiko pats.

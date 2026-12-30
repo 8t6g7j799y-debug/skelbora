@@ -21,7 +21,9 @@ Pardavėjas gali parduoti ir neturėdamas sąskaitos. „Mano pinigai“ puslapy
 3. `.env` faile: `PAYMENTS=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
 4. Išjunkite automatinius platformos išmokėjimus arba palikite atsargą, kad balanse visada užtektų grąžinimams.
 
-Su `NODE_ENV=production` bandomieji raktai (`sk_test_`) nepriimami. Bandykite be šios reikšmės.
+Tikroje svetainėje bandomieji raktai (`sk_test_`) nepriimami. Bandykite bandomojoje: `APP_ENV=staging` (žr. `deploy/DIEGIMAS.md`).
+
+Kasdien `src/checks.js` palygina kiekvieną neseną mokėjimą su „Stripe“ (gauta, pervesta, grąžinta) ir balansą su tuo, kas priklauso žmonėms. Skirtumai rodomi administratoriui.
 
 ## Ką patikrinti su bandomąja paskyra
 

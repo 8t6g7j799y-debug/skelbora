@@ -217,7 +217,7 @@ test('Stripe: pinigai pervedami tik gavus prekę ir tik pardavėjui patvirtinus 
   const t = S.transfers[0];
   assert.deepEqual(
     [t.amount, t.currency, t.destination, t.source_transaction, t.transfer_group],
-    ['2000', 'eur', ref, 'ch_' + d.ses.id, d.ses.group],
+    [2000, 'eur', ref, 'ch_' + d.ses.id, d.ses.group],
   );
   const acc = S.calls.find(x => x.path === '/v2/core/accounts').body;
   assert.deepEqual([acc.dashboard, acc.identity.country, acc.defaults.responsibilities.losses_collector], ['express', 'lt', 'application']);

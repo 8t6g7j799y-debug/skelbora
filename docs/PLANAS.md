@@ -1,6 +1,6 @@
 # Likę darbai iki paleidimo
 
-Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.1. Programavimo darbai, kuriems nereikia sutarčių, serverio ar pinigų, baigti.
+Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.2. Programavimo darbai, kuriems nereikia sutarčių, serverio ar pinigų, baigti.
 
 ## Ką turite padaryti jūs, eilės tvarka
 
@@ -26,4 +26,4 @@ Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.1. Programavimo darbai, kuriem
 
 ## Kas padaryta
 
-Mokėjimų eiga ir „Stripe“ jungtis, pirkėjo apsauga, ginčai ir dalinis grąžinimas, derybos pokalbyje, krepšelis ir nuolaidos kelioms prekėms, parduotuvės, įkėlimas iš lentelės, atsiliepimai abiem pusėms, pranešimai telefone, administravimas, įtartinų skelbimų ir nuotraukų peržiūra, mokesčių duomenys (DAC7), duomenų saugojimo terminai, dviejų žingsnių prisijungimas, atsarginės kopijos, automatiškai išbandomas diegimas.
+Mokėjimų eiga ir „Stripe“ jungtis, pirkėjo apsauga, ginčai ir dalinis grąžinimas, derybos pokalbyje, krepšelis ir nuolaidos kelioms prekėms, parduotuvės, įkėlimas iš lentelės, atsiliepimai abiem pusėms, pranešimai telefone, administravimas, įtartinų skelbimų ir nuotraukų peržiūra, mokesčių duomenys (DAC7), duomenų saugojimo terminai, kontaktai ir pagalba, taisyklių versijos, siuntos dydžiai, kasdienis pinigų sutikrinimas, įspėjimai, išrašas buhalteriui, bandomoji svetainė, dviejų žingsnių prisijungimas, atsarginės kopijos, automatiškai išbandomas diegimas.
