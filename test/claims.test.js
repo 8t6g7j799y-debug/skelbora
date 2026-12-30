@@ -488,3 +488,84 @@ test('grįžę laiškai: tik su raktu, laikini sutrikimai nesiskaito', async () 
   process.env.MAIL_WEBHOOK_SECRET = '';
   assert.equal(await send({ event: 'hard_bounce', email: ey }, 'Bearer '), 403, 'nenustačius rakto išjungta');
 });
+test('pelno ataskaita sutampa su buhalterio išrašu, kad ir kaip baigtųsi užsakymai', async () => {
+  const { profit, costs } = await import('../src/profit.js'),
+    { askPayout } = await import('../src/wallet.js'),
+    a = await user({ role: 'admin' }),
+    month = new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Vilnius' }).format(new Date()).slice(0, 7).split('-').map(Number),
+    k = {
+      ...costs(),
+      vat: 0,
+      cardPercent: 0,
+      cardCents: 0,
+      payoutPercent: 0,
+      payoutCents: 0,
+      accountCents: 0,
+      disputeCents: 0,
+      parcels: null,
+    },
+    diff = async () => (await profit(...month, k)).total - (await accounting(...month)).left,
+    act = (c, id, action, x = {}) => c.post(`/orders/${id}/actions`, { action, ...x }),
+    bank = async (id, state) => {
+      await q('UPDATE payments SET provider_charge=$2 WHERE order_id=$1', [id, 'ch' + id]);
+      const raw = JSON.stringify({ id: 'e' + ++n + state, type: 'chargeback', charge: 'ch' + id, state });
+      await paymentWebhook(raw, { 'x-sandbox-signature': sign(raw) });
+    };
+  await processPayments();
+  // Skiriasi tik dar laikomi pinigai: išraše jie jau gauti, o pelne neskaičiuojami, kol užsakymas nesibaigė.
+  const held = async () =>
+      (await q(`SELECT coalesce(sum(amount_cents),0)::int AS n FROM payments WHERE status IN ('paid','release_pending')`)).rows[0].n,
+    ends = {
+      viskas_gerai: async (s, b, id) => act(b, id, 'confirm'),
+      visi_pinigai: async (s, b, id) => {
+        await act(b, id, 'dispute', { reason: 'Prekė neatitinka aprašymo.' });
+        return s.post(`/orders/${id}/issue`, { action: 'refund' });
+      },
+      dalis: async (s, b, id) => {
+        await act(b, id, 'dispute', { reason: 'Prekė neatitinka aprašymo.' });
+        await s.post(`/orders/${id}/issue`, { action: 'offer_partial', amountCents: 3000 });
+        return b.post(`/orders/${id}/issue`, { action: 'partial_accept', amountCents: 3000 });
+      },
+      su_etikete: async (s, b, id) => {
+        await act(b, id, 'dispute', { reason: 'Prekė neatitinka aprašymo.' });
+        await s.post(`/orders/${id}/issue`, { action: 'ask_return', lockerId: 'T02' });
+        await b.post(`/orders/${id}/return-shipment`, { costCents: 250 });
+        await b.post(`/orders/${id}/issue`, { action: 'return_sent' });
+        const r = await s.post(`/orders/${id}/issue`, { action: 'return_ok' });
+        assert.equal((await pay(id)).return_cents, 250);
+        return r;
+      },
+      dingo_abiem: async (s, b, id) => {
+        await aged(id, 8);
+        await report(b, id, 'lost');
+        return a.post(`/admin/orders/${id}/resolve`, { winner: 'both', reason: 'Kurjeris patvirtino, kad siunta dingo.' });
+      },
+      dingo_pirkejui: async (s, b, id) => {
+        await aged(id, 8);
+        await report(b, id, 'lost');
+        return a.post(`/admin/orders/${id}/resolve`, { winner: 'buyer', reason: 'Pardavėjas neįrodė išsiuntimo.' });
+      },
+      bankas_pries: async (s, b, id) => {
+        await bank(id, 'open');
+        await bank(id, 'lost');
+        return { status: 200 };
+      },
+      bankas_po: async (s, b, id) => {
+        const r = await act(b, id, 'confirm');
+        await processPayments();
+        await bank(id, 'open');
+        await bank(id, 'lost');
+        return r;
+      },
+    };
+  for (const [name, end] of Object.entries(ends)) {
+    const [s, b] = [await user(), await user()],
+      id = await ship(s, b),
+      r = await end(s, b, id);
+    assert.equal(r.status, 200, `${name}: ${r.error}`);
+    await processPayments();
+    await askPayout(s.id).catch(() => {});
+    await processPayments();
+    assert.equal(await diff(), -(await held()), name);
+  }
+});

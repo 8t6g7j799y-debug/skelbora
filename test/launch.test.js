@@ -282,3 +282,16 @@ test('privatumo politikoje įrašyti terminai sutampa su tikrais, tekstas matoma
   assert.ok(!all.includes('<b>x</b>') && !/undefined|null|NaN/.test(all));
   assert.ok(!JSON.stringify(terms({ fee: null })).includes('pirkėjo apsaugą:'), 'be mokėjimų apsaugos nežadame');
 });
+
+test('administratorius įspėjamas, kai siuntimas pirkėjui pigesnis už savikainą', async () => {
+  const { cheapParcels, costs } = await import('../src/profit.js'),
+    by = { price: (d, p) => ({ s: 349, m: 380, l: 400 })[p] ?? null },
+    k = { ...costs(), vat: 21, vatShipping: false, parcels: { s: 288, m: 380, l: 461, xl: 900 } };
+  assert.deepEqual(cheapParcels(k, by), [{ parcel: 'l', price: 400, got: 400, cost: 461 }]);
+  assert.deepEqual(
+    cheapParcels({ ...k, vatShipping: true }, by).map(x => x.parcel),
+    ['m', 'l'],
+    'PVM mokėtojui lieka mažiau',
+  );
+  assert.deepEqual(cheapParcels({ ...k, parcels: null }, by), []);
+});

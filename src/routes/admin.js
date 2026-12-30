@@ -3,7 +3,7 @@ import { q, tx } from '../db.js';
 import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, isUuid, uuidParam, notify } from '../lib.js';
 import { report, reportCsv, thisYear } from '../tax.js';
-import { profit } from '../profit.js';
+import { cheapParcels, costs, profit } from '../profit.js';
 import { accounting, accountingCsv, lastReconcile } from '../checks.js';
 import { invoicing, invoiceTotals, invoicesCsv } from '../invoices.js';
 import { reportXml, taxFiles, decideTax } from '../dac7.js';
@@ -86,6 +86,8 @@ r.get('/admin/overview', async (req, res) => {
     mismatch,
     reconciled: features.payments ? await lastReconcile() : null,
     gaps: companyGaps(),
+    cheap: cheapParcels(),
+    noParcelCosts: !!features.courier && !costs().parcels,
     feedback,
     stale,
     money: features.payments

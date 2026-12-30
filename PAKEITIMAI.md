@@ -1,5 +1,11 @@
 # Pakeitimai
 
+## 1.0.0-beta.6 (2026-12-30)
+
+- **Įspėjimas dėl siuntimo kainos.** Administratorius mato, kurių dydžių siuntimas pirkėjui kainuoja mažiau, nei sumokama kurjeriui.
+- **Pelno ataskaita** patikrinta su grąžinimais, dingusiomis siuntomis ir banko ginčais: sutampa su išrašu buhalteriui. Mėnesiai be pardavimų neberodomi.
+- **Diegimo bandymas** nebepriklauso nuo to, ar serveryje laisvi 80 ir 443 prievadai (`HTTP_PORT`, `HTTPS_PORT`).
+
 ## 1.0.0-beta.5 (2026-12-30)
 
 - **Pardavėjo balansas.** Užbaigus užsakymą pinigai lieka pardavėjo balanse, o į banką išmokami jam paspaudus „Išsimokėti“. Taip platforma rečiau moka „Stripe“ mokestį už aktyvų pardavėją. Po 80 dienų išmokama be prašymo, banko atmesta suma grįžta į balansą. Seną tvarką grąžina `PAYOUT_MODE=auto`. Su tikra „Stripe“ paskyra nebandyta.

@@ -1,6 +1,6 @@
 // Kiek platformai lieka iš pardavimų. Partnerių mokesčiai čia apskaičiuoti pagal įrašytus tarifus, tikslios sumos yra jų sąskaitose.
 import { q } from './db.js';
-import { payments } from './providers/index.js';
+import { courier, payments } from './providers/index.js';
 import { hasWallet } from './wallet.js';
 const num = (key, def) => {
   const raw = process.env[key],
@@ -33,6 +33,16 @@ export function costs() {
   };
 }
 costs(); // klaida nustatymuose matoma paleidžiant, o ne atidarius ataskaitą
+/** Dydžiai, kurių siuntimas pirkėjui kainuoja mažiau, nei sumokame kurjeriui: kiekvienas toks pardavimas atima dalį mokesčio. */
+export function cheapParcels(k = costs(), by = courier) {
+  if (!by || !k.parcels) return [];
+  return Object.entries(k.parcels).flatMap(([parcel, cost]) => {
+    const price = by.price('locker', parcel);
+    if (price === null) return [];
+    const got = Math.round(k.vatShipping ? price / (1 + k.vat / 100) : price);
+    return got < cost ? [{ parcel, price, got, cost }] : [];
+  });
+}
 /** Imami per mėnesį pasibaigę užsakymai: pinigai pervesti pardavėjui, grąžinti arba atiduoti banko. */
 export async function profit(year, month, k = costs()) {
   const start = `make_timestamptz($1::int,$2::int,1,0,0,0,'Europe/Vilnius')`,
