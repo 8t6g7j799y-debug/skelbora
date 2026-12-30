@@ -5,12 +5,13 @@ Senus duomenis programa ištrina pati, kas 6 valandas. Terminai surašyti `src/r
 | Duomenys | Terminas | Pastaba |
 |---|---|---|
 | Pokalbiai ir jų nuotraukos | 2 metai nuo paskutinės žinutės | Netrinama, kol vyksta užsakymas |
-| Pristatymo adresas ir pastaba | 1 metai po užsakymo pabaigos | Pats užsakymo įrašas lieka |
+| Pristatymo adresas, telefonas užsakyme ir pastaba | 1 metai po užsakymo pabaigos | Pats užsakymo įrašas lieka |
 | Parduotų ir pašalintų prekių nuotraukos | 1 metai | |
 | Pranešimai svetainėje | 180 dienų | |
 | Išsiųsti laiškai | 30 dienų | |
 | Nepatvirtintos paskyros | 30 dienų | |
 | Išnagrinėti pranešimai apie pažeidimus | 2 metai | |
+| Atsakyti pagalbos klausimai | 2 metai nuo atsakymo | |
 | Mokesčių duomenys | 10 metų po paskyros uždarymo | Tik jei pasiekta DAC7 riba, kitaip ištrinama iškart |
 | Užsakymai ir mokėjimai | Netrinama | Reikia apskaitai, terminą turi nustatyti buhalteris |
 
