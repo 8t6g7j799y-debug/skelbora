@@ -50,6 +50,7 @@ export async function cleanOld() {
     reports: `DELETE FROM reports WHERE status<>'open' AND ${old('created_at', KEEP.reports)}`,
     support: `DELETE FROM support_tickets WHERE status='done' AND ${old('done_at', KEEP.reports)}`,
     feedback: `DELETE FROM feedback WHERE done AND ${old('created_at', KEEP.reports)}`,
+    taxFiles: `DELETE FROM tax_reports WHERE ${old('created_at', KEEP.tax)} OR (status<>'accepted' AND ${old('created_at', 365)})`,
     tax: `DELETE FROM tax_profiles t USING users u WHERE u.id=t.user_id AND u.status='closed' AND ${old('t.updated_at', KEEP.tax)} AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.seller_id=u.id AND NOT (${old('o.updated_at', KEEP.tax)}))`,
   }))
     done[k] = (await q(sql)).rowCount;

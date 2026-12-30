@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { q, tx } from './db.js';
+import { HttpError } from './lib.js';
 export const origin = () => (process.env.PUBLIC_ORIGIN || `http://localhost:${process.env.PORT || 4000}`).replace(/\/$/, '');
 export const MAX_TRIES = 6;
 const line = s =>
@@ -138,6 +139,43 @@ export const sendNext = (send = deliver) =>
     }
     return true;
   });
+/**
+ * Pašto tiekėjo pranešimas, kad laiškas grįžo arba pažymėtas šlamštu. Suprantami „Postmark“ ir „Brevo“ laukai bei paprastas { event, email }.
+ * Tiekėjo nustatymuose nurodykite antraštę „Authorization: Bearer MAIL_WEBHOOK_SECRET“ arba tą patį slaptažodį „Basic“ prisijungimui.
+ */
+const GONE = ['hardbounce', 'bademailaddress', 'invalidemail', 'bounce', 'permanent'],
+  SPAM = ['spamcomplaint', 'spamnotification', 'spam', 'complaint'];
+export async function mailWebhook(raw, headers) {
+  const secret = process.env.MAIL_WEBHOOK_SECRET ?? '',
+    [type, value = ''] = String(headers.authorization ?? '').split(' '),
+    given = /^basic$/i.test(type)
+      ? Buffer.from(value, 'base64')
+          .toString()
+          .replace(/^[^:]*:/, '')
+      : value,
+    hash = s => createHash('sha256').update(s).digest();
+  if (secret.length < 16 || !timingSafeEqual(hash(given), hash(secret))) throw new HttpError(403, 'Užklausa atmesta.');
+  let list;
+  try {
+    list = [JSON.parse(raw)].flat().slice(0, 1000);
+  } catch {
+    throw new HttpError(400, 'Netinkamas turinys.');
+  }
+  for (const x of list) {
+    const email = String(x?.Email ?? x?.email ?? '').toLowerCase(),
+      kinds = [x?.Type, x?.RecordType === 'SpamComplaint' ? 'spamcomplaint' : '', x?.event].filter(Boolean).map(v =>
+        String(v)
+          .toLowerCase()
+          .replace(/[^a-z]/g, ''),
+      );
+    if (!email) continue;
+    // Laikini sutrikimai (pilna dėžutė ir pan.) nesiskaito: tiekėjas bando pats.
+    if (kinds.some(k => GONE.includes(k)))
+      await q('UPDATE users SET email_bad_at=now() WHERE lower(email)=$1 AND email_bad_at IS NULL', [email]);
+    // Pažymėjusiam šlamštu pranešimų nebesiunčiame, bet slaptažodžio atkūrimas veikia.
+    else if (kinds.some(k => SPAM.includes(k))) await q('UPDATE users SET email_notify=false WHERE lower(email)=$1', [email]);
+  }
+}
 export function startMailer(seconds = LOCAL ? 1 : 5) {
   let busy = false;
   const run = async () => {

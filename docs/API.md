@@ -51,6 +51,8 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | GET | `/admin/tax/:year` | administratorius | Mokesčių ataskaitos suvestinė |
 | GET | `/admin/tax/:year/csv` | administratorius | Mokesčių ataskaita (CSV), atsisiuntimas įrašomas į žurnalą |
 | GET | `/admin/tax/:year/xml` | administratorius | Metinė DAC7 ataskaita (XML) |
+| POST | `/admin/tax-reports/:id` | administratorius | Pažymėti, ar inspekcija priėmė failą |
+| POST | `/admin/courier-claims/:id` | administratorius | Pretenzijos kurjeriui eiga |
 | GET | `/admin/queue` | administratorius | Skelbimai, kuriuos sistema siūlo patikrinti |
 | POST | `/admin/listings/:id/approve` | administratorius | Skelbimas tinka: išimamas iš eilės |
 | GET | `/admin/photos` | administratorius | Dar neperžiūrėtos skelbimų nuotraukos |
@@ -201,5 +203,6 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 |---|---|---|
 | POST | `/webhooks/payments` | Mokėjimų partnerio pranešimai, tikrinamas parašas |
 | POST | `/webhooks/courier` | Kurjerio pranešimai, tikrinamas parašas |
+| POST | `/webhooks/mail` | Pašto tiekėjo pranešimai apie grįžusius laiškus, tikrinamas slaptas raktas |
 | GET | `/health/live` | Ar veikia serveris |
 | GET | `/health/ready` | Ar pasiekiama duomenų bazė |

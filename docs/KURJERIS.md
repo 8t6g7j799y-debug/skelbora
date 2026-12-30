@@ -30,4 +30,4 @@ Jungtis `src/providers/omniva.js` parašyta pagal viešą [OMX API aprašymą](h
 | Siunta neatsiimta | Pardavėjas patvirtina, kad ją atsiėmė, pirkėjui grąžinama visa suma | Siuntimo kainą – platforma |
 | Dingusi siunta atsirado | Užsakymas tęsiasi, pirkėjas turi 2 dienas patikrinti | Niekas |
 
-Platformos nuostoliai matomi „Administravimas“ → „Darbai“ ir išraše buhalteriui. Tvarką turi patvirtinti savininkas ir teisininkas.
+Platformos nuostoliai matomi „Administravimas“ → „Darbai“ → „Pretenzijos kurjeriui“. Ten pažymima, kad pretenzija pateikta, atmesta arba kiek kurjeris atlygino, ir gauta suma patenka į išrašą buhalteriui. Per 5 dienas nepateikus pretenzijos, administratoriai įspėjami. Tvarką turi patvirtinti savininkas ir teisininkas.

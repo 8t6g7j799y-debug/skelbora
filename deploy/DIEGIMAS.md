@@ -12,6 +12,10 @@ Prieš tai perskaitykite README skyrių „Ko dar nėra“. Ši eiga automatišk
 
 Prieš tikrą paleidimą įdiekite antrą kopiją kitu adresu, pvz., `bandymas.domenas.lt`. Jos `.env` faile įrašykite `APP_ENV=staging` ir `STAGING_PASSWORD` (bent 8 simboliai). Tada leidžiami `PAYMENTS=sandbox`, `COURIER=sandbox` ir bandomieji „Stripe“ raktai. Naršyklė paprašys slaptažodžio, vardas gali būti bet koks. Partnerių pranešimai (`/api/webhooks/`) praeina be slaptažodžio.
 
+## Grįžtantys laiškai
+
+Pašto tiekėjo nustatymuose nurodykite adresą `https://DOMENAS/api/webhooks/mail` ir antraštę `Authorization: Bearer RAKTAS`. Tą patį raktą (bent 16 simbolių, `openssl rand -hex 24`) įrašykite į `MAIL_WEBHOOK_SECRET`. Suprantami „Postmark“ ir „Brevo“ pranešimai, su tikru tiekėju jie dar nebandyti. Neveikianti dėžutė pažymima, o pranešimus palaikius šlamštu, jie išjungiami.
+
 ## Stebėjimas
 
 - Programa pati praneša administratoriams apie stringančius laiškus, pervedimus, pilną diską ir serverio klaidas. `ALERT_URL` tą patį siunčia, pvz., į „Slack“.

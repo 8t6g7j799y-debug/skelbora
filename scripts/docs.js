@@ -98,6 +98,8 @@ const API = {
   'POST /admin/payments/:id/recover': 'Pralaimėto banko ginčo sumą išskaičiuoti iš pardavėjo pervedimų',
   'POST /admin/adjustments/:id/cancel': 'Panaikinti pardavėjo skolą',
   'GET /admin/invoices/:month/csv': 'Mėnesio sąskaitos faktūros (CSV)',
+  'POST /admin/tax-reports/:id': 'Pažymėti, ar inspekcija priėmė failą',
+  'POST /admin/courier-claims/:id': 'Pretenzijos kurjeriui eiga',
   'GET /admin/tax/:year/xml': 'Metinė DAC7 ataskaita (XML)',
   'GET /admin/accounting/:month': 'Mėnesio pinigų suvestinė (MMMM-mm)',
   'GET /admin/accounting/:month/csv': 'Mėnesio pinigų judėjimas buhalteriui (CSV)',
@@ -156,6 +158,8 @@ const TABLES = {
   terms_accepted: 'Kas, kada ir kurią taisyklių versiją priėmė',
   support_tickets: 'Pagalbos užklausos ir atsakymai',
   tax_profiles: 'Pardavėjų duomenys mokesčių ataskaitai (užšifruoti)',
+  tax_reports: 'Mokesčių inspekcijai teikti failai (turinys užšifruotas)',
+  courier_claims: 'Pretenzijos kurjeriui dėl platformos nuostolių',
   tax_notices: 'Prašymai pateikti mokesčių duomenis ir priminimai',
   payout_accounts: 'Pardavėjų sąskaitos pas mokėjimų partnerį',
   rate_hits: 'Jautrių veiksmų ribojimas, bendras visiems procesams',
@@ -208,7 +212,7 @@ for (const f of (await readdir(at('src/routes/'))).sort()) {
   }
 }
 md +=
-  '\n## Kiti (`src/app.js`)\n\n| Metodas | Adresas | Paskirtis |\n|---|---|---|\n| POST | `/webhooks/payments` | Mokėjimų partnerio pranešimai, tikrinamas parašas |\n| POST | `/webhooks/courier` | Kurjerio pranešimai, tikrinamas parašas |\n| GET | `/health/live` | Ar veikia serveris |\n| GET | `/health/ready` | Ar pasiekiama duomenų bazė |\n';
+  '\n## Kiti (`src/app.js`)\n\n| Metodas | Adresas | Paskirtis |\n|---|---|---|\n| POST | `/webhooks/payments` | Mokėjimų partnerio pranešimai, tikrinamas parašas |\n| POST | `/webhooks/courier` | Kurjerio pranešimai, tikrinamas parašas |\n| POST | `/webhooks/mail` | Pašto tiekėjo pranešimai apie grįžusius laiškus, tikrinamas slaptas raktas |\n| GET | `/health/live` | Ar veikia serveris |\n| GET | `/health/ready` | Ar pasiekiama duomenų bazė |\n';
 await writeFile(at('docs/API.md'), md);
 
 const db = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL || process.env.DATABASE_URL });

@@ -75,6 +75,21 @@ Pokalbiai: vienas pirkėjas ir vienas skelbimas.
 | seller_read_at | timestamp with time zone | ne |  |
 | last_at | timestamp with time zone | ne |  |
 
+## courier_claims
+
+Pretenzijos kurjeriui dėl platformos nuostolių.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| order_id | uuid | ne | orders |
+| loss_cents | integer | ne |  |
+| status | text | ne |  |
+| got_cents | integer | ne |  |
+| note | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| sent_at | timestamp with time zone | taip |  |
+| done_at | timestamp with time zone | taip |  |
+
 ## email_outbox
 
 Laiškų eilė.
@@ -615,6 +630,22 @@ Pardavėjų duomenys mokesčių ataskaitai (užšifruoti).
 | user_id | uuid | ne | users |
 | data | text | ne |  |
 | updated_at | timestamp with time zone | ne |  |
+
+## tax_reports
+
+Mokesčių inspekcijai teikti failai (turinys užšifruotas).
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| year | integer | ne |  |
+| kind | text | ne |  |
+| ref | text | ne |  |
+| status | text | ne |  |
+| sellers | integer | ne |  |
+| docs | text | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| decided_at | timestamp with time zone | taip |  |
 
 ## terms_accepted
 

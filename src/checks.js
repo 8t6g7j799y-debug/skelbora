@@ -77,6 +77,9 @@ export async function checkHealth() {
       d => d.bavail / d.blocks,
       () => 1,
     ),
+    {
+      rows: [late],
+    } = await q(`SELECT count(*)::int AS n FROM courier_claims WHERE status='open' AND created_at < now() - interval '5 days'`),
     copy = await backupAge(),
     errors = failures;
   failures = 0;
@@ -87,6 +90,7 @@ export async function checkHealth() {
       `Stringa el. laiškai: nepavyko ${m.lost}, laukia ilgiau nei valandą ${m.late}. Patikrinkite pašto tiekėją.`,
     ],
     ['payments', p.n, `Stringa pervedimai arba grąžinimai: ${p.n}. Priežastys nurodytos administravimo puslapyje.`],
+    ['claims', late.n, `Nepateiktos pretenzijos kurjeriui: ${late.n}. Kurjeriai jas priima ribotą laiką.`],
     ['disk', disk < 0.1, `Baigiasi vieta diske: liko ${Math.round(disk * 100)} %.`],
     [
       'backup',
@@ -161,6 +165,7 @@ const EVENTS = {
   partial_refunded: 'Grąžinta dalis',
   chargeback_lost: 'Pralaimėtas banko ginčas',
   compensated: 'Atlyginta pardavėjui už siuntą',
+  courier_paid: 'Atlygino kurjeris',
 };
 /** Mėnesio pinigų judėjimas. Partnerio komisinių čia nėra: jie matomi partnerio ataskaitoje. */
 export async function accounting(year, month) {
@@ -188,6 +193,11 @@ export async function accounting(year, month) {
       add(e.status, x);
     }
   }
+  const { rows: got } = await q(
+    `SELECT k.done_at AT TIME ZONE 'Europe/Vilnius' AS at, o.id AS "orderId", o.title, k.got_cents AS total FROM courier_claims k JOIN orders o ON o.id=k.order_id WHERE k.status='paid' AND k.done_at >= make_timestamptz($1::int,$2::int,1,0,0,0,'Europe/Vilnius') AND k.done_at < make_timestamptz($1::int,$2::int,1,0,0,0,'Europe/Vilnius') + interval '1 month' ORDER BY k.done_at`,
+    [year, month],
+  );
+  for (const g of got) out.push({ ...g, status: 'courier_paid', goods: g.total, shipping: 0, fee: 0 });
   const sum = k => out.reduce((a, x) => a + x[k], 0);
   return { rows: out, fee: sum('fee'), shipping: sum('shipping'), left: sum('total'), paid: out.filter(x => x.status === 'paid').length };
 }

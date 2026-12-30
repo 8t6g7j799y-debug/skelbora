@@ -5,6 +5,7 @@ import { loadUser, HttpError } from './lib.js';
 import { Invalid } from '../web/js/shared.js';
 import { UPLOAD_DIR } from './files.js';
 import { STAGING } from './company.js';
+import { mailWebhook } from './mail.js';
 import { countFailure } from './checks.js';
 import { sha } from './lib.js';
 import account from './routes/account.js';
@@ -70,6 +71,7 @@ const api = express.Router();
 for (const [p, fn] of [
   ['payments', paymentWebhook],
   ['courier', courierWebhook],
+  ['mail', mailWebhook],
 ])
   api.post('/webhooks/' + p, express.raw({ type: () => true, limit: '500kb' }), async (req, res) => {
     await fn(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '', req.headers);

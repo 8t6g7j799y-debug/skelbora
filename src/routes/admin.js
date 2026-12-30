@@ -5,7 +5,7 @@ import { HttpError, bad, notFound, admin, isUuid, uuidParam, notify } from '../l
 import { report, reportCsv, thisYear } from '../tax.js';
 import { accounting, accountingCsv, lastReconcile } from '../checks.js';
 import { invoicing, invoiceTotals, invoicesCsv } from '../invoices.js';
-import { reportXml } from '../dac7.js';
+import { reportXml, taxFiles, decideTax } from '../dac7.js';
 import { SUPPORT_EMAIL, companyGaps } from '../company.js';
 import { ADMIN_TODO } from '../needs.js';
 import { queueMail, origin } from '../mail.js';
@@ -72,7 +72,7 @@ r.get('/admin/overview', async (req, res) => {
     `SELECT p.id, p.mismatch, p.amount_cents AS "amountCents", o.title, p.order_id AS "orderId" FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.mismatch<>'' ORDER BY p.updated_at LIMIT 50`,
   );
   const { rows: losses } = await q(
-    `SELECT a.id, a.cents, a.status, a.last_error AS error, a.reason, o.title, s.name AS seller, a.created_at AS "createdAt" FROM seller_adjustments a JOIN orders o ON o.id=a.order_id JOIN users s ON s.id=a.seller_id WHERE a.kind='parcel' ORDER BY a.status='open' DESC, a.created_at DESC LIMIT 50`,
+    `SELECT k.order_id AS id, k.loss_cents AS cents, k.status, k.got_cents AS "gotCents", k.note, coalesce(a.last_error,'') AS error, o.claim, o.title, o.shipping_carrier AS carrier, o.tracking_code AS tracking, s.name AS seller, k.created_at AS "createdAt", k.sent_at AS "sentAt" FROM courier_claims k JOIN orders o ON o.id=k.order_id JOIN users s ON s.id=o.seller_id LEFT JOIN seller_adjustments a ON a.order_id=o.id AND a.kind='parcel' ORDER BY k.status IN ('open','sent') DESC, k.created_at DESC LIMIT 50`,
   );
   res.json({
     losses,
@@ -215,6 +215,11 @@ r.post('/admin/orders/:id/resolve', async (req, res) => {
           `INSERT INTO seller_adjustments (seller_id, order_id, kind, cents, left_cents, reason) VALUES ($1,$2,'parcel',$3,$3,$4)`,
           [order.seller_id, order.id, pay.payout_cents, reason],
         );
+      if (pay.payout_cents + order.shipping_cents > 0)
+        await c.query('INSERT INTO courier_claims (order_id, loss_cents) VALUES ($1,$2)', [
+          order.id,
+          pay.payout_cents + order.shipping_cents,
+        ]);
     }
     await c.query('UPDATE orders SET status=$2, return_by=NULL, updated_at=now() WHERE id=$1', [order.id, to]);
     // Dingusi ar kelyje sugadinta prekė pas pardavėją nebegrįš.
@@ -371,8 +376,11 @@ r.get('/admin/accounting/:month/csv', async (req, res) => {
 /* Mokesčių ataskaita. Joje asmens kodai, todėl atsisiuntimas įrašomas į žurnalą. */
 const yearOf = v => (/^20\d\d$/.test(v) && Number(v) <= thisYear() ? Number(v) : bad('Neteisingi metai.'));
 r.get('/admin/tax/:year', async (req, res) => {
-  const list = await report(yearOf(req.params.year));
+  const year = yearOf(req.params.year),
+    list = await report(year);
   res.json({
+    ...(await taxFiles(year)),
+    past: year < thisYear(),
     count: list.length,
     missing: list.filter(x => !x.profile).map(x => ({ id: x.userId, name: x.user.name })),
     cents: list.reduce((a, x) => a + x.cents, 0),
@@ -386,9 +394,47 @@ r.get('/admin/tax/:year/csv', async (req, res) => {
 });
 r.get('/admin/tax/:year/xml', async (req, res) => {
   const year = yearOf(req.params.year),
-    xml = await reportXml(year);
+    fix = req.query.part === 'fix',
+    xml = await reportXml(year, fix ? 'fix' : 'new');
   await audit({ query: q }, req, 'Atsisiųsta mokesčių ataskaita', String(year), 'Metinė pardavėjų ataskaita, XML');
-  res.attachment(`skelbora-dac7-${year}.xml`).type('application/xml; charset=utf-8').send(xml);
+  res
+    .attachment(`skelbora-dac7-${year}${fix ? '-pataisymas' : ''}.xml`)
+    .type('application/xml; charset=utf-8')
+    .send(xml);
+});
+r.post('/admin/tax-reports/:id', async (req, res) => {
+  const ok = req.body.accepted === true;
+  await tx(async c => {
+    const t = await decideTax(c, req.params.id, ok);
+    if (!t) throw new HttpError(409, 'Šis failas jau pažymėtas arba pasenęs. Atsisiųskite naują.');
+    await audit(c, req, ok ? 'Mokesčių failas priimtas' : 'Mokesčių failas atmestas', String(t.year), 'Inspekcijos atsakymas');
+  });
+  res.json({});
+});
+/* Pretenzijos kurjeriui */
+r.post('/admin/courier-claims/:id', async (req, res) => {
+  const { status } = req.body,
+    note = text(req.body.note ?? '', 'Pastaba', 0, 300);
+  if (!['sent', 'paid', 'denied'].includes(status)) bad('Pasirinkite, kas įvyko.');
+  const got = status === 'paid' ? req.body.gotCents : 0;
+  if (!Number.isInteger(got) || got < 0 || got > 1e7 || (status === 'paid' && !got)) bad('Įrašykite gautą sumą.');
+  await tx(async c => {
+    // Išspręstos pretenzijos nebekeičiamos: suma jau buhalterijos išraše.
+    const { rowCount } = await c.query(
+      `UPDATE courier_claims SET status=$2, got_cents=$3, note=$4, sent_at=coalesce(sent_at, now()), done_at=CASE WHEN $2<>'sent' THEN now() END WHERE order_id=$1 AND (status='open' OR (status='sent' AND $2<>'sent'))`,
+      [req.params.id, status, got, note],
+    );
+    if (!rowCount) throw new HttpError(409, 'Ši pretenzija jau pažymėta.');
+    const { title } = (await c.query('SELECT title FROM orders WHERE id=$1', [req.params.id])).rows[0];
+    await audit(
+      c,
+      req,
+      { sent: 'Pretenzija kurjeriui pateikta', paid: 'Kurjeris atlygino', denied: 'Kurjeris atmetė pretenziją' }[status],
+      title,
+      note || '–',
+    );
+  });
+  res.json({});
 });
 /* Skelbimų tikrinimo eilė */
 const PAGE = 24;

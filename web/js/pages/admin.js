@@ -30,6 +30,23 @@ const head = cur =>
     .join('')}</nav>`;
 const list = (title, rows, note = '') =>
   rows.length ? `<h2>${title} <span class="mute">${rows.length}</span></h2>${note}<div class="list">${rows.join('')}</div>` : '';
+const TAX_KIND = { new: 'Nauji duomenys', fix: 'Pataisymas', none: 'Pranešimas, kad pardavėjų nėra' };
+/** Failai inspekcijai: pirmas, papildymas naujais pardavėjais, pataisymas. */
+const taxFile = t => {
+  const links = [
+    t.count ? `<a class="b alt" href="/api/admin/tax/${t.year}/csv" download>${t.year} m. lentelė</a>` : '',
+    !t.error && (t.fresh || (t.first && t.past))
+      ? `<a class="b alt" href="/api/admin/tax/${t.year}/xml" download>${t.first ? 'XML' : `XML: nauji (${t.fresh})`}</a>`
+      : '',
+    !t.error && t.fix ? `<a class="b alt" href="/api/admin/tax/${t.year}/xml?part=fix" download>XML: pataisymas (${t.fix})</a>` : '',
+  ].filter(Boolean);
+  return `${t.error && t.count && !t.missing.length ? `<p class="small">${esc(t.error)}</p>` : ''}${links.length ? `<div class="row acts">${links.join('')}</div>` : ''}${t.files
+    .map(
+      f =>
+        `<div class="small">${TAX_KIND[f.kind]}, ${when(f.createdAt)}${f.sellers ? `, pardavėjų: ${f.sellers}` : ''}. <b>${{ draft: 'Atsisiųsta', accepted: 'Priimta', rejected: 'Atmesta' }[f.status]}</b>${f.status === 'draft' ? `<div class="row acts">${act('adm-tax', 'VMI priėmė', 'b alt', `data-id="${f.id}" data-ok="1"`)}${act('adm-tax', 'VMI atmetė', 'b alt', `data-id="${f.id}"`)}</div>` : ''}</div>`,
+    )
+    .join('')}`;
+};
 const age = d => {
   const n = Math.floor((Date.now() - new Date(d)) / 864e5);
   return n < 1 ? 'šiandien' : n === 1 ? 'vakar' : `prieš ${n} d.`;
@@ -125,7 +142,7 @@ export default {
               ? `<h2>Mokesčių ataskaita (DAC7)</h2><p class="small mute">Pardavėjai, per metus pardavę bent 30 prekių arba už daugiau nei 2000 €. Praėjusių metų duomenys mokesčių inspekcijai teikiami iki sausio 31 d. Faile yra asmens kodai, todėl kiekvienas atsisiuntimas įrašomas į žurnalą.</p><div class="list">${tax
                   .map(
                     t =>
-                      `<div class="li plain case"><div><b>${t.year} m.</b> Pardavėjų: ${t.count}${t.count ? `, iš viso ${eur(t.cents)}` : ''}${t.missing.length ? `<p class="small"><b>Trūksta duomenų:</b> ${t.missing.map(m => go('pardavejas/' + m.id, esc(m.name))).join(', ')}</p>` : ''}</div>${t.count ? `<div class="row acts"><a class="b alt" href="/api/admin/tax/${t.year}/csv" download>Atsisiųsti ${t.year} m. lentelę</a>${t.missing.length ? '' : `<a class="b alt" href="/api/admin/tax/${t.year}/xml" download>${t.year} m. XML</a>`}</div>` : ''}</div>`,
+                      `<div class="li plain case"><div><b>${t.year} m.</b> Pardavėjų: ${t.count}${t.count ? `, iš viso ${eur(t.cents)}` : ''}${t.missing.length ? `<p class="small"><b>Trūksta duomenų:</b> ${t.missing.map(m => go('pardavejas/' + m.id, esc(m.name))).join(', ')}</p>` : ''}</div>${taxFile(t)}</div>`,
                   )
                   .join('')}</div>`
               : ''
@@ -184,12 +201,12 @@ export default {
         '<p class="small mute">Įrodymus bankui pateikite „Stripe“ paskyroje iki ten nurodyto termino.</p>',
       ),
       list(
-        'Atlyginta už siuntas',
+        'Pretenzijos kurjeriui',
         (d.losses ?? []).map(
           x =>
-            `<div class="li plain"><div><b>${esc(x.title)}</b><br><span class="mute small">Pardavėjui ${esc(x.seller)}, ${when(x.createdAt)}. ${esc(x.reason)}${x.error ? ` <b>Stringa:</b> ${esc(x.error)}` : ''}</span></div><b>${eur(x.cents)}</b></div>`,
+            `<div class="li plain case"><div><b>${esc(x.title)}</b>, nuostolis ${eur(x.cents)}<p>${CLAIMS[x.claim] ?? 'Siuntos problema'}. ${esc(x.carrier)} ${esc(x.tracking)}</p><span class="mute small">${{ open: `Dar nepateikta, nuspręsta ${age(x.createdAt)}`, sent: `Pateikta ${age(x.sentAt)}, laukiama atsakymo`, paid: `Kurjeris atlygino ${eur(x.gotCents)}`, denied: 'Kurjeris atmetė' }[x.status]}${x.note ? `. ${esc(x.note)}` : ''}</span>${x.error ? `<p class="small"><b>Kompensacija pardavėjui stringa:</b> ${esc(x.error)}</p>` : ''}</div>${['open', 'sent'].includes(x.status) ? `<div class="row acts">${x.status === 'open' ? act('adm-claim', 'Pateikta', 'b alt', `data-id="${x.id}" data-to="sent"`) : ''}${act('adm-claim', 'Atlygino', 'b alt', `data-id="${x.id}" data-to="paid" data-sum="${x.cents}"`)}${act('adm-claim', 'Atmetė', 'b alt', `data-id="${x.id}" data-to="denied"`)}</div>` : ''}</div>`,
         ),
-        '<p class="small mute">Šias sumas ir pirkėjams grąžintus pinigus padengė platforma. Pateikite pretenziją kurjeriui.</p>',
+        '<p class="small mute">Šių siuntų nuostolį padengė platforma. Pateikite pretenziją kurjeriui per jo nurodytą terminą.</p>',
       ),
       list(
         'Bandytojų pastabos',

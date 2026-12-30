@@ -1,5 +1,11 @@
 # Pakeitimai
 
+## 1.0.0-beta.4 (2026-12-30)
+
+- **Pretenzijos kurjeriui.** Administratorius mato, kurių siuntų nuostolį padengė platforma, ir pažymi, ar pretenzija pateikta ir kiek kurjeris atlygino. Suma patenka į išrašą buhalteriui.
+- **DAC7 papildymai ir pataisymai.** Programa įsimena, ką inspekcija priėmė, ir sudaro tik pakeitimų failą.
+- **Grįžtantys laiškai.** Pašto tiekėjas gali pranešti apie neveikiančias dėžutes (`MAIL_WEBHOOK_SECRET`).
+
 ## 1.0.0-beta.3 (2026-12-30)
 
 - **Dingusios ir sugadintos siuntos.** Pirkėjas pasirenka, kas nutiko, sprendžia administratorius. Jis gali atlyginti abiem pusėms, tada nuostolį padengia platforma. Neatsiimta siunta grįžta pardavėjui, o pirkėjui grąžinami pinigai.

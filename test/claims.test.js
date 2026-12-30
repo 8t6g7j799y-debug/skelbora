@@ -23,6 +23,7 @@ Object.assign(process.env, {
   CHARGEBACK_RECOVERY: 'on',
   INVOICE_SERIES: 'SKB',
   VAT_RATE: '21',
+  SECRET_KEY: 'bandomasis-slaptas-raktas-testams-1234',
   SUPPORT_EMAIL: 'pagalba@example.com',
 });
 const { pool, q } = await import('../src/db.js'),
@@ -34,7 +35,7 @@ const { pool, q } = await import('../src/db.js'),
   { checkDeadlines } = await import('../src/jobs.js'),
   { sign } = await import('../src/providers/sandbox-sign.js'),
   { issueInvoices, invoicesCsv, vatOf } = await import('../src/invoices.js'),
-  { reportXml } = await import('../src/dac7.js'),
+  { reportXml, taxFiles } = await import('../src/dac7.js'),
   { saveTax } = await import('../src/tax.js');
 let server,
   base,
@@ -141,14 +142,25 @@ test('dingusi siunta: pranešti galima po 7 dienų, atlyginama abiem, nuostolis 
   assert.equal(p.status, 'refunded');
   assert.deepEqual((await order(s, id)).compensation, { cents: 10000, status: 'done' });
   assert.equal((await order(b, id)).compensation, null);
-  assert.equal((await a.get('/admin/overview')).losses[0].cents, 10000);
+  const loss = (await a.get('/admin/overview')).losses.find(x => x.id === id);
+  assert.deepEqual([loss.cents, loss.status], [10000 + (await order(s, id)).shippingCents, 'open']);
+  const claim = (c, x) => c.post('/admin/courier-claims/' + id, x);
+  assert.equal((await claim(s, { status: 'sent' })).status, 403);
+  assert.equal((await claim(a, { status: 'sent', note: 'P-15' })).status, 200);
+  assert.equal((await claim(a, { status: 'sent' })).status, 409);
+  assert.equal((await claim(a, { status: 'paid' })).status, 400);
+  assert.equal((await claim(a, { status: 'paid', gotCents: 8000 })).status, 200);
+  assert.equal((await claim(a, { status: 'denied' })).status, 409, 'gauta suma jau išraše');
   assert.equal((await q('SELECT status FROM listings WHERE id=$1', [o.listingId])).rows[0].status, 'sold', 'dingusi prekė neatsiranda');
   const [y, m] = new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Vilnius', year: 'numeric', month: '2-digit' })
       .format(new Date())
       .split('-')
       .map(Number),
-    row = (await accounting(y, m)).rows.find(x => x.orderId === id && x.status === 'compensated');
-  assert.equal(row.total, -10000);
+    rows = (await accounting(y, m)).rows.filter(x => x.orderId === id);
+  assert.deepEqual(
+    ['compensated', 'courier_paid'].map(k => rows.find(x => x.status === k)?.total),
+    [-10000, 8000],
+  );
 });
 test('atlyginti abiem galima tik dėl siuntos ir ne savo naudai', async () => {
   const [a, s, b] = [await user({ role: 'admin' }), await user(), await user()],
@@ -332,6 +344,7 @@ test('DAC7 XML: tik turint visų duomenis, sumos sveikais eurais, tekstas apsaug
     year = new Date().getFullYear();
   await q(`UPDATE orders SET status='cancelled' WHERE status='completed'`);
   assert.match(await reportXml(year), /DPI403/);
+  await q('DELETE FROM tax_reports');
   await done(s, b, {});
   await q(`UPDATE orders SET price_cents=250049 WHERE seller_id=$1`, [s.id]);
   assert.equal((await a.raw('GET', `/admin/tax/${year}/xml`)).status, 409, 'trūksta duomenų');
@@ -382,4 +395,96 @@ test('bendras kurjerio srautas: vieta įsimenama, svetimos siuntos praleidžiamo
   assert.ok((await order(b, id)).completeBy);
   await pullCourier(from([{ events: [], next: '3', more: false }]));
   assert.deepEqual(seen, ['', '2', '3']);
+});
+
+test('DAC7 pataisymai: papildymas, pataisymas ir panaikinimas remiasi tik priimtais failais', async () => {
+  const [a, s1, s2, b] = [await user({ role: 'admin' }), await user(), await user(), await user()],
+    year = new Date().getFullYear(),
+    who = { name: 'Ona Jonaitė', address: 'Bandymų g. 1, Vilnius', country: 'LT', tin: '48901010000', vat: '', birth: '1989-01-01' },
+    out = [],
+    make = async part => {
+      const x = await reportXml(year, part);
+      out.push(x);
+      return { xml: x, id: (await taxFiles(year)).files[0].id };
+    },
+    mark = (f, accepted) => a.post('/admin/tax-reports/' + f.id, { accepted }),
+    big = s => q(`UPDATE orders SET price_cents=250000 WHERE seller_id=$1`, [s.id]),
+    refs = x => [...x.matchAll(/<stf:DocRefId>([^<]+)/g)].map(m => m[1]),
+    kinds = x => [...x.matchAll(/<stf:DocTypeIndic>([^<]+)/g)].map(m => m[1]);
+  await q(`UPDATE orders SET status='cancelled' WHERE status='completed'`);
+  await q('DELETE FROM tax_reports');
+  await done(s1, b);
+  await big(s1);
+  await saveTax(s1.id, who);
+  const first = await make('new');
+  assert.deepEqual(kinds(first.xml), ['OECD1', 'OECD1']);
+  assert.equal((await mark(first, false)).status, 200);
+  const again = await make('new');
+  assert.deepEqual(kinds(again.xml), ['OECD1', 'OECD1'], 'atmestas failas nesiskaito');
+  const stale = await make('new');
+  assert.equal((await mark(again, true)).status, 200);
+  assert.equal((await mark(again, true)).status, 409);
+  assert.equal((await mark(stale, true)).status, 409, 'pasenusio priimti negalima');
+  await assert.rejects(reportXml(year, 'new'), /nepasikeitė/);
+  await assert.rejects(reportXml(year, 'fix'), /nepasikeitė/);
+  // naujas pardavėjas ir pataisytas senas – du atskiri failai
+  await done(s2, b);
+  await big(s2);
+  await saveTax(s2.id, { ...who, name: 'Rūta Kalnė' });
+  await saveTax(s1.id, { ...who, address: 'Naujoji g. 7, Kaunas' });
+  let f = await taxFiles(year);
+  assert.deepEqual([f.fresh, f.fix], [1, 1]);
+  const more = await make('new'),
+    fix = await make('fix');
+  assert.deepEqual(kinds(more.xml), ['OECD0', 'OECD1']);
+  assert.ok(more.xml.includes('Kalnė') && !more.xml.includes('Jonaitė'));
+  assert.deepEqual(kinds(fix.xml), ['OECD0', 'OECD2']);
+  assert.match(fix.xml, /DPI402/);
+  assert.ok(fix.xml.includes(`<stf:CorrDocRefId>${refs(again.xml).find(x => x.endsWith(s1.id))}</stf:CorrDocRefId>`));
+  assert.equal(refs(fix.xml)[0], refs(again.xml)[0], 'platformos įrašas kartojamas tuo pačiu numeriu');
+  assert.equal((await mark(fix, true)).status, 200);
+  assert.equal((await mark(more, true)).status, 409);
+  await mark(await make('new'), true);
+  // pardavimas atšauktas: panaikinama, remiantis pataisytu įrašu
+  await q(`UPDATE orders SET status='resolved_buyer' WHERE seller_id=$1`, [s1.id]);
+  const drop = await make('fix');
+  assert.deepEqual(kinds(drop.xml), ['OECD0', 'OECD3']);
+  assert.ok(drop.xml.includes(refs(fix.xml).find(x => x.endsWith(s1.id))));
+  await mark(drop, true);
+  f = await taxFiles(year);
+  assert.deepEqual([f.fresh, f.fix], [0, 0]);
+  assert.ok(!JSON.stringify((await q('SELECT docs FROM tax_reports')).rows).includes('48901010000'), 'asmens kodai bazėje užšifruoti');
+  if (process.env.DAC7_OUT)
+    for (const [i, x] of out.entries()) (await import('node:fs')).writeFileSync(`${process.env.DAC7_OUT}.${i}.xml`, x);
+});
+test('grįžę laiškai: tik su raktu, laikini sutrikimai nesiskaito', async () => {
+  process.env.MAIL_WEBHOOK_SECRET = 'bandomasis-raktas-123';
+  const [x, y, z] = [await user(), await user(), await user()],
+    mail = async u =>
+      (await q('SELECT email, email_bad_at IS NOT NULL AS bad, email_notify AS notify FROM users WHERE id=$1', [u.id])).rows[0],
+    send = async (body, auth = 'Bearer bandomasis-raktas-123') =>
+      (await fetch(base + '/webhooks/mail', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify(body) })).status,
+    [ex, ey, ez] = [(await mail(x)).email, (await mail(y)).email, (await mail(z)).email];
+  assert.equal(await send({ event: 'hard_bounce', email: ex }, 'Bearer kitas'), 403);
+  assert.equal(await send({ event: 'hard_bounce', email: ex }, ''), 403);
+  assert.equal((await mail(x)).bad, false);
+  assert.equal(await send({ event: 'hard_bounce', email: ex.toUpperCase() }), 200);
+  assert.equal(
+    await send(
+      [{ RecordType: 'Bounce', Type: 'SoftBounce', Email: ey }],
+      'Basic ' + Buffer.from('x:bandomasis-raktas-123').toString('base64'),
+    ),
+    200,
+  );
+  assert.equal(await send({ RecordType: 'SpamComplaint', Type: 'SpamComplaint', Email: ez }), 200);
+  assert.deepEqual(
+    [await mail(x), await mail(y), await mail(z)].map(m => [m.bad, m.notify]),
+    [
+      [true, true],
+      [false, true],
+      [false, false],
+    ],
+  );
+  process.env.MAIL_WEBHOOK_SECRET = '';
+  assert.equal(await send({ event: 'hard_bounce', email: ey }, 'Bearer '), 403, 'nenustačius rakto išjungta');
 });

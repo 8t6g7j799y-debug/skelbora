@@ -1,9 +1,9 @@
 // Administratoriaus sprendimai.
 import { api } from '../api.js';
-import { esc, eur } from '../format.js';
+import { esc, eur, euros } from '../format.js';
 import { nav, render } from '../router.js';
 import { state } from '../state.js';
-import { area, ask, toast } from '../ui.js';
+import { area, ask, field, toast } from '../ui.js';
 
 /** Dažniausi motyvai: telefone pakanka paspausti, tekstą galima papildyti. */
 const REASONS = {
@@ -103,6 +103,24 @@ export default {
       r => api('POST', `/admin/payments/${b.dataset.id}/recover`, { reason: r }),
       `Iš būsimų pardavėjo pervedimų bus išskaičiuota <b>${eur(Number(b.dataset.sum))}</b>. Jis gaus pranešimą su motyvu.`,
     ),
+  'adm-claim'(b) {
+    const { id, to, sum } = b.dataset;
+    ask(
+      { sent: 'Pretenzija pateikta?', paid: 'Kiek atlygino kurjeris?', denied: 'Kurjeris atmetė pretenziją?' }[to],
+      `${to === 'paid' ? field('Suma, €', 'sum', (sum / 100).toFixed(2).replace('.', ','), 'inputmode="decimal" required') : ''}${field('Pastaba <small>Neprivaloma, pvz., pretenzijos numeris</small>', 'note', '', 'maxlength="300"')}${to === 'sent' ? '' : '<p class="small mute">Vėliau pakeisti nebus galima.</p>'}`,
+      'Įrašyti',
+      async f => {
+        await api('POST', '/admin/courier-claims/' + id, { status: to, note: f.note, ...(to === 'paid' && { gotCents: euros(f.sum) }) });
+        toast('Įrašyta.');
+        render(true);
+      },
+    );
+  },
+  async 'adm-tax'(b) {
+    await api('POST', '/admin/tax-reports/' + b.dataset.id, { accepted: !!b.dataset.ok });
+    toast('Įrašyta.');
+    render(true);
+  },
   'adm-debt': b =>
     reasonAsk('Panaikinti skolą?', 'Panaikinti', 'nodebt', r => api('POST', `/admin/adjustments/${b.dataset.id}/cancel`, { reason: r })),
   'adm-user': b =>

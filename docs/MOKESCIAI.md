@@ -28,7 +28,19 @@ Ribos ir terminai surašyti `src/tax.js` pradžioje.
 
 1. Atsisiųskite tą ZIP ir patikrinkite sudarytą failą: `xmllint --noout --schema SCHEMA.xsd skelbora-dac7-2026.xml`.
 2. Skirtumus (pvz., pranešimo numerio formą) pataisykite `src/dac7.js`.
-3. Pataisymų pranešimai (DPI402) dar neparengti: klaidingą failą kol kas reikėtų taisyti ranka.
+3. Gavę inspekcijos atsakymą, administravimo puslapyje pažymėkite „VMI priėmė“ arba „VMI atmetė“. **Nuo to priklauso kiti failai.**
+
+### Papildymai ir pataisymai
+
+Programa įsimena, ką inspekcija jau priėmė, ir pati pasiūlo, ko trūksta:
+
+| Kas nutiko | Failas |
+|---|---|
+| Atsirado naujas pardavėjas | „XML: nauji“ (DPI401) |
+| Pasikeitė pardavėjo duomenys, sumos arba įmonės duomenys | „XML: pataisymas“ (DPI402, OECD2) |
+| Pardavėjas ribos nebesiekia, pvz., bankas grąžino pinigus | Tas pats pataisymo failas (OECD3) |
+
+Pateikite po vieną failą ir palaukite atsakymo: atsisiųstas, bet dar nepažymėtas failas pasensta, kai priimamas kitas. Pateiktų failų turinys bazėje užšifruotas.
 
 Failas nesudaromas, kol trūksta bent vieno ribą pasiekusio pardavėjo duomenų arba jis gyvena ne Europos Sąjungoje. Sumos apvalinamos iki sveikų eurų.
 
