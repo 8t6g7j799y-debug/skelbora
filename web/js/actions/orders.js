@@ -3,7 +3,7 @@ import { api, features } from '../api.js';
 import { esc, eur, euros } from '../format.js';
 import { reloadChat } from '../pages/messages.js';
 import { nav, needLogin, render } from '../router.js';
-import { DELIVERY, protectionFor } from '../shared.js';
+import { DELIVERY, bundlePercent, bundlePrice, protectionFor } from '../shared.js';
 import { state } from '../state.js';
 import { TEST, area, ask, field, pic, toast } from '../ui.js';
 
@@ -50,7 +50,13 @@ export default {
       <details><summary>Pridėti pastabą pardavėjui</summary>${area('Pastaba', 'note', 0, 500)}</details><div id="b-sum" role="status"></div>${f.payments?.test ? `<p class="small">${TEST} Pinigai nebus nuskaityti.</p>` : ''}`,
       'Siųsti užklausą',
       async v => {
-        const r = await api('POST', '/orders', { ...v, quantity: Number(v.quantity ?? 1), listingId: l.id, priceCents: unit });
+        const r = await api('POST', '/orders', {
+          ...v,
+          quantity: Number(v.quantity ?? 1),
+          listingId: l.id,
+          priceCents: unit,
+          bundlePercent: agreed ? 0 : bundlePercent(Number(v.quantity ?? 1), l.bundle),
+        });
         if (r.pay) return payFor(r.id);
         toast('Užklausa išsiųsta pardavėjui.');
         nav('uzsakymas/' + r.id);
@@ -72,11 +78,12 @@ export default {
         $('b-addr').hidden = !addr;
         $('b-addr').querySelector('input').required = addr;
         $('b-addrt').textContent = d === 'locker' ? 'Kuris paštomatas?' : 'Pristatymo adresas';
-        const direct = f.payments && d !== 'pickup' && unit * qty + ship > 0,
-          prot = direct ? protectionFor(unit * qty, f.fee) : 0,
-          total = eur(unit * qty + ship + prot);
+        const each = agreed ? unit : bundlePrice(unit, bundlePercent(qty, l.bundle));
+        const direct = f.payments && d !== 'pickup' && each * qty + ship > 0,
+          prot = direct ? protectionFor(each * qty, f.fee) : 0,
+          total = eur(each * qty + ship + prot);
         $('b-sum').innerHTML = direct
-          ? `<dl class="sum"><dt>Prekė</dt><dd>${eur(unit * qty)}</dd>${prot ? `<dt>Pirkėjo apsauga</dt><dd>${eur(prot)}</dd>` : ''}<dt>Siuntimas</dt><dd>${ship ? eur(ship) : 'Nemokamai'}</dd><dt><b>Iš viso</b></dt><dd><b>${total}</b></dd></dl><p class="small mute">Prekė bus rezervuota jums, apmokėti turėsite per 60 minučių.</p>`
+          ? `<dl class="sum"><dt>Prekė</dt><dd>${eur(each * qty)}</dd>${prot ? `<dt>Pirkėjo apsauga</dt><dd>${eur(prot)}</dd>` : ''}<dt>Siuntimas</dt><dd>${ship ? eur(ship) : 'Nemokamai'}</dd><dt><b>Iš viso</b></dt><dd><b>${total}</b></dd></dl><p class="small mute">Prekė bus rezervuota jums, apmokėti turėsite per 60 minučių.</p>`
           : '<p>Užklausa neįpareigoja mokėti. Dėl apmokėjimo susitarsite su pardavėju.</p>';
         form.querySelector('h2').textContent = direct ? 'Pirkti dabar' : 'Pirkimo užklausa';
         form.querySelector('.go .b').textContent = direct ? `Apmokėti ${total}` : 'Siųsti užklausą';

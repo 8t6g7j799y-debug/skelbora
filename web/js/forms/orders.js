@@ -1,12 +1,14 @@
 // Krepšelio užsakymas ir atsiliepimas.
 import { payFor } from '../actions/orders.js';
 import { api } from '../api.js';
+import { bundles } from '../pages/cart.js';
 import { nav, render } from '../router.js';
 import { state } from '../state.js';
 import { toast } from '../ui.js';
 
 export default {
   async checkout(f, el) {
+    const percentOf = bundles(state.view.cart, el);
     const items = [...el.querySelectorAll('.citem:not([disabled])')].map(x => {
       const it = state.view.cart.find(i => i.id === x.dataset.id);
       return {
@@ -16,6 +18,7 @@ export default {
         address: f.address,
         lockerId: f.lockerId,
         priceCents: it.agreedCents ?? it.priceCents,
+        bundlePercent: percentOf(x),
       };
     });
     if (!items.length) throw new Error('Nėra prekių, kurias būtų galima užsakyti.');

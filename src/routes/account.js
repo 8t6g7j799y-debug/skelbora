@@ -19,6 +19,7 @@ import {
   countHit,
   hitsOf,
 } from '../lib.js';
+import { taxProfile, totals, thisYear, over } from '../tax.js';
 import { checkCode } from '../totp.js';
 import { sendLink, useToken } from '../mail.js';
 import { removeFiles, PRIVATE_DIR } from '../files.js';
@@ -43,6 +44,7 @@ const mine = u => ({
   emailNotify: u.email_notify,
   twoFactor: u.totp_enabled,
   awaySince: u.away_since,
+  bundle: { two: u.bundle_two, more: u.bundle_more },
   createdAt: u.created_at,
 });
 const password = p => (typeof p === 'string' && p.length >= 10 && p.length <= 200 ? p : bad('Slaptažodis: nuo 10 iki 200 simbolių.'));
@@ -65,6 +67,7 @@ function profile(b) {
 r.post('/auth/register', sharedLimit('register', 10, 60), async (req, res) => {
   const email = text(req.body.email, 'el. paštas', 1, 200).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad('Patikrinkite el. pašto adresą.');
+  if (req.body.adult !== true) bad('Naudotis SKELBORA gali tik pilnamečiai.');
   if (req.body.agree !== true) bad('Reikia sutikti su taisyklėmis.');
   const p = profile(req.body),
     hash = await hashPassword(password(req.body.password));
@@ -72,8 +75,8 @@ r.post('/auth/register', sharedLimit('register', 10, 60), async (req, res) => {
     const {
       rows: [u],
     } = await c.query(
-      `INSERT INTO users (email, password_hash, name, city, phone, seller_type, company_name, company_code, business_address)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING *`,
+      `INSERT INTO users (email, password_hash, name, city, phone, seller_type, company_name, company_code, business_address, adult_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT DO NOTHING RETURNING *`,
       [email, hash, ...p],
     );
     if (!u) throw new HttpError(409, 'Šiuo el. paštu paskyra jau sukurta. Prisijunkite.');
@@ -208,6 +211,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     ),
     payoutAccount: await all('SELECT provider, ready, created_at FROM payout_accounts WHERE user_id=$1'),
     feedback: await all('SELECT task, body, created_at FROM feedback WHERE user_id=$1'),
+    taxData: await taxProfile(req.user.id),
     reports: await all('SELECT reason, detail, status, created_at FROM reports WHERE reporter_id=$1'),
   });
 });
@@ -216,6 +220,8 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
   const id = req.user.id;
   let shots = [],
     logo = [];
+  let keepTax = false;
+  for (let y = 0; y < 10 && !keepTax; y++) keepTax = (await totals(thisYear() - y, id)).some(over);
   const files = await tx(async c => {
     await c.query('SELECT 1 FROM users WHERE id=$1 FOR NO KEY UPDATE', [id]);
     await c.query('SELECT 1 FROM listings WHERE seller_id=$1 ORDER BY id FOR UPDATE', [id]); // kol tikriname, naujų užsakymų atsirasti negali
@@ -229,6 +235,8 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
       [id],
     );
     if (waits.rowCount) throw new HttpError(409, 'Dar neužbaigti jūsų pinigų pervedimai. Uždarykite paskyrą, kai jie pasieks sąskaitą.');
+    // Ribą pasiekusio pardavėjo duomenis įstatymas įpareigoja saugoti ir uždarius paskyrą (žr. src/retention.js).
+    if (!keepTax) await c.query('DELETE FROM tax_profiles WHERE user_id=$1', [id]);
     const imgs = await c.query(
       'DELETE FROM listing_images i USING listings l WHERE l.id=i.listing_id AND l.seller_id=$1 RETURNING i.file, i.thumb',
       [id],

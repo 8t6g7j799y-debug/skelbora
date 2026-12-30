@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { icon } from '../art.js';
 import { day, esc, eur, when } from '../format.js';
 import { DELIVERY, EVENTS, PAYMENT_STATUS, REVIEW_FLAGS, SELLER_TYPES } from '../shared.js';
-import { H, state } from '../state.js';
+import { DEMO, H, state } from '../state.js';
 import { TEST, act, empty, go, page, pic } from '../ui.js';
 
 export const userRows = us =>
@@ -88,6 +88,11 @@ export default {
           `${head(part)}<p class="small mute">Paskutiniai 50 administratorių veiksmų. Svetainėje įrašų ištrinti negalima.</p><div class="list">${d.log.map(a => `<div class="li plain"><div><b>${esc(a.action)}</b>: ${esc(a.target)}<p>${esc(a.reason)}</p><span class="mute small">${esc(a.admin)}, ${when(a.createdAt)}</span></div></div>`).join('') || '<p class="mute">Įrašų dar nėra.</p>'}</div>`,
           'narrow',
         );
+    const y = new Date().getFullYear(),
+      tax =
+        part === 'pinigai' && !DEMO
+          ? await Promise.all([y, y - 1].map(async k => ({ year: k, ...(await api('GET', '/admin/tax/' + k)) })))
+          : [];
     if (part === 'pinigai')
       return () =>
         page(
@@ -99,7 +104,16 @@ export default {
             .map(([k, t]) => `<div><b>${d.counts[k]}</b>${t}</div>`)
             .join(
               '',
-            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}`,
+            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}${
+            tax.length
+              ? `<h2>Mokesčių ataskaita (DAC7)</h2><p class="small mute">Pardavėjai, per metus pardavę bent 30 prekių arba už daugiau nei 2000 €. Praėjusių metų duomenys mokesčių inspekcijai teikiami iki sausio 31 d. Faile yra asmens kodai, todėl kiekvienas atsisiuntimas įrašomas į žurnalą.</p><div class="list">${tax
+                  .map(
+                    t =>
+                      `<div class="li plain case"><div><b>${t.year} m.</b> Pardavėjų: ${t.count}${t.count ? `, iš viso ${eur(t.cents)}` : ''}${t.missing.length ? `<p class="small"><b>Trūksta duomenų:</b> ${t.missing.map(m => go('pardavejas/' + m.id, esc(m.name))).join(', ')}</p>` : ''}</div>${t.count ? `<div class="row acts"><a class="b alt" href="/api/admin/tax/${t.year}/csv" download>Atsisiųsti ${t.year} m. ataskaitą</a></div>` : ''}</div>`,
+                  )
+                  .join('')}</div>`
+              : ''
+          }`,
           'narrow',
         );
     const work = [

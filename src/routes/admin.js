@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, isUuid, uuidParam, notify } from '../lib.js';
+import { report, reportCsv, thisYear } from '../tax.js';
 import { ADMIN_TODO } from '../needs.js';
 import { queueMail, origin } from '../mail.js';
 import { closePending } from './listings.js';
@@ -236,6 +237,22 @@ r.post('/admin/reviews/:id/hide', async (req, res) => {
     await audit(c, req, 'Atsiliepimas paslėptas', req.params.id, reason);
   });
   res.json({});
+});
+/* Mokesčių ataskaita. Joje asmens kodai, todėl atsisiuntimas įrašomas į žurnalą. */
+const yearOf = v => (/^20\d\d$/.test(v) && Number(v) <= thisYear() ? Number(v) : bad('Neteisingi metai.'));
+r.get('/admin/tax/:year', async (req, res) => {
+  const list = await report(yearOf(req.params.year));
+  res.json({
+    count: list.length,
+    missing: list.filter(x => !x.profile).map(x => ({ id: x.userId, name: x.user.name })),
+    cents: list.reduce((a, x) => a + x.cents, 0),
+  });
+});
+r.get('/admin/tax/:year/csv', async (req, res) => {
+  const year = yearOf(req.params.year),
+    csv = await reportCsv(year);
+  await audit({ query: q }, req, 'Atsisiųsta mokesčių ataskaita', String(year), 'Metinė pardavėjų ataskaita');
+  res.attachment(`skelbora-dac7-${year}.csv`).type('text/csv; charset=utf-8').send(csv);
 });
 /* Skelbimų tikrinimo eilė */
 const PAGE = 24;

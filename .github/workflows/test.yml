@@ -21,3 +21,12 @@ jobs:
       - run: npm test
         env: { TEST_DATABASE_URL: 'postgres://skelbora:test@localhost:5432/skelbora_test' }
       - run: npm run build:demo
+
+  # Ta pati eiga kaip docs „deploy/DIEGIMAS.md“: programa, bazė ir HTTPS paleidžiami tikrame Linux serveryje.
+  serveris:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Diegimo bandymas
+        run: sh scripts/test-deploy.sh

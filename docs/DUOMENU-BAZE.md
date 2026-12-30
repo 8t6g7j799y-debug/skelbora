@@ -496,6 +496,30 @@ Parduotuvės.
 | logo | text | taip |  |
 | created_at | timestamp with time zone | ne |  |
 
+## tax_notices
+
+Prašymai pateikti mokesčių duomenis ir priminimai.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| year | integer | ne |  |
+| asked_at | timestamp with time zone | ne |  |
+| first_at | timestamp with time zone | taip |  |
+| second_at | timestamp with time zone | taip |  |
+| blocked_at | timestamp with time zone | taip |  |
+| told_at | timestamp with time zone | taip |  |
+
+## tax_profiles
+
+Pardavėjų duomenys mokesčių ataskaitai (užšifruoti).
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| user_id | uuid | ne | users |
+| data | text | ne |  |
+| updated_at | timestamp with time zone | ne |  |
+
 ## users
 
 Naudotojai.
@@ -521,6 +545,9 @@ Naudotojai.
 | totp_last_step | bigint | ne |  |
 | business_address | text | ne |  |
 | away_since | timestamp with time zone | taip |  |
+| adult_at | timestamp with time zone | taip |  |
+| bundle_two | integer | ne |  |
+| bundle_more | integer | ne |  |
 
 ## webhook_events
 

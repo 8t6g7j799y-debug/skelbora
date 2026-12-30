@@ -41,6 +41,8 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/admin/appeals/:id` | administratorius | Išnagrinėti apeliaciją |
 | POST | `/admin/feedback/:fid/done` | administratorius | Pastaba atlikta |
 | POST | `/admin/reviews/:id/hide` | administratorius | Paslėpti atsiliepimą |
+| GET | `/admin/tax/:year` | administratorius | Mokesčių ataskaitos suvestinė |
+| GET | `/admin/tax/:year/csv` | administratorius | Mokesčių ataskaita (CSV), atsisiuntimas įrašomas į žurnalą |
 | GET | `/admin/queue` | administratorius | Skelbimai, kuriuos sistema siūlo patikrinti |
 | POST | `/admin/listings/:id/approve` | administratorius | Skelbimas tinka: išimamas iš eilės |
 | GET | `/admin/photos` | administratorius | Dar neperžiūrėtos skelbimų nuotraukos |
@@ -161,6 +163,9 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/me/away` | prisijungęs | Atostogų režimas |
 | GET | `/balance` | prisijungęs | Pardavėjo pinigų suvestinė |
 | POST | `/me/payout-account` | patvirtintas | Pardavėjo sąskaita pas mokėjimų partnerį. Grąžina { url } |
+| POST | `/me/bundle` | prisijungęs | Nuolaida perkant kelias prekes |
+| GET | `/me/tax` | prisijungęs | Metų pardavimai ir pateikti mokesčių duomenys (kodas paslėptas) |
+| PUT | `/me/tax` | patvirtintas | Pateikti mokesčių duomenis (DAC7) |
 | GET | `/for-me` | prisijungęs | Asmeniniai pasiūlymai |
 
 ## shops (`src/routes/shops.js`)

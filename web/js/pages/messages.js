@@ -38,6 +38,10 @@ function dealBar({ side, listing: l, order: o, offer: of, canBuy, canOffer }) {
   );
 }
 
+const drafts = new Map();
+/** Neišsiųstas tekstas lieka, jei žmogus trumpam pažiūri skelbimą. Laikomas tik atmintyje. */
+export const chatDraft = (id, text) => (text === undefined ? (drafts.get(id) ?? '') : drafts.set(id, text));
+
 export function drawChat(d) {
   const ms = d.messages,
     l = d.listing,
@@ -96,6 +100,9 @@ export default {
         `<div class="talk"><h1>${go('pardavejas/' + d.other.id, esc(d.other.name))}</h1><a id="talk-item" href="${H}skelbimas/${d.listing.id}" data-go="skelbimas/${d.listing.id}"></a></div><div class="chat" id="chat" aria-live="polite"></div><div class="say"><div id="deal" role="group" aria-label="Sandoris"></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form></div>`,
         'narrow',
       );
+      const box = document.querySelector('.send textarea');
+      box.value = chatDraft(id);
+      box.addEventListener('input', () => chatDraft(id, box.value));
       drawChat(d);
       if (!DEMO)
         state.timer = setInterval(() => {

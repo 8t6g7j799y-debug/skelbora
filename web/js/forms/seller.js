@@ -9,6 +9,16 @@ import { state } from '../state.js';
 import { act, toast } from '../ui.js';
 
 export default {
+  async bundle(f) {
+    await api('POST', '/me/bundle', { two: Number(f.two), more: Number(f.more) });
+    toast('Nuolaida išsaugota.');
+    render(true);
+  },
+  async tax(f) {
+    await api('PUT', '/me/tax', f);
+    toast('Duomenys išsaugoti.');
+    render();
+  },
   import(f) {
     const out = document.getElementById('imp-out');
     out.innerHTML = '';

@@ -20,6 +20,8 @@ import {
   protectionFor,
   riskOf,
   text,
+  bundlePercent,
+  bundlePrice,
 } from '../web/js/shared.js';
 
 globalThis.SKELBORA_DEMO = (() => {
@@ -51,6 +53,7 @@ globalThis.SKELBORA_DEMO = (() => {
     expiresAt: ago(-1000),
     createdAt: ago(3 + i * 7),
   }));
+  users.find(u => u.id === 'dirbtuve').bundle = { two: 10, more: 15 };
   const orders = [],
     convs = [],
     reviews = [],
@@ -209,8 +212,15 @@ globalThis.SKELBORA_DEMO = (() => {
         const ag = quantity === 1 ? offers.find(o => o.listingId === l.id && o.buyerId === buyer && o.status === 'accepted') : null;
         return { listingId: l.id, title: l.title, quantity, unitCents: ag?.amountCents ?? l.priceCents, ag };
       }),
+      percent = b.old
+        ? 0
+        : bundlePercent(
+            items.reduce((n, x) => n + x.quantity, 0),
+            U(Li(items[0].listingId).sellerId).bundle,
+          ),
       l = Li(items[0].listingId),
       title = l.title + (items.length > 1 ? ` ir dar ${items.length - 1}` : '');
+    for (const x of items) if (!x.ag) x.unitCents = bundlePrice(x.unitCents, percent);
     const sc = F.courier.prices[b.delivery] ?? 0,
       lk = LOCK.find(x => x.id === b.lockerId);
     if (b.delivery === 'locker' && !b.old && !lk) err('Pasirinkite paštomatą.');
@@ -579,6 +589,7 @@ globalThis.SKELBORA_DEMO = (() => {
             sellerType: s.sellerType,
             companyName: s.companyName,
             companyCode: s.companyCode,
+            bundle: s.bundle,
             businessAddress: s.businessAddress,
             businessEmail: s.sellerType === 'private' ? null : s.email,
             hasPhone: !!s.phone,
@@ -818,6 +829,7 @@ globalThis.SKELBORA_DEMO = (() => {
             quantity,
             sellerId: l.sellerId,
             sellerName: U(l.sellerId).name,
+            bundle: U(l.sellerId).bundle,
             available: l.status === 'active' && l.stock >= quantity,
             agreedCents: offers.find(o => o.listingId === id && o.buyerId === cur && o.status === 'accepted')?.amountCents,
           };
@@ -898,6 +910,44 @@ globalThis.SKELBORA_DEMO = (() => {
             own: s.id === cur,
           },
         };
+      },
+    ],
+    [
+      'POST',
+      /^\/me\/bundle$/,
+      (_, b) => {
+        if (b.more < b.two) err('Nuolaida už 3 ir daugiau prekių negali būti mažesnė nei už 2.');
+        U(cur).bundle = { two: b.two, more: b.more };
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/me\/tax$/,
+      () => {
+        const year = new Date().getFullYear(),
+          k = Math.floor(new Date().getMonth() / 3) + 1,
+          mine = orders.filter(o => o.sellerId === cur && o.status === 'completed'),
+          cents = mine.reduce((a, o) => a + o.priceCents, 0),
+          none = { sales: 0, cents: 0, n1: 0, n2: 0, n3: 0, n4: 0, c1: 0, c2: 0, c3: 0, c4: 0, over: false };
+        return {
+          limit: { sales: 30, cents: 200000 },
+          years: [
+            { year, ...none, sales: mine.length, cents, ['n' + k]: mine.length, ['c' + k]: cents, over: cents > 200000 },
+            { year: year - 1, ...none },
+          ],
+          asked: false,
+          blocked: false,
+          profile: U(cur).tax ?? null,
+        };
+      },
+    ],
+    [
+      'PUT',
+      /^\/me\/tax$/,
+      (_, b) => {
+        U(cur).tax = { ...b, tin: '•••' + String(b.tin).slice(-3) };
+        return {};
       },
     ],
     ['GET', /^\/me\/shop$/, () => ({ shop: shops.find(s => s.id === cur) ?? null })],

@@ -1,6 +1,6 @@
 // Paieška, žinutės ir bandytojų pastabos.
 import { api } from '../api.js';
-import { reloadChat } from '../pages/messages.js';
+import { chatDraft, reloadChat } from '../pages/messages.js';
 import { nav } from '../router.js';
 import { DEMO, state } from '../state.js';
 import { toast } from '../ui.js';
@@ -35,6 +35,7 @@ export default {
   },
   async message(f, el) {
     await api('POST', `/conversations/${state.view.id}/messages`, f);
+    chatDraft(state.view.id, '');
     el.reset();
     await reloadChat();
     el.text.focus();

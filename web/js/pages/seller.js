@@ -1,9 +1,10 @@
 // Pardavėjo įrankiai: skelbimai, pinigai, įkėlimas iš lentelės, statistika.
 import { api, features } from '../api.js';
-import { day, esc, eur, when } from '../format.js';
+import { icon } from '../art.js';
+import { day, esc, eur, opts, when } from '../format.js';
 import { CONFIRM, IMPORT_MAX, LISTING_STATUS, PAYMENT_STATUS } from '../shared.js';
 import { DEMO, H, state } from '../state.js';
-import { TEST, act, empty, go, moreBtn, page, pic } from '../ui.js';
+import { TEST, act, bundleText, empty, go, moreBtn, page, pic } from '../ui.js';
 
 const DAY = 864e5;
 const mineRow = l => {
@@ -47,6 +48,10 @@ export default {
                 .join('')}</nav>`
             : ''
         }${d.items.length ? `<div class="list" id="results">${d.items.map(mineRow).join('')}</div>${moreBtn(d, url, mineRow)}` : empty(now ? 'Tokių skelbimų nėra.' : 'Skelbimų dar neturite.', now ? '' : go('ikelti', 'Įdėti pirmą skelbimą', 'b'), 'hobis')}${
+          !c.active || state.feat?.payments === null
+            ? ''
+            : `<details class="buy"><summary><b>Nuolaida perkant kelias prekes</b> <span class="small mute">${bundleText(state.me.bundle) || 'išjungta'}</span></summary><form class="stack" data-form="bundle"><p>Pirkėjas sutaupo ir siuntimui, o jūs vienu kartu parduodate daugiau. Nuolaida taikoma vienai siuntai, bet ne derybose sutartoms kainoms.</p><div class="duo"><label>2 prekės, %<input name="two" type="number" min="0" max="50" required value="${state.me.bundle?.two ?? 0}"></label><label>3 ir daugiau, %<input name="more" type="number" min="0" max="50" required value="${state.me.bundle?.more ?? 0}"></label></div><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form></details>`
+        }${
           off || !c.active
             ? ''
             : `<section class="row sp"><p class="small mute">Išvykstate? Vienu paspaudimu paslėpkite skelbimus, o grįžę vėl juos parodykite.</p>${act('away', 'Išvykstu', 'b alt', 'data-on="1"')}</section>`
@@ -58,7 +63,7 @@ export default {
       z = c => eur(c).replace('Atiduodu', '0 €');
     return () =>
       page(
-        `<h1>Mano pinigai</h1>${f.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : f.payments ? '' : '<p>Mokėjimas platformoje šiuo metu neveikia.</p>'}<div class="nums"><div><b>${z(d.held)}</b>laikoma, kol pirkėjas patvirtins</div><div><b>${z(d.released)}</b>pervesta jums</div></div>${
+        `<h1>Mano pinigai</h1>${d.taxBlocked ? `<p class="warn wide">${icon('bell')}<span><b>Pervedimai sustabdyti.</b> Kad gautumėte pinigus, ${go('mokesciai', 'pateikite mokesčių duomenis')}.</span></p>` : ''}${f.payments?.test ? `<p>${TEST} Pinigai nejuda.</p>` : f.payments ? '' : '<p>Mokėjimas platformoje šiuo metu neveikia.</p>'}<div class="nums"><div><b>${z(d.held)}</b>laikoma, kol pirkėjas patvirtins</div><div><b>${z(d.released)}</b>pervesta jums</div></div>${
           d.account
             ? d.account.ready
               ? '<p><span class="tag ok">Sąskaita patvirtinta</span> Pinigai pervedami automatiškai.</p>'
@@ -66,6 +71,32 @@ export default {
             : ''
         }
       ${d.items.length ? `<div class="list">${d.items.map(x => `<div class="li plain"><div>${go('uzsakymas/' + x.id, `<b>${esc(x.title)}</b>`)}<div class="small mute">${PAYMENT_STATUS[x.status]}, ${when(x.updatedAt)}</div></div><b>${z(x.payoutCents)}</b></div>`).join('')}</div>` : empty('Kai pirkėjas apmokės jūsų prekę, suma atsiras čia.', '', 'kolekcijos')}`,
+        'narrow',
+      );
+  },
+  async mokesciai() {
+    const d = await api('GET', '/me/tax'),
+      z = c => eur(c).replace('Atiduodu', '0 €'),
+      [t, last] = d.years,
+      p = d.profile,
+      company = state.me.sellerType === 'company',
+      need = !p && (d.asked || t.over || last.over),
+      inp = (label, name, v, attrs) => `<label>${label}<input name="${name}" value="${esc(v ?? '')}" ${attrs}></label>`,
+      quarters = y =>
+        y.sales
+          ? `<details><summary>${y.year} m. pagal ketvirčius</summary><dl>${[1, 2, 3, 4].map(k => `<dt>${k} ketvirtis</dt><dd>${z(y['c' + k])}, parduota prekių: ${y['n' + k]}</dd>`).join('')}</dl></details>`
+          : '';
+    return () =>
+      page(
+        `<h1>Mokesčių duomenys</h1>${d.blocked ? `<p class="warn wide">${icon('bell')}<span><b>Pinigų pervedimai sustabdyti.</b> Jie bus tęsiami, kai tik išsaugosite šią formą.</span></p>` : need ? `<p class="warn wide">${icon('bell')}<span><b>Reikia jūsų duomenų.</b> Užpildykite formą žemiau.</span></p>` : ''}
+        <p>Europos Sąjungos taisyklės (DAC7) įpareigoja prekyvietes kartą per metus pranešti mokesčių inspekcijai apie pardavėjus, kurie per metus parduoda bent ${d.limit.sales} prekių arba už daugiau nei ${z(d.limit.cents)}.</p>
+        <div class="nums"><div><b>${t.sales}</b>parduota prekių ${t.year} m., riba ${d.limit.sales}</div><div><b>${z(t.cents)}</b>už jas gauta, riba ${z(d.limit.cents)}</div></div>
+        ${t.over ? '<p><span class="tag hot">Riba pasiekta</span> Apie šių metų pardavimus pranešime iki kitų metų sausio 31 d.</p>' : '<p class="small mute">Kol ribos nepasiekėte, apie jus nepranešame ir formos pildyti neprivalote.</p>'}
+        ${last.over ? `<p>${last.year} m. riba taip pat pasiekta: ${last.sales} prekių, ${z(last.cents)}.</p>` : ''}${quarters(t)}${quarters(last)}
+        <p class="small mute">Pranešimas nereiškia, kad turite mokėti mokesčius. Ar jie priklauso, sužinosite Valstybinėje mokesčių inspekcijoje.</p>
+        ${p ? `<h2>Jūsų pateikti duomenys</h2><dl><dt>${company ? 'Įmonė' : 'Vardas, pavardė'}</dt><dd>${esc(p.name)}</dd>${p.birth ? `<dt>Gimimo data</dt><dd>${esc(p.birth)}</dd>` : ''}<dt>Adresas</dt><dd>${esc(p.address)}, ${esc(p.country)}</dd><dt>Mokesčių kodas</dt><dd>${esc(p.tin)}</dd></dl>` : ''}
+        <details class="buy"${need ? ' open' : ''}><summary><b>${p ? 'Pakeisti duomenis' : 'Pateikti duomenis'}</b></summary>
+        <form class="stack" data-form="tax">${inp(company ? 'Įmonės pavadinimas' : 'Vardas ir pavardė <small>Kaip asmens dokumente</small>', 'name', p?.name ?? (company ? state.me.companyName : ''), 'required minlength="3" maxlength="120" autocomplete="name"')}${company ? '' : inp('Gimimo data', 'birth', p?.birth, 'type="date" required autocomplete="bday"')}<label>Šalis, kurioje mokate mokesčius<select name="country">${opts({ LT: 'Lietuva', LV: 'Latvija', EE: 'Estija', PL: 'Lenkija', DE: 'Vokietija', SE: 'Švedija', FI: 'Suomija', DK: 'Danija', IE: 'Airija', NL: 'Nyderlandai', ES: 'Ispanija', FR: 'Prancūzija', IT: 'Italija', NO: 'Norvegija', GB: 'Jungtinė Karalystė', UA: 'Ukraina' }, p?.country ?? 'LT')}</select></label>${inp(company ? 'Veiklos adresas' : 'Gyvenamosios vietos adresas', 'address', p?.address ?? state.me.businessAddress, 'required minlength="8" maxlength="200" autocomplete="street-address"')}${inp(company ? 'Įmonės kodas' : 'Mokesčių mokėtojo kodas <small>Lietuvoje tai asmens kodas</small>', 'tin', company ? state.me.companyCode : '', 'required maxlength="30" autocomplete="off"')}${state.me.sellerType === 'private' ? '' : inp('PVM kodas <small>Jei turite</small>', 'vat', p?.vat, 'maxlength="16" autocomplete="off"')}<p class="small mute">Duomenys saugomi užšifruoti ir naudojami tik šiai ataskaitai. Pirkėjai jų nemato.</p><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form></details>`,
         'narrow',
       );
   },

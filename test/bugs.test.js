@@ -300,7 +300,7 @@ test('registruotis pakanka vardo, pašto ir slaptažodžio, o miestas įsimenama
   const s = await user(),
     r = await (
       await user()
-    ).post('/auth/register', { name: 'Ona', email: 'naujokas@example.com', password: 'labai-slaptas-1', agree: true });
+    ).post('/auth/register', { name: 'Ona', email: 'naujokas@example.com', password: 'labai-slaptas-1', adult: true, agree: true });
   assert.deepEqual([r.status, r.user.city, r.user.sellerType], [201, '', 'private']);
   await q(`UPDATE users SET city='' WHERE id=$1`, [s.id]);
   await s.post('/listings', { ...item(), city: 'Alytus' });

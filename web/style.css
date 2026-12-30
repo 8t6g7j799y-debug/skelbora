@@ -1773,3 +1773,29 @@ button.chip {
   grid-column: auto;
   width: auto;
 }
+
+.offline {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  padding: 10px 16px;
+  background: var(--orange);
+  color: #0b1a38;
+  font-weight: 650;
+  text-align: center;
+}
+.warn.wide {
+  max-width: none;
+}
+ul.dots {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 6px;
+}
+summary {
+  cursor: pointer;
+}
+details[open] > summary {
+  margin-bottom: 12px;
+}

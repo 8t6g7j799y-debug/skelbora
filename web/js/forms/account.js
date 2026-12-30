@@ -42,7 +42,7 @@ export default {
   },
   async register(f, el) {
     try {
-      await api('POST', '/auth/register', { ...f, agree: f.agree === 'on' });
+      await api('POST', '/auth/register', { ...f, agree: f.agree === 'on', adult: f.adult === 'on' });
     } catch (e) {
       if (e.status === 409 && !el.querySelector('[data-go=pamirsau]'))
         el.querySelector('.err').insertAdjacentHTML(

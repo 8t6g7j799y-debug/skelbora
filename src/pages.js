@@ -26,6 +26,7 @@ const PRIVATE = [
   'nuotraukos',
   'gincas',
   'programele',
+  'mokesciai',
   'duomenys',
   'prisijungti',
   'registracija',

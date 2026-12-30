@@ -5,6 +5,17 @@ import { makeMissingThumbs } from './thumbs.js';
 import { processPayments, checkPayoutAccounts, currentPayment, PAID } from './payments.js';
 import { lockOrder, autoFinish } from './routes/orders.js';
 import { filters } from './search.js';
+import { checkTax } from './tax.js';
+import { cleanOld } from './retention.js';
+/** Retiems darbams: vykdo ne dažniau kaip kas nurodytą valandų skaičių. */
+const every = (hours, job) => {
+  let next = 0;
+  return async () => {
+    if (Date.now() < next) return;
+    await job();
+    next = Date.now() + hours * 36e5;
+  };
+};
 export const expireListings = () =>
   tx(async c => {
     const { rows } =
@@ -122,6 +133,8 @@ export function startJobs(minutes = 5) {
     () => q('DELETE FROM sessions WHERE expires_at < now()'),
     () => q(`DELETE FROM push_outbox WHERE created_at < now() - interval '1 day'`),
     () => q('DELETE FROM rate_hits WHERE until < now()'),
+    every(12, () => checkTax()),
+    every(6, cleanOld),
   ];
   const run = async () => {
     if (busy) return;

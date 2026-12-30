@@ -2,7 +2,8 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { openPayoutAccount, refreshPayoutAccount } from '../payments.js';
-import { auth, limit, verified } from '../lib.js';
+import { auth, bad, limit, verified } from '../lib.js';
+import { LIMIT, NONE, cleanTax, over, saveTax, taxProfile, thisYear, totals } from '../tax.js';
 import { COLS } from './listings.js';
 const r = Router();
 /** Paslepia aktyvius skelbimus ir vėliau grąžina tik juos. Skelbimai su laukiančia užklausa lieka: pirkėjas laukia atsakymo. */
@@ -51,9 +52,42 @@ r.get('/balance', auth, async (req, res) => {
     WHERE o.seller_id=$1 AND p.status IN ('paid','release_pending','released','refund_pending','refunded','lost') ORDER BY p.updated_at DESC LIMIT 100`,
     [req.user.id],
   );
-  res.json({ ...t, items: rows, account: await refreshPayoutAccount(req.user.id) });
+  res.json({
+    ...t,
+    items: rows,
+    account: await refreshPayoutAccount(req.user.id),
+    taxBlocked: (await q('SELECT 1 FROM tax_notices WHERE user_id=$1 AND blocked_at IS NOT NULL', [req.user.id])).rowCount > 0,
+  });
 });
 r.post('/me/payout-account', verified, limit(10, 60), async (req, res) => res.json({ url: await openPayoutAccount(req.user) }));
+/** Nuolaida perkant kelias prekes viena siunta. */
+r.post('/me/bundle', auth, limit(30, 60), async (req, res) => {
+  const { two, more } = req.body;
+  for (const x of [two, more]) if (!Number.isInteger(x) || x < 0 || x > 50) bad('Nuolaida: nuo 0 iki 50 %.');
+  if (more < two) bad('Nuolaida už 3 ir daugiau prekių negali būti mažesnė nei už 2.');
+  await q('UPDATE users SET bundle_two=$2, bundle_more=$3 WHERE id=$1', [req.user.id, two, more]);
+  res.json({});
+});
+/** Kodo rodomas tik galas: tiek pakanka žmogui atpažinti, ką įvedė. */
+r.get('/me/tax', auth, async (req, res) => {
+  const year = thisYear(),
+    [years, p, n] = await Promise.all([
+      Promise.all([year, year - 1].map(async y => ({ year: y, ...((await totals(y, req.user.id))[0] ?? NONE) }))),
+      taxProfile(req.user.id),
+      q('SELECT max(asked_at) AS asked, bool_or(blocked_at IS NOT NULL) AS blocked FROM tax_notices WHERE user_id=$1', [req.user.id]),
+    ]);
+  res.json({
+    limit: LIMIT,
+    years: years.map(t => ({ ...t, over: over(t) })),
+    asked: !!n.rows[0].asked && !p,
+    blocked: !!n.rows[0].blocked,
+    profile: p && { ...p, tin: '•••' + p.tin.slice(-3) },
+  });
+});
+r.put('/me/tax', verified, limit(10, 60), async (req, res) => {
+  await saveTax(req.user.id, cleanTax(req.body, req.user.seller_type));
+  res.json({});
+});
 /** Pasiūlymai pagal įsimintų skelbimų kategorijas ir sekamas parduotuves. Kitų duomenų nenaudojama. */
 r.get('/for-me', auth, async (req, res) => {
   const { rows } = await q(

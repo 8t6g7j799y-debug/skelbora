@@ -482,3 +482,7 @@ export function tableToListings(rows, { city = '', confirm = false } = {}) {
     }
   });
 }
+
+/** Nuolaida perkant kelias to paties pardavėjo prekes viena siunta. b = { two, more } procentais. */
+export const bundlePercent = (n, b) => (n >= 3 ? Math.max(b?.more ?? 0, b?.two ?? 0) : n === 2 ? (b?.two ?? 0) : 0);
+export const bundlePrice = (cents, percent) => Math.round((cents * (100 - percent)) / 100);

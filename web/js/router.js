@@ -45,6 +45,7 @@ export const PRIVATE = [
   'nuotraukos',
   'gincas',
   'programele',
+  'mokesciai',
   'duomenys',
   'sauga',
   'paieskos',
@@ -83,6 +84,7 @@ export async function render(keep) {
     if (my !== state.turn) return;
     const y = scrollY;
     state.view = {};
+    state.failed = false;
     draw();
     if (keep === true) scrollTo(0, y);
     else if (name !== 'pokalbis') scrollTo(0, typeof keep === 'number' ? keep : 0);
@@ -90,7 +92,8 @@ export async function render(keep) {
     document.title = name && h ? `${h.textContent} – SKELBORA` : 'SKELBORA – skelbimai Lietuvoje';
     state.onPage?.();
   } catch (e) {
-    if (my === state.turn)
+    if (my === state.turn) {
+      state.failed = e.status !== 404;
       page(
         '<h1 class="sr">Puslapio parodyti nepavyko</h1>' +
           empty(
@@ -100,5 +103,6 @@ export async function render(keep) {
               : act('retry', 'Bandyti dar kartą') + go('', 'Į pradžią'),
           ),
       );
+    }
   }
 }

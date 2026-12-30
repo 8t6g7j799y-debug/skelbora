@@ -43,7 +43,7 @@ const link = async email => /#([\w-]{43})/.exec((await mails(email)).at(-1).body
 async function user(name = 'Testas', extra = {}) {
   const c = new Client(),
     email = `t${++n}@example.com`;
-  const r = await c.post('/auth/register', { email, password: 'labai-slaptas-1', name, agree: true, ...extra });
+  const r = await c.post('/auth/register', { email, password: 'labai-slaptas-1', name, adult: true, agree: true, ...extra });
   assert.equal(r.status, 201, r.error);
   if (!extra.unverified) assert.equal((await c.post('/auth/verify', { token: await link(email) })).status, 200);
   return Object.assign(c, { id: r.user.id, email });
@@ -84,11 +84,21 @@ test('registracija, prisijungimas, atsijungimas', async () => {
   const a = await user('Ona');
   assert.equal((await a.get('/me')).user.name, 'Ona');
   assert.equal(
-    (await new Client().post('/auth/register', { email: a.email.toUpperCase(), password: 'labai-slaptas-1', name: 'Kita', agree: true }))
-      .status,
+    (
+      await new Client().post('/auth/register', {
+        email: a.email.toUpperCase(),
+        password: 'labai-slaptas-1',
+        name: 'Kita',
+        adult: true,
+        agree: true,
+      })
+    ).status,
     409,
   );
-  assert.equal((await new Client().post('/auth/register', { email: 'x@x.lt', password: 'trumpas', name: 'Ona', agree: true })).status, 400);
+  assert.equal(
+    (await new Client().post('/auth/register', { email: 'x@x.lt', password: 'trumpas', name: 'Ona', adult: true, agree: true })).status,
+    400,
+  );
   const b = new Client();
   assert.equal((await b.post('/auth/login', { email: a.email, password: 'neteisingas' })).status, 401);
   assert.equal((await b.post('/auth/login', { email: a.email, password: 'labai-slaptas-1' })).status, 200);

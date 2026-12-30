@@ -13,6 +13,8 @@ import {
   issueActions,
   partialFee,
   addWorkDays,
+  bundlePercent,
+  bundlePrice,
 } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, notify, verified, checkBlock, pageOf } from '../lib.js';
 import { NEEDS, OPEN, UNPAID } from '../needs.js';
@@ -172,12 +174,23 @@ export async function createOrder(user, b) {
       x.title = l.title;
       if (offer) used.push(offer.id);
       if (x.priceCents !== x.unit) fail(409, 'Kaina ką tik pasikeitė. Peržiūrėkite skelbimą iš naujo.');
+      x.agreed = !!offer;
+    }
+    const {
+      rows: [seller],
+    } = await c.query('SELECT status, seller_type, bundle_two AS two, bundle_more AS more FROM users WHERE id=$1', [sellerId]);
+    // Nuolaida taikoma skelbimo kainoms, sutartos derybose kainos jau sumažintos.
+    const percent = bundlePercent(
+      items.reduce((n, x) => n + x.quantity, 0),
+      seller,
+    );
+    if ((Number(b.bundlePercent) || 0) > percent)
+      throw new HttpError(409, 'Nuolaida kelioms prekėms pasikeitė. Peržiūrėkite krepšelį iš naujo.');
+    for (const x of items) {
+      if (!x.agreed) x.unit = bundlePrice(x.unit, percent);
       total += x.unit * x.quantity;
     }
     if (total > 1e9) bad('Suma per didelė.');
-    const {
-      rows: [seller],
-    } = await c.query('SELECT status, seller_type FROM users WHERE id=$1', [sellerId]);
     if (seller.status !== 'active') throw itemError(409, 'Šis skelbimas nebeaktyvus.', items[0].listingId);
     await checkBlock(c, user.id, sellerId);
     const title = items[0].title + (items.length > 1 ? ` ir dar ${items.length - 1}` : '');

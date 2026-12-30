@@ -1,0 +1,17 @@
+# Kiek laiko saugomi duomenys
+
+Senus duomenis programa ištrina pati, kas 6 valandas. Terminai surašyti `src/retention.js` pradžioje. Prieš paleidimą juos turi patvirtinti teisininkas.
+
+| Duomenys | Terminas | Pastaba |
+|---|---|---|
+| Pokalbiai ir jų nuotraukos | 2 metai nuo paskutinės žinutės | Netrinama, kol vyksta užsakymas |
+| Pristatymo adresas ir pastaba | 1 metai po užsakymo pabaigos | Pats užsakymo įrašas lieka |
+| Parduotų ir pašalintų prekių nuotraukos | 1 metai | |
+| Pranešimai svetainėje | 180 dienų | |
+| Išsiųsti laiškai | 30 dienų | |
+| Nepatvirtintos paskyros | 30 dienų | |
+| Išnagrinėti pranešimai apie pažeidimus | 2 metai | |
+| Mokesčių duomenys | 10 metų po paskyros uždarymo | Tik jei pasiekta DAC7 riba, kitaip ištrinama iškart |
+| Užsakymai ir mokėjimai | Netrinama | Reikia apskaitai, terminą turi nustatyti buhalteris |
+
+Atsarginėse kopijose ištrinti duomenys išlieka iki 14 dienų (`KEEP_DAYS`).

@@ -18,6 +18,14 @@ export const field = (label, name, value = '', attrs = '') =>
 export const passField = (label, attrs) =>
   `<div class="pass"><label for="f-password">${label}</label><div><input id="f-password" name="password" type="password" required ${attrs}><button type="button" class="b alt" data-act="see-pass" aria-pressed="false" aria-label="Rodyti slaptažodį">Rodyti</button></div></div>`;
 
+/** „Perkant 2 prekes −10 %, 3 ir daugiau −15 %“ */
+export const bundleText = b =>
+  !b || !(b.two || b.more)
+    ? ''
+    : b.two === b.more
+      ? `Perkant 2 ir daugiau prekių −${b.two} %`
+      : `Perkant ${[b.two && `2 prekes −${b.two} %`, `3 ir daugiau −${b.more} %`].filter(Boolean).join(', ')}`;
+
 export const tone = (s, unpaid, direct) =>
   `<span class="tag ${unpaid || ['pending', 'disputed'].includes(s) ? 'hot' : s === 'completed' ? 'ok' : ''}">${unpaid ? 'Laukia apmokėjimo' : direct && s === 'accepted' ? 'Apmokėtas' : ORDER_STATUS[s]}</span>`;
 

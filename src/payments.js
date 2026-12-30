@@ -4,6 +4,7 @@ import { HttpError, notify } from './lib.js';
 import { payments, courier } from './providers/index.js';
 import { event, lockOrder } from './routes/orders.js';
 import { origin } from './mail.js';
+import { TAX_BLOCKED } from './tax.js';
 import { addWorkDays } from '../web/js/shared.js';
 export const PAY_MINUTES = 60,
   SHIP_DAYS = 5,
@@ -223,7 +224,8 @@ export async function processNext(provider = payments) {
     rows: [p],
   } = await q(
     `UPDATE payments SET attempts=attempts+1, next_at=now() + least(power(3, attempts), 1440) * interval '1 minute' WHERE id=(SELECT id FROM payments WHERE status IN ('release_pending','refund_pending') AND next_at <= now() AND provider=$1 AND chargeback IS DISTINCT FROM 'open'
-      AND (NOT $2 OR status='refund_pending' OR (refund_cents > 0 AND NOT part_refunded) OR EXISTS (SELECT 1 FROM orders o JOIN payout_accounts a ON a.user_id=o.seller_id WHERE o.id=payments.order_id AND a.ready AND a.provider=$1)) ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`,
+      AND (NOT $2 OR status='refund_pending' OR (refund_cents > 0 AND NOT part_refunded) OR EXISTS (SELECT 1 FROM orders o JOIN payout_accounts a ON a.user_id=o.seller_id WHERE o.id=payments.order_id AND a.ready AND a.provider=$1))
+      AND (status='refund_pending' OR (refund_cents > 0 AND NOT part_refunded) OR NOT ${TAX_BLOCKED}) ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`,
     [provider.name, !!provider.accounts],
   );
   if (!p) return false;
@@ -253,6 +255,7 @@ export async function processNext(provider = payments) {
       });
     }
     if (release && provider.accounts && !account) return true; // pervedimas palauks sąskaitos
+    if (release && (await q(`SELECT 1 FROM payments WHERE id=$1 AND ${TAX_BLOCKED}`, [p.id])).rowCount) return true; // palauks mokesčių duomenų
     if (release)
       await provider.release({
         key: 'rel-' + p.id,

@@ -11,6 +11,7 @@ import { closeSuggest, suggest, suggestKey } from './components/suggest.js';
 import F from './forms/index.js';
 import { cartSum } from './pages/cart.js';
 import { reloadChat } from './pages/messages.js';
+import { watchNet } from './net.js';
 import { here, nav, render } from './router.js';
 import { MAX_IMAGES } from './shared.js';
 import { DEMO, state } from './state.js';
@@ -189,6 +190,7 @@ if (!DEMO) {
   state.path = here();
   startDevice();
   startLive();
+  watchNet();
   state.onPage = () => {
     connect();
     badges();
