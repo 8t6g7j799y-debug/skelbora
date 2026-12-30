@@ -4,8 +4,8 @@ export const NEEDS = `CASE WHEN o.seller_id=$1 THEN CASE
     WHEN EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id=o.id AND w.status='declared') THEN 'withdrawal'
     WHEN o.status='pending' THEN 'answer'
     WHEN o.status='accepted' AND o.delivery<>'pickup' AND NOT ${UNPAID} THEN 'ship'
-    WHEN o.status='disputed' AND o.pay_required AND o.return_state='sent' THEN 'returned'
-    WHEN o.status='disputed' AND o.pay_required AND o.return_state IS NULL AND o.partial_state IS DISTINCT FROM 'offered' THEN 'solve' END
+    WHEN o.status='disputed' AND o.pay_required AND (o.return_state='sent' OR o.claim='returned') THEN 'returned'
+    WHEN o.status='disputed' AND o.pay_required AND o.return_state IS NULL AND o.claim IS NULL AND o.partial_state IS DISTINCT FROM 'offered' THEN 'solve' END
   ELSE CASE
     WHEN ${UNPAID} THEN 'pay'
     WHEN o.status='accepted' AND o.extend_state='asked' THEN 'extend'

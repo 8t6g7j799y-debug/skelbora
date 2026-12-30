@@ -9,3 +9,5 @@ uploads-private/
 node/
 npm-debug.log*
 .DS_Store
+deploy/.env.kopijos
+deploy/.atnaujinimas

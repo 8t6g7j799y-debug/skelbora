@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { icon } from '../art.js';
 import { day, esc, eur, when } from '../format.js';
-import { DELIVERY, EVENTS, PAYMENT_STATUS, REVIEW_FLAGS, SELLER_TYPES } from '../shared.js';
+import { CLAIMS, DELIVERY, EVENTS, PAYMENT_STATUS, REVIEW_FLAGS, SELLER_TYPES } from '../shared.js';
 import { DEMO, H, state } from '../state.js';
 import { TEST, act, empty, go, page, pic } from '../ui.js';
 
@@ -35,15 +35,19 @@ const age = d => {
   return n < 1 ? 'šiandien' : n === 1 ? 'vakar' : `prieš ${n} d.`;
 };
 const stage = o =>
-  o.returnState === 'sent'
-    ? 'Prekė siunčiama atgal'
-    : o.returnState === 'requested'
-      ? 'Pardavėjas paprašė grąžinti prekę'
-      : o.partialState === 'offered'
-        ? 'Pasiūlyta grąžinti dalį pinigų, laukiama pirkėjo'
-        : o.partialState === 'declined'
-          ? 'Dėl grąžinamos dalies nesutarta'
-          : 'Pardavėjas sprendimo dar nepasiūlė';
+  o.claim
+    ? CLAIMS[o.claim]
+    : o.returnState === 'contested'
+      ? 'Pardavėjas nesutinka su grąžinta preke'
+      : o.returnState === 'sent'
+        ? 'Prekė siunčiama atgal'
+        : o.returnState === 'requested'
+          ? 'Pardavėjas paprašė grąžinti prekę'
+          : o.partialState === 'offered'
+            ? 'Pasiūlyta grąžinti dalį pinigų, laukiama pirkėjo'
+            : o.partialState === 'declined'
+              ? 'Dėl grąžinamos dalies nesutarta'
+              : 'Pardavėjas sprendimo dar nepasiūlė';
 
 /** Keli žmonės gali pranešti apie tą patį: sprendžiama vieną kartą. */
 function reportRows(reports) {
@@ -67,7 +71,8 @@ function reportRows(reports) {
 }
 const decide = (o, sums = '') =>
   act('adm-order', 'Pirkėjo naudai', 'b', `data-id="${o.id}" data-win="buyer"${sums}`) +
-  act('adm-order', 'Pardavėjo naudai', 'b', `data-id="${o.id}" data-win="seller"${sums}`);
+  act('adm-order', 'Pardavėjo naudai', 'b', `data-id="${o.id}" data-win="seller"${sums}`) +
+  (['lost', 'damaged'].includes(o.claim) ? act('adm-order', 'Atlyginti abiem', 'b alt', `data-id="${o.id}" data-win="both"${sums}`) : '');
 
 export default {
   async admin(part = '') {
@@ -115,12 +120,12 @@ export default {
             .map(([k, t]) => `<div><b>${d.counts[k]}</b>${t}</div>`)
             .join(
               '',
-            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}${d.reconciled ? `<h2>Sutikrinimas su partneriu</h2><p>${when(d.reconciled.at)}: patikrinta mokėjimų ${d.reconciled.checked}, neatitikimų ${d.reconciled.bad}.</p>${d.reconciled.have === null ? '' : `<p>Partnerio balanse <b>${eur(d.reconciled.have)}</b>, pardavėjams ir pirkėjams priklauso <b>${eur(d.reconciled.owe)}</b>.</p>`}` : ''}${months.length ? `<h2>Išrašas buhalteriui</h2><div class="list">${months.map(x => `<div class="li plain case"><div><b>${x.month}</b> Pirkimų: ${x.paid}. Apsaugos mokesčiai: ${zero(x.fee)}, siuntimas: ${zero(x.shipping)}</div>${x.count ? `<div class="row acts"><a class="b alt" href="/api/admin/accounting/${x.month}/csv" download>Atsisiųsti ${x.month}</a></div>` : ''}</div>`).join('')}</div><p class="small mute">Mokėjimų partnerio komisinių čia nėra, juos rasite partnerio ataskaitoje.</p>` : ''}${d.gaps?.length ? `<h2>Prieš paleidimą</h2><p>Serverio nustatymuose trūksta: ${d.gaps.join(', ')}.</p>` : ''}${
+            )}</div>${m ? `<h2>Mokėjimai</h2>${m.test ? `<p>${TEST} Pinigai nejuda.</p>` : ''}<div class="list">${m.rows.map(x => `<div class="li plain"><span>${PAYMENT_STATUS[x.status]}: ${x.n}</span><b>${eur(x.sum)}</b></div>`).join('') || '<p class="mute">Mokėjimų dar nėra.</p>'}</div>${m.rows.some(x => x.status === 'released' && x.fees) ? `<p>Pirkėjų apsaugos mokesčiai už užbaigtus užsakymus: <b>${eur(m.rows.find(x => x.status === 'released').fees)}</b></p>` : ''}${m.waiting?.n ? `<p>Laukia, kol pardavėjai nurodys sąskaitą: ${m.waiting.n}, iš viso <b>${eur(m.waiting.sum)}</b></p>` : ''}` : '<p class="mute">Mokėjimai neprijungti.</p>'}${d.reconciled ? `<h2>Sutikrinimas su partneriu</h2><p>${when(d.reconciled.at)}: patikrinta mokėjimų ${d.reconciled.checked}, neatitikimų ${d.reconciled.bad}.</p>${d.reconciled.have === null ? '' : `<p>Partnerio balanse <b>${eur(d.reconciled.have)}</b>, pardavėjams ir pirkėjams priklauso <b>${eur(d.reconciled.owe)}</b>.</p>`}` : ''}${months.length ? `<h2>Išrašas buhalteriui</h2><div class="list">${months.map(x => `<div class="li plain case"><div><b>${x.month}</b> Pirkimų: ${x.paid}. Apsaugos mokesčiai: ${zero(x.fee)}, siuntimas: ${zero(x.shipping)}</div>${x.invoices?.count ? `<div class="small mute">Sąskaitų: ${x.invoices.count}, iš viso ${zero(x.invoices.total)}, iš jų PVM ${zero(x.invoices.vat)}</div>` : ''}${x.count || x.invoices?.count ? `<div class="row acts">${x.count ? `<a class="b alt" href="/api/admin/accounting/${x.month}/csv" download>Pinigai ${x.month}</a>` : ''}${x.invoices?.count ? `<a class="b alt" href="/api/admin/invoices/${x.month}/csv" download>Sąskaitos ${x.month}</a>` : ''}</div>` : ''}</div>`).join('')}</div><p class="small mute">Mokėjimų partnerio komisinių čia nėra, juos rasite partnerio ataskaitoje.</p>` : ''}${d.gaps?.length ? `<h2>Prieš paleidimą</h2><p>Serverio nustatymuose trūksta: ${d.gaps.join(', ')}.</p>` : ''}${
             tax.length
               ? `<h2>Mokesčių ataskaita (DAC7)</h2><p class="small mute">Pardavėjai, per metus pardavę bent 30 prekių arba už daugiau nei 2000 €. Praėjusių metų duomenys mokesčių inspekcijai teikiami iki sausio 31 d. Faile yra asmens kodai, todėl kiekvienas atsisiuntimas įrašomas į žurnalą.</p><div class="list">${tax
                   .map(
                     t =>
-                      `<div class="li plain case"><div><b>${t.year} m.</b> Pardavėjų: ${t.count}${t.count ? `, iš viso ${eur(t.cents)}` : ''}${t.missing.length ? `<p class="small"><b>Trūksta duomenų:</b> ${t.missing.map(m => go('pardavejas/' + m.id, esc(m.name))).join(', ')}</p>` : ''}</div>${t.count ? `<div class="row acts"><a class="b alt" href="/api/admin/tax/${t.year}/csv" download>Atsisiųsti ${t.year} m. ataskaitą</a></div>` : ''}</div>`,
+                      `<div class="li plain case"><div><b>${t.year} m.</b> Pardavėjų: ${t.count}${t.count ? `, iš viso ${eur(t.cents)}` : ''}${t.missing.length ? `<p class="small"><b>Trūksta duomenų:</b> ${t.missing.map(m => go('pardavejas/' + m.id, esc(m.name))).join(', ')}</p>` : ''}</div>${t.count ? `<div class="row acts"><a class="b alt" href="/api/admin/tax/${t.year}/csv" download>Atsisiųsti ${t.year} m. lentelę</a>${t.missing.length ? '' : `<a class="b alt" href="/api/admin/tax/${t.year}/xml" download>${t.year} m. XML</a>`}</div>` : ''}</div>`,
                   )
                   .join('')}</div>`
               : ''
@@ -174,9 +179,17 @@ export default {
         'Banko ginčai',
         (m?.bank ?? []).map(
           x =>
-            `<div class="li plain"><div><b>${esc(x.title)}</b>, ${eur(x.amountCents)}<br><span class="mute small">Pirkėjas ${esc(x.buyer)}, pardavėjas ${esc(x.seller)}. ${PAYMENT_STATUS[x.status]}</span></div><span class="tag ${x.chargeback === 'open' ? 'hot' : ''}">${x.chargeback === 'open' ? 'Laukiama banko' : 'Pralaimėtas'}</span></div>`,
+            `<div class="li plain"><div><b>${esc(x.title)}</b>, ${eur(x.amountCents)}<br><span class="mute small">Pirkėjas ${esc(x.buyer)}, pardavėjas ${esc(x.seller)}. ${PAYMENT_STATUS[x.status]}</span></div><span class="tag ${x.chargeback === 'open' ? 'hot' : ''}">${x.chargeback === 'open' ? 'Laukiama banko' : 'Pralaimėtas'}</span>${x.debt ? `<div class="small">${{ open: `Išskaičiuojama iš pardavėjo, liko ${eur(x.debt.leftCents)}`, done: 'Išskaičiuota iš pardavėjo', cancelled: 'Skola panaikinta' }[x.debt.status]}</div>${x.debt.status === 'open' ? act('adm-debt', 'Panaikinti skolą', 'b alt', `data-id="${x.debt.id}"`) : ''}` : d.recovery && x.chargeback === 'lost' && x.status === 'released' && x.payoutCents > 0 ? act('adm-recover', 'Išskaičiuoti iš pardavėjo', 'b alt', `data-id="${x.id}" data-sum="${x.payoutCents}"`) : ''}</div>`,
         ),
         '<p class="small mute">Įrodymus bankui pateikite „Stripe“ paskyroje iki ten nurodyto termino.</p>',
+      ),
+      list(
+        'Atlyginta už siuntas',
+        (d.losses ?? []).map(
+          x =>
+            `<div class="li plain"><div><b>${esc(x.title)}</b><br><span class="mute small">Pardavėjui ${esc(x.seller)}, ${when(x.createdAt)}. ${esc(x.reason)}${x.error ? ` <b>Stringa:</b> ${esc(x.error)}` : ''}</span></div><b>${eur(x.cents)}</b></div>`,
+        ),
+        '<p class="small mute">Šias sumas ir pirkėjams grąžintus pinigus padengė platforma. Pateikite pretenziją kurjeriui.</p>',
       ),
       list(
         'Bandytojų pastabos',
@@ -245,11 +258,11 @@ export default {
         `<dt>${t}</dt><dd>${go('pardavejas/' + u.id, esc(u.name))}<br><span class="mute small">Narys nuo ${day(u.createdAt)}, užbaigta: ${u.completed}, ginčų: ${u.disputes}, iš jų pinigai grąžinti pirkėjui: ${u.refunded}</span></dd>`;
     return () =>
       page(
-        `<p>${go('admin', 'Administravimas')}</p><h1>Ginčas: ${esc(o.title)}</h1><div class="buy stack"><span class="big">${eur(o.priceCents)}</span><p class="pre">${esc(o.reason)}</p>${d.payment ? `<p>${PAYMENT_STATUS[d.payment.status]}: ${eur(d.payment.amountCents)}</p>` : ''}</div>
+        `<p>${go('admin', 'Administravimas')}</p><h1>Ginčas: ${esc(o.title)}</h1><div class="buy stack"><span class="big">${eur(o.priceCents)}</span>${o.claim || o.returnState ? `<p><b>${stage(o)}</b></p>` : ''}<p class="pre">${esc(o.reason)}</p>${d.payment ? `<p>${PAYMENT_STATUS[d.payment.status]}: ${eur(d.payment.amountCents)}</p>` : ''}</div>
         <dl>${who('Pirkėjas', d.buyer)}${who('Pardavėjas', d.seller)}<dt>Pristatymas</dt><dd>${DELIVERY[o.delivery]}${o.tracking ? `, ${esc(o.carrier)} ${esc(o.tracking)}` : ''}</dd></dl>
         ${d.photos.length ? `<h2>Skelbimo nuotraukos</h2><div class="thumbs">${d.photos.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Skelbimo nuotrauka"></a>`).join('')}</div>` : ''}
         <h2>Eiga</h2><ol class="steps">${d.events.map(e => `<li><b>${EVENTS[e.status] ?? e.status}</b> <span class="mute small">${when(e.createdAt)}, ${esc(e.actor)}</span>${e.detail ? `<p class="pre">${esc(e.detail)}</p>` : ''}</li>`).join('')}</ol>
-        <h2>Susirašinėjimas</h2><p class="small mute">Matomas tik kol ginčas atviras. Peržiūra įrašyta į veiksmų žurnalą.</p><div class="chat">${d.messages.map(m => `<div class="msg ${m.fromBuyer ? '' : 'me'}"><b class="small">${esc(m.fromBuyer ? d.buyer.name : d.seller.name)}</b><br>${m.image ? `<img src="${m.url ? esc(m.url) : `/api/admin/orders/${o.id}/images/${m.id}`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>`).join('') || '<p class="mute">Šalys nesusirašinėjo.</p>'}</div><div class="buy stack"><h2>Sprendimas</h2><p>Perskaitę abiejų pusių paaiškinimus pasirinkite, kieno naudai sprendžiate.</p><div class="row acts">${decide(o, d.payment ? ` data-refund="${d.payment.amountCents}" data-payout="${d.payment.payoutCents ?? o.priceCents}"` : '')}</div></div>`,
+        <h2>Susirašinėjimas</h2><p class="small mute">Matomas tik kol ginčas atviras. Peržiūra įrašyta į veiksmų žurnalą.</p><div class="chat">${d.messages.map(m => `<div class="msg ${m.fromBuyer ? '' : 'me'}"><b class="small">${esc(m.fromBuyer ? d.buyer.name : d.seller.name)}</b><br>${m.image ? `<img src="${m.url ? esc(m.url) : `/api/admin/orders/${o.id}/images/${m.id}`}" alt="Nuotrauka pokalbyje">` : esc(m.body)}<time>${when(m.createdAt)}</time></div>`).join('') || '<p class="mute">Šalys nesusirašinėjo.</p>'}</div><div class="buy stack"><h2>Sprendimas</h2><p>Perskaitę abiejų pusių paaiškinimus pasirinkite, kieno naudai sprendžiate.</p>${['lost', 'damaged'].includes(o.claim) ? '<p class="small">Jei kaltas kurjeris, rinkitės „Atlyginti abiem“: pirkėjas atgauna viską, pardavėjas gauna savo sumą, o nuostolį padengia platforma. Vėliau jį galima išsireikalauti iš kurjerio.</p>' : ''}<div class="row acts">${decide(o, d.payment ? ` data-refund="${d.payment.amountCents}" data-payout="${d.payment.payoutCents ?? o.priceCents}" data-ret="${o.returnCost ?? 0}"` : '')}</div></div>`,
         'narrow',
       );
   },

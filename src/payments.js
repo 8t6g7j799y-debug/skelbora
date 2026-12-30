@@ -5,7 +5,7 @@ import { payments, courier } from './providers/index.js';
 import { event, lockOrder } from './routes/orders.js';
 import { origin } from './mail.js';
 import { TAX_BLOCKED } from './tax.js';
-import { addWorkDays } from '../web/js/shared.js';
+import { addWorkDays, LOST_DAYS } from '../web/js/shared.js';
 export const PAY_MINUTES = 60,
   SHIP_DAYS = 5,
   CHECK_DAYS = 2;
@@ -62,8 +62,10 @@ export async function startPayment(orderId, buyerId) {
   return url;
 }
 
+/** Už svetainėje sukurtą grąžinimo siuntą moka pirkėjas: jos kaina atimama iš grąžinamos sumos. Nepanaudota etiketė nieko nekainuoja. */
+const RETURN_COST = `coalesce((SELECT least(r.cost_cents, payments.amount_cents - 1) FROM return_shipments r JOIN orders o ON o.id=r.order_id WHERE r.order_id=payments.order_id AND (r.status<>'created' OR o.return_state IN ('sent','contested'))), 0)`;
 /** Užsakymui pasibaigus nusprendžia, kas bus su pinigais. Kviečiama toje pačioje transakcijoje. */
-export async function settle(c, order, to) {
+export async function settle(c, order, to, { freeReturn = false } = {}) {
   if (to === 'completed') {
     const { rowCount } = await c.query(
       `UPDATE payments SET status='release_pending', next_at=now(), updated_at=now() WHERE order_id=$1 AND status='paid'`,
@@ -77,9 +79,10 @@ export async function settle(c, order, to) {
       await notify(c, order.seller_id, `Jūsų laukia pinigai už „${order.title}“. Nurodykite, kur juos pervesti.`, 'balansas');
   }
   if (['cancelled', 'resolved_buyer'].includes(to)) {
-    await c.query(`UPDATE payments SET status='refund_pending', next_at=now(), updated_at=now() WHERE order_id=$1 AND status='paid'`, [
-      order.id,
-    ]);
+    await c.query(
+      `UPDATE payments SET status='refund_pending', return_cents=${freeReturn ? 0 : RETURN_COST}, next_at=now(), updated_at=now() WHERE order_id=$1 AND status='paid'`,
+      [order.id],
+    );
     await c.query(`UPDATE payments SET status='failed', updated_at=now() WHERE order_id=$1 AND status='created'`, [order.id]);
   }
 }
@@ -238,6 +241,7 @@ export async function processNext(provider = payments) {
       ).rows[0]?.ref
     : undefined;
   const release = p.status === 'release_pending';
+  let held = 0;
   try {
     // Dalinis grąžinimas eina pirmas ir nelaukia, kol pardavėjas susitvarkys savo sąskaitą.
     if (release && p.refund_cents && !p.part_refunded) {
@@ -256,16 +260,17 @@ export async function processNext(provider = payments) {
     }
     if (release && provider.accounts && !account) return true; // pervedimas palauks sąskaitos
     if (release && (await q(`SELECT 1 FROM payments WHERE id=$1 AND ${TAX_BLOCKED}`, [p.id])).rowCount) return true; // palauks mokesčių duomenų
+    if (release) held = await withhold(p.id);
     if (release)
       await provider.release({
         key: 'rel-' + p.id,
         ref: p.provider_ref,
-        payoutCents: p.payout_cents,
+        payoutCents: p.payout_cents - held,
         feeCents: p.fee_cents,
         currency: p.currency,
         account,
       });
-    else await provider.refund({ key: 'ref-' + p.id, ref: p.provider_ref, amountCents: p.amount_cents });
+    else await provider.refund({ key: 'ref-' + p.id, ref: p.provider_ref, amountCents: p.amount_cents - p.return_cents });
   } catch (e) {
     console.error(`Mokėjimas ${p.id}:`, e.message);
     await q('UPDATE payments SET last_error=$2 WHERE id=$1', [p.id, String(e.message).slice(0, 200)]);
@@ -285,72 +290,214 @@ export async function processNext(provider = payments) {
     await notify(
       c,
       release ? o.seller_id : o.buyer_id,
-      `${release ? 'Pinigai pervesti pardavėjui' : 'Pinigai grąžinti'}: ${o.title}`,
+      `${release ? 'Pinigai pervesti pardavėjui' : 'Pinigai grąžinti'}: ${o.title}${held ? `. Išskaičiuota skola: ${euros(held)}` : ''}`,
       `uzsakymas/${o.id}`,
     );
   });
   return true;
 }
+const euros = cents => (cents / 100).toFixed(2).replace('.', ',') + ' €';
+/** Pardavėjo skola (žr. admin „Išskaičiuoti“) atimama iš pervedimo. Suma užfiksuojama prieš kviečiant partnerį, todėl kartojant nesikeičia. */
+const withhold = id =>
+  tx(async c => {
+    const {
+      rows: [p],
+    } = await c.query(
+      'SELECT p.payout_cents, p.withheld_cents, o.seller_id FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.id=$1 FOR UPDATE OF p',
+      [id],
+    );
+    if (p.withheld_cents !== null) return p.withheld_cents;
+    const { rows } = await c.query(
+      `SELECT id, left_cents FROM seller_adjustments WHERE seller_id=$1 AND kind='chargeback' AND status='open' ORDER BY created_at, id FOR UPDATE`,
+      [p.seller_id],
+    );
+    let held = 0;
+    for (const a of rows) {
+      const n = Math.min(a.left_cents, p.payout_cents - held);
+      if (n <= 0) break;
+      held += n;
+      await c.query(
+        `UPDATE seller_adjustments SET left_cents=left_cents-$2, status=CASE WHEN left_cents=$2 THEN 'done' ELSE status END, done_at=CASE WHEN left_cents=$2 THEN now() END WHERE id=$1`,
+        [a.id, n],
+      );
+    }
+    await c.query('UPDATE payments SET withheld_cents=$2 WHERE id=$1', [id, held]);
+    return held;
+  });
+/** Kompensacija pardavėjui už kurjerio pamestą ar sugadintą siuntą. Mokama iš platformos pinigų, ne iš pirkėjo mokėjimo. */
+export async function payAdjustment(provider = payments) {
+  if (!provider?.transfer) return false;
+  const {
+    rows: [a],
+  } = await q(
+    `UPDATE seller_adjustments SET attempts=attempts+1, next_at=now() + least(power(3, attempts), 1440) * interval '1 minute' WHERE id=(SELECT a.id FROM seller_adjustments a WHERE a.kind='parcel' AND a.status='open' AND a.next_at <= now()
+      AND (NOT $1 OR EXISTS (SELECT 1 FROM payout_accounts x WHERE x.user_id=a.seller_id AND x.ready AND x.provider=$2))
+      AND NOT EXISTS (SELECT 1 FROM tax_notices t WHERE t.user_id=a.seller_id AND t.blocked_at IS NOT NULL) ORDER BY a.next_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+      RETURNING *, (SELECT ref FROM payout_accounts x WHERE x.user_id=seller_id AND x.ready AND x.provider=$2) AS account`,
+    [!!provider.accounts, provider.name],
+  );
+  if (!a) return false;
+  try {
+    await provider.transfer({ key: 'adj-' + a.id, cents: a.cents, currency: 'EUR', account: a.account });
+  } catch (e) {
+    console.error(`Kompensacija ${a.id}:`, e.message);
+    await q('UPDATE seller_adjustments SET last_error=$2 WHERE id=$1', [a.id, String(e.message).slice(0, 200)]);
+    return true;
+  }
+  await tx(async c => {
+    const { rowCount } = await c.query(
+      `UPDATE seller_adjustments SET status='done', left_cents=0, last_error='', done_at=now() WHERE id=$1 AND status='open'`,
+      [a.id],
+    );
+    if (!rowCount) return;
+    await event(c, a.order_id, null, 'compensated');
+    await notify(c, a.seller_id, `Jums atlyginta už siuntą: ${euros(a.cents)}`, `uzsakymas/${a.order_id}`);
+  });
+  return true;
+}
 export const processPayments = async () => {
   while (await processNext());
+  while (await payAdjustment());
 };
 
 export async function courierWebhook(raw, headers) {
   const e = courier?.parseWebhook(raw, headers);
-  if (!e || !['in_transit', 'delivered'].includes(e.status)) throw new HttpError(400, 'Netinkamas parašas.');
+  if (!e || !STEPS.includes(e.status)) throw new HttpError(400, 'Netinkamas parašas.');
   await courierEvent(e);
 }
+const STEPS = ['in_transit', 'delivered', 'returning'];
 /** Kurjeriui, kuris pats nepraneša: kas valandą paklausiame, kur siunta. */
 export async function trackShipments(provider = courier) {
   if (!provider?.track) return 0;
-  const { rows } = await q(
-    `UPDATE shipments SET checked_at=now() WHERE order_id IN (SELECT s.order_id FROM shipments s JOIN orders o ON o.id=s.order_id WHERE s.provider=$1 AND s.status<>'delivered' AND o.status IN ('accepted','shipped')
-      AND (s.checked_at IS NULL OR s.checked_at < now() - interval '55 minutes') ORDER BY s.checked_at NULLS FIRST LIMIT 500) RETURNING provider_ref, status`,
-    [provider.name],
-  );
   let n = 0;
-  for (const s of rows)
-    try {
-      const status = await provider.track(s.provider_ref);
-      if (status === s.status || !['in_transit', 'delivered'].includes(status)) continue;
-      await courierEvent({ id: `track-${s.provider_ref}-${status}`, ref: s.provider_ref, status }, provider);
-      n++;
-    } catch (e) {
-      console.error(`Siunta ${s.provider_ref}:`, e.message);
-    }
+  for (const table of ['shipments', 'return_shipments']) {
+    const { rows } = await q(
+      `UPDATE ${table} SET checked_at=now() WHERE order_id IN (SELECT s.order_id FROM ${table} s JOIN orders o ON o.id=s.order_id WHERE s.provider=$1 AND s.status<>'delivered' AND o.status IN ('accepted','shipped','disputed')
+      AND (s.checked_at IS NULL OR s.checked_at < now() - interval '55 minutes') ORDER BY s.checked_at NULLS FIRST LIMIT 500) RETURNING provider_ref, status`,
+      [provider.name],
+    );
+    for (const s of rows)
+      try {
+        const status = await provider.track(s.provider_ref);
+        if (status === s.status || !STEPS.includes(status)) continue;
+        await courierEvent({ id: `track-${s.provider_ref}-${status}`, ref: s.provider_ref, status }, provider);
+        n++;
+      } catch (e) {
+        console.error(`Siunta ${s.provider_ref}:`, e.message);
+      }
+  }
   return n;
+}
+/** Kurjeriui, kuris duoda bendrą įvykių srautą: skaitome nuo paskutinio matyto įvykio. */
+export async function pullCourier(provider = courier) {
+  if (!provider?.events) return 0;
+  const key = 'courier:' + provider.name;
+  let n = 0;
+  for (let page = 0; page < 4; page++) {
+    const last = (await q('SELECT value FROM app_settings WHERE key=$1', [key])).rows[0]?.value ?? '',
+      { events, next, more } = await provider.events(last);
+    for (const e of events)
+      try {
+        if (!STEPS.includes(e.status)) continue;
+        await courierEvent(e, provider);
+        n++;
+      } catch (x) {
+        if (x.status !== 404) throw x; // ne mūsų siunta: ta pačia kurjerio sutartimi gali naudotis ir kita sistema
+      }
+    if (next && next !== last)
+      await q('INSERT INTO app_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=excluded.value', [key, next]);
+    if (!more || next === last) break;
+  }
+  return n;
+}
+/** Ilgai keliaujanti siunta: pirkėjas sužino, kad gali pranešti. */
+export const tellLate = () =>
+  tx(async c => {
+    const { rows } = await c.query(
+      `UPDATE orders SET late_told=true WHERE id IN (SELECT id FROM orders o WHERE status='shipped' AND pay_required AND delivery<>'pickup' AND NOT late_told AND complete_by IS NULL AND updated_at < now() - $1 * interval '1 day' LIMIT 200 FOR UPDATE SKIP LOCKED) RETURNING id, buyer_id, title`,
+      [LOST_DAYS],
+    );
+    for (const o of rows)
+      await notify(
+        c,
+        o.buyer_id,
+        `Siunta keliauja ilgiau nei įprastai: ${o.title}. Jei jos negavote, praneškite užsakyme.`,
+        `uzsakymas/${o.id}`,
+      );
+    return rows.length;
+  });
+/** Siunta dingo, sugadinta arba grįžta: užsakymas sustabdomas, kol nuspręs administracija. */
+export async function openClaim(c, o, kind, reason, actorId = null) {
+  await c.query(
+    `UPDATE orders SET status='disputed', claim=$2, dispute_reason=$3, return_state=NULL, partial_state=NULL, updated_at=now() WHERE id=$1`,
+    [o.id, kind, reason],
+  );
+  await event(c, o.id, actorId, 'disputed', reason);
+  await event(c, o.id, null, 'claim_' + kind);
 }
 async function courierEvent(e, by = courier) {
   await tx(async c => {
     const {
       rows: [k],
-    } = await c.query('SELECT order_id FROM shipments WHERE provider=$1 AND provider_ref=$2', [by.name, e.ref]);
+    } = await c.query(
+      `SELECT order_id, 'shipments' AS leg FROM shipments WHERE provider=$1 AND provider_ref=$2 UNION ALL SELECT order_id, 'return_shipments' FROM return_shipments WHERE provider=$1 AND provider_ref=$2`,
+      [by.name, e.ref],
+    );
     if (!k) throw new HttpError(404, 'Siunta nerasta.');
-    const { order: o } = await lockOrder(c, k.order_id),
+    const back = k.leg === 'return_shipments',
+      { order: o } = await lockOrder(c, k.order_id),
       {
         rows: [s],
-      } = await c.query('SELECT * FROM shipments WHERE order_id=$1 FOR UPDATE', [k.order_id]);
+      } = await c.query(`SELECT * FROM ${k.leg} WHERE order_id=$1 FOR UPDATE`, [k.order_id]);
     if (
       !(
         await c.query('INSERT INTO webhook_events (provider, event_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', ['courier-' + by.name, e.id])
       ).rowCount
     )
       return;
-    const rank = { created: 0, in_transit: 1, delivered: 2 };
-    if (rank[e.status] <= rank[s.status]) return; // pranešimai gali ateiti ne iš eilės
-    await c.query('UPDATE shipments SET status=$2, updated_at=now() WHERE order_id=$1', [s.order_id, e.status]);
-    // Jei siunta jau pas kurjerį, užsakymas laikomas išsiųstu, net jei pardavėjas pamiršo tai pažymėti: atšaukti nebegalima.
-    if (o.status === 'accepted') {
-      await c.query(`UPDATE orders SET status='shipped', shipping_carrier=$2, tracking_code=$3, updated_at=now() WHERE id=$1`, [
-        o.id,
-        s.carrier,
-        s.tracking,
-      ]);
-      await event(c, o.id, null, 'shipped', `${s.carrier}, ${s.tracking}`);
-      if (e.status !== 'delivered') await notify(c, o.buyer_id, `Išsiųstas: ${o.title}`, `uzsakymas/${o.id}`);
+    const link = `uzsakymas/${o.id}`,
+      rank = { created: 0, in_transit: 1, delivered: 2 };
+    if (e.status === 'returning') {
+      if (back || s.status === 'delivered' || o.claim || !['accepted', 'shipped'].includes(o.status)) return;
+      await shipped(c, o, s, false);
+      await c.query(`UPDATE shipments SET status='in_transit', updated_at=now() WHERE order_id=$1`, [o.id]);
+      await openClaim(c, o, 'returned', 'Kurjeris praneša, kad siunta neatsiimta arba nepristatyta ir grįžta siuntėjui.');
+      await notify(c, o.buyer_id, `Siunta neatsiimta ir grįžta pardavėjui: ${o.title}. Jam ją gavus, pinigai bus grąžinti.`, link);
+      return notify(c, o.seller_id, `Siunta grįžta jums: ${o.title}. Atsiėmę ją, patvirtinkite užsakyme.`, link);
     }
+    if (!back && o.claim === 'returned') return; // siunta jau grįžta: „įteikta“ čia reikštų įteikta siuntėjui
+    if (rank[e.status] <= rank[s.status]) return; // pranešimai gali ateiti ne iš eilės
+    await c.query(`UPDATE ${k.leg} SET status=$2, updated_at=now() WHERE order_id=$1`, [s.order_id, e.status]);
+    if (back) {
+      if (o.status !== 'disputed') return;
+      if (o.return_state === 'requested') {
+        const detail = `${s.carrier}, ${s.tracking}`;
+        await c.query(`UPDATE orders SET return_state='sent', return_tracking=$2, updated_at=now() WHERE id=$1`, [o.id, detail]);
+        await event(c, o.id, null, 'return_sent', detail);
+        if (e.status !== 'delivered') await notify(c, o.seller_id, `Prekė išsiųsta atgal: ${o.title}`, link);
+      }
+      if (e.status === 'delivered' && o.return_state !== 'contested') {
+        await c.query(`UPDATE orders SET return_by=now() + $2 * interval '1 day' WHERE id=$1`, [o.id, CHECK_DAYS]);
+        await event(c, o.id, null, 'return_delivered');
+        await notify(
+          c,
+          o.seller_id,
+          `Grąžinta prekė pristatyta: ${o.title}. Per ${CHECK_DAYS} dienas ją patikrinkite. Nieko nepranešus pinigai bus grąžinti pirkėjui.`,
+          link,
+        );
+      }
+      return;
+    }
+    // Jei siunta jau pas kurjerį, užsakymas laikomas išsiųstu, net jei pardavėjas pamiršo tai pažymėti: atšaukti nebegalima.
+    await shipped(c, o, s, e.status !== 'delivered');
     await event(c, o.id, null, e.status);
     if (e.status === 'delivered') {
+      const found = o.status === 'disputed' && o.claim === 'lost';
+      if (found) {
+        await c.query(`UPDATE orders SET status='shipped', claim=NULL, dispute_reason=NULL, updated_at=now() WHERE id=$1`, [o.id]);
+        await event(c, o.id, null, 'claim_found');
+        await notify(c, o.seller_id, `Dingusi siunta atsirado ir pristatyta: ${o.title}`, link);
+      }
       // perkant iš verslininko pinigai laikomi visą 14 dienų atsisakymo terminą
       await c.query(
         `UPDATE orders SET complete_by=CASE WHEN seller_type='private' THEN now() + $2 * interval '1 day' ELSE (date_trunc('day', now() AT TIME ZONE 'Europe/Vilnius') + interval '15 days') AT TIME ZONE 'Europe/Vilnius' END WHERE id=$1`,
@@ -360,8 +507,18 @@ async function courierEvent(e, by = courier) {
         c,
         o.buyer_id,
         `Siunta pristatyta: ${o.title}. Per ${o.seller_type === 'private' ? CHECK_DAYS : 14} dienas patikrinkite prekę ir praneškite, jei kas negerai.`,
-        `uzsakymas/${o.id}`,
+        link,
       );
     }
   });
+}
+async function shipped(c, o, s, tell) {
+  if (o.status !== 'accepted') return;
+  await c.query(`UPDATE orders SET status='shipped', shipping_carrier=$2, tracking_code=$3, updated_at=now() WHERE id=$1`, [
+    o.id,
+    s.carrier,
+    s.tracking,
+  ]);
+  await event(c, o.id, null, 'shipped', `${s.carrier}, ${s.tracking}`);
+  if (tell) await notify(c, o.buyer_id, `Išsiųstas: ${o.title}`, `uzsakymas/${o.id}`);
 }

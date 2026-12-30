@@ -43,17 +43,22 @@ r.get('/balance', auth, async (req, res) => {
   const {
     rows: [t],
   } = await q(
-    `SELECT coalesce(sum(p.payout_cents) FILTER (WHERE p.status IN ('paid','release_pending')),0)::float AS held, coalesce(sum(p.payout_cents) FILTER (WHERE p.status='released'),0)::float AS released
+    `SELECT coalesce(sum(p.payout_cents) FILTER (WHERE p.status IN ('paid','release_pending')),0)::float AS held, coalesce(sum(p.payout_cents - coalesce(p.withheld_cents,0)) FILTER (WHERE p.status='released'),0)::float AS released
     FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.seller_id=$1`,
     [req.user.id],
   );
   const { rows } = await q(
-    `SELECT o.id, o.title, p.status, p.payout_cents AS "payoutCents", p.updated_at AS "updatedAt" FROM payments p JOIN orders o ON o.id=p.order_id
+    `SELECT o.id, o.title, p.status, p.payout_cents - coalesce(p.withheld_cents,0) AS "payoutCents", p.updated_at AS "updatedAt" FROM payments p JOIN orders o ON o.id=p.order_id
     WHERE o.seller_id=$1 AND p.status IN ('paid','release_pending','released','refund_pending','refunded','lost') ORDER BY p.updated_at DESC LIMIT 100`,
+    [req.user.id],
+  );
+  const { rows: extra } = await q(
+    `SELECT a.kind, a.cents, a.left_cents AS "leftCents", a.status, a.reason, a.created_at AS "createdAt", o.id, o.title FROM seller_adjustments a JOIN orders o ON o.id=a.order_id WHERE a.seller_id=$1 ORDER BY a.created_at DESC LIMIT 50`,
     [req.user.id],
   );
   res.json({
     ...t,
+    extra,
     items: rows,
     account: await refreshPayoutAccount(req.user.id),
     taxBlocked: (await q('SELECT 1 FROM tax_notices WHERE user_id=$1 AND blocked_at IS NOT NULL', [req.user.id])).rowCount > 0,

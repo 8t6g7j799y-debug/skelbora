@@ -2,12 +2,13 @@
 import { q, tx } from './db.js';
 import { notify } from './lib.js';
 import { makeMissingThumbs } from './thumbs.js';
-import { processPayments, checkPayoutAccounts, trackShipments, currentPayment, PAID } from './payments.js';
-import { lockOrder, autoFinish } from './routes/orders.js';
+import { processPayments, checkPayoutAccounts, trackShipments, pullCourier, tellLate, currentPayment, settle, PAID } from './payments.js';
+import { lockOrder, autoFinish, takeBack, event } from './routes/orders.js';
 import { filters } from './search.js';
 import { checkTax } from './tax.js';
 import { checkHealth, reconcile } from './checks.js';
 import { cleanOld } from './retention.js';
+import { issueInvoices } from './invoices.js';
 /** Retiems darbams: vykdo ne dažniau kaip kas nurodytą valandų skaičių. */
 const every = (hours, job) => {
   let next = 0;
@@ -111,6 +112,25 @@ export async function checkDeadlines() {
     } catch (e) {
       console.error(`Užsakymo ${id} terminas:`, e.message);
     }
+  // Pardavėjas grąžintą prekę gavo, bet per nustatytą laiką nieko nepranešė.
+  const { rows: back } = await q(
+    `SELECT id FROM orders o WHERE status='disputed' AND return_state='sent' AND return_by < now() AND NOT EXISTS (SELECT 1 FROM payments y WHERE y.order_id=o.id AND y.chargeback='open') LIMIT 200`,
+  );
+  for (const { id } of back)
+    try {
+      await tx(async c => {
+        const { items, order: o } = await lockOrder(c, id);
+        if (o.status !== 'disputed' || o.return_state !== 'sent' || !o.return_by || o.return_by > new Date()) return;
+        await takeBack(c, items, o);
+        await c.query(`UPDATE orders SET status='resolved_buyer', return_by=NULL, updated_at=now() WHERE id=$1`, [id]);
+        await c.query(`UPDATE withdrawals SET status='settled', settled_at=now() WHERE order_id=$1 AND status='declared'`, [id]);
+        await settle(c, o, 'resolved_buyer');
+        await event(c, id, null, 'resolved_buyer', 'Pardavėjas gavo prekę ir per nustatytą laiką problemų nepranešė');
+        for (const u of [o.buyer_id, o.seller_id]) await notify(c, u, `Pinigai grąžinami pirkėjui: ${o.title}`, `uzsakymas/${id}`);
+      });
+    } catch (e) {
+      console.error(`Grąžinimo ${id} terminas:`, e.message);
+    }
   await tx(async c => {
     const { rows: late } = await c.query(
       `UPDATE orders SET ship_reminded=true WHERE status='accepted' AND NOT ship_reminded AND ship_by < now() + interval '36 hours' AND ship_by > now() RETURNING id, seller_id, title`,
@@ -138,6 +158,9 @@ export function startJobs(minutes = 5) {
     every(6, cleanOld),
     every(1 / 6, checkHealth),
     trackShipments,
+    pullCourier,
+    tellLate,
+    issueInvoices,
     every(24, () => reconcile()),
   ];
   const run = async () => {

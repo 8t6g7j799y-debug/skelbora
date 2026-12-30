@@ -33,6 +33,7 @@ export const dynFields = l => {
       contact
         ? ''
         : `<fieldset><legend>Kaip galėsite perduoti prekę?</legend>${Object.entries(DELIVERY)
+            .filter(([k]) => k === 'pickup' || !state.feat?.courier || Object.keys(state.feat.courier.prices[k] ?? {}).length)
             .map(
               ([k, v]) =>
                 `<label class="ck"><input type="checkbox" name="delivery" value="${k}"${l.delivery?.includes(k) ? ' checked' : ''}>${v}</label>`,

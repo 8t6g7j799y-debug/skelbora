@@ -17,6 +17,8 @@ import {
   bundlePrice,
   parcelOf,
   cleanPhone,
+  CLAIMS,
+  LOST_DAYS,
 } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, notify, verified, checkBlock, pageOf } from '../lib.js';
 import { NEEDS, OPEN, UNPAID } from '../needs.js';
@@ -24,7 +26,7 @@ import { closePending } from './listings.js';
 import { agreed } from './offers.js';
 import { payments, courier, FEE } from '../providers/index.js';
 import { queueMail, origin } from '../mail.js';
-import { currentPayment, settle, PAID, PAY_MINUTES, setShipBy, today } from '../payments.js';
+import { currentPayment, settle, openClaim, PAID, PAY_MINUTES, setShipBy, today } from '../payments.js';
 const r = Router();
 r.param('id', uuidParam);
 const COLS = `o.id, o.listing_id AS "listingId", o.title, o.price_cents AS "priceCents", o.quantity, o.status, o.delivery, o.created_at AS "createdAt", o.updated_at AS "updatedAt",
@@ -304,7 +306,7 @@ r.get('/orders/:id', auth, async (req, res) => {
   const {
     rows: [o],
   } = await q(
-    `SELECT ${COLS}, o.seller_type AS "sellerType", o.shipping_cents AS "shippingCents", o.protection_cents AS "protectionCents", o.pay_by AS "payBy", o.ship_by AS "shipBy", o.complete_by AS "completeBy", o.extend_days AS "extendDays", o.extend_state AS "extendState", o.return_state AS "returnState", o.return_tracking AS "returnTracking", o.partial_cents AS "partialCents", o.partial_state AS "partialState", o.address, o.note, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.dispute_reason AS "disputeReason", p.phone AS "otherPhone"
+    `SELECT ${COLS}, o.seller_type AS "sellerType", o.shipping_cents AS "shippingCents", o.protection_cents AS "protectionCents", o.pay_by AS "payBy", o.ship_by AS "shipBy", o.complete_by AS "completeBy", o.extend_days AS "extendDays", o.extend_state AS "extendState", o.return_state AS "returnState", o.return_tracking AS "returnTracking", o.return_by AS "returnBy", o.return_locker AS "returnLocker", o.claim, o.partial_cents AS "partialCents", o.partial_state AS "partialState", o.address, o.note, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.dispute_reason AS "disputeReason", p.phone AS "otherPhone"
     ${FROM} WHERE o.id=$2 AND $1 IN (o.buyer_id, o.seller_id)`,
     [req.user.id, req.params.id],
   );
@@ -327,10 +329,29 @@ r.get('/orders/:id', auth, async (req, res) => {
         status: pay.status,
         amountCents: pay.amount_cents,
         refundCents: pay.refund_cents,
+        returnCents: pay.return_cents,
         ...(o.side === 'seller' && { feeCents: pay.fee_cents, payoutCents: pay.payout_cents }),
       }
     : null;
   o.shipment = ship ?? null;
+  const {
+    rows: [ret],
+  } = await q('SELECT status, carrier, tracking, cost_cents AS "costCents" FROM return_shipments WHERE order_id=$1', [o.id]);
+  o.returnShipment = ret ?? null;
+  if (o.returnLocker) o.returnTo = (await courier?.locker(o.returnLocker))?.name ?? '';
+  o.returnPrice = o.returnLocker && !ret ? (courier?.price('locker', o.parcel ?? 'm') ?? null) : null;
+  // Pasirinkti paštomatą grąžinimui siūloma tik tada, kai prekė į jį telpa.
+  o.canReturnLocker = o.side === 'seller' && !!courier && courier.price('locker', o.parcel ?? 'm') !== null;
+  o.lostFrom =
+    o.side === 'buyer' && o.status === 'shipped' && o.payRequired && o.delivery !== 'pickup' && ship?.status !== 'delivered'
+      ? await lostFrom({ query: q }, o.id)
+      : null;
+  o.compensation =
+    o.side === 'seller'
+      ? ((await q(`SELECT cents, status FROM seller_adjustments WHERE order_id=$1 AND kind='parcel'`, [o.id])).rows[0] ?? null)
+      : null;
+  o.invoices =
+    o.side === 'buyer' ? (await q('SELECT id, series, number, kind FROM invoices WHERE order_id=$1 ORDER BY issued_at', [o.id])).rows : [];
   o.autoShip = !!courier && o.payRequired;
   const { rows: items } = await q(
     'SELECT listing_id AS "listingId", title, quantity, unit_cents AS "unitCents" FROM order_items WHERE order_id=$1 ORDER BY title',
@@ -359,6 +380,14 @@ r.get('/orders/:id', auth, async (req, res) => {
   o.issue = issueActions({ ...o, single: items.length === 1 }, o.side);
   res.json({ order: { ...o, items, actions: allowedActions(o, o.side), events, reviews } });
 });
+/** Nuo kada galima pranešti, kad siunta dingo. */
+const lostFrom = async (c, id) =>
+  (
+    await c.query(`SELECT max(created_at) + $2 * interval '1 day' AS at FROM order_events WHERE order_id=$1 AND status='shipped'`, [
+      id,
+      LOST_DAYS,
+    ])
+  ).rows[0].at;
 r.post('/orders/:id/actions', auth, async (req, res) => {
   const { action } = req.body;
   await tx(async c => {
@@ -386,6 +415,23 @@ r.post('/orders/:id/actions', auth, async (req, res) => {
       await c.query('UPDATE orders SET shipping_carrier=$2, tracking_code=$3 WHERE id=$1', [order.id, s.carrier, s.tracking]);
     } else if (action === 'dispute') {
       detail = text(req.body.reason, 'Pretenzija', 10, 1000);
+      const kind = req.body.kind || 'item';
+      if (kind !== 'item') {
+        if (!['lost', 'damaged'].includes(kind) || !order.pay_required || order.delivery === 'pickup') bad('Pasirinkite, kas nutiko.');
+        const arrived = (await c.query(`SELECT 1 FROM shipments WHERE order_id=$1 AND status='delivered'`, [order.id])).rowCount > 0;
+        if (kind === 'lost' && arrived)
+          throw new HttpError(409, 'Kurjeris siuntą pažymėjo pristatyta. Pasirinkite „Kita problema“ ir aprašykite, kas nutiko.');
+        if (kind === 'lost' && (await lostFrom(c, order.id)) > new Date())
+          throw new HttpError(409, `Apie dingusią siuntą galima pranešti praėjus ${LOST_DAYS} dienoms nuo išsiuntimo.`);
+        await openClaim(c, order, kind, detail, req.user.id);
+        await notify(
+          c,
+          order.seller_id,
+          `${CLAIMS[kind]}: ${order.title}. Sprendžia administracija, jums dabar nieko daryti nereikia.`,
+          `uzsakymas/${order.id}`,
+        );
+        return;
+      }
       await c.query('UPDATE orders SET dispute_reason=$2 WHERE id=$1', [order.id, detail]);
     } else if (action === 'cancel' && order.status === 'accepted') {
       await release(c, items);
@@ -412,6 +458,9 @@ r.post('/orders/:id/issue', auth, limit(30, 60), async (req, res) => {
       payRequired: o.pay_required,
       returnState: o.return_state,
       partialState: o.partial_state,
+      claim: o.claim,
+      returnLocker: o.return_locker,
+      returnShipment: (await c.query('SELECT 1 FROM return_shipments WHERE order_id=$1', [o.id])).rowCount > 0,
       single: items.length === 1,
       withdrawn: (await c.query(`SELECT 1 FROM withdrawals WHERE order_id=$1 AND status='declared'`, [o.id])).rowCount > 0,
     };
@@ -446,12 +495,28 @@ r.post('/orders/:id/issue', auth, limit(30, 60), async (req, res) => {
       return tell('Pirkėjas sutiko su daliniu grąžinimu');
     }
     if (action === 'ask_return') {
-      await c.query(`UPDATE orders SET return_state='requested', partial_state=NULL, updated_at=now() WHERE id=$1`, [o.id]);
+      let box = null;
+      if (courier && req.body.lockerId) {
+        box = (await courier.locker(String(req.body.lockerId))) ?? bad('Pasirinkite paštomatą.');
+        if (courier.price('locker', o.parcel ?? 'm') === null) bad('Ši prekė į paštomatą netelpa.');
+      }
+      await c.query(`UPDATE orders SET return_state='requested', return_locker=$2, partial_state=NULL, updated_at=now() WHERE id=$1`, [
+        o.id,
+        box?.id ?? null,
+      ]);
       await event(c, o.id, req.user.id, 'return_requested');
       return tell('Pardavėjas prašo grąžinti prekę');
     }
+    if (action === 'return_ship') throw new HttpError(400, 'Grąžinimo siunta kuriama atskirai.');
+    if (action === 'return_bad') {
+      const why = text(req.body.reason, 'Paaiškinimas', 10, 1000);
+      await c.query(`UPDATE orders SET return_state='contested', return_by=NULL, updated_at=now() WHERE id=$1`, [o.id]);
+      await event(c, o.id, req.user.id, 'return_contested', why);
+      return tell('Pardavėjas nesutinka su grąžinta preke, spręs administracija');
+    }
     if (action === 'return_sent') {
-      const s = cleanShipping(req.body),
+      const own = (await c.query('SELECT carrier, tracking FROM return_shipments WHERE order_id=$1', [o.id])).rows[0],
+        s = own ?? cleanShipping(req.body),
         detail = `${s.carrier}, ${s.tracking}`;
       await c.query(`UPDATE orders SET return_state='sent', return_tracking=$2, updated_at=now() WHERE id=$1`, [o.id, detail]);
       await event(c, o.id, req.user.id, 'return_sent', detail);
@@ -459,7 +524,7 @@ r.post('/orders/:id/issue', auth, limit(30, 60), async (req, res) => {
     }
     if (action === 'return_ok') await takeBack(c, items, o);
     else await finishListings(c, items, o); // grąžinus tik pinigus, prekė lieka pirkėjui
-    await c.query(`UPDATE orders SET status='resolved_buyer', updated_at=now() WHERE id=$1`, [o.id]);
+    await c.query(`UPDATE orders SET status='resolved_buyer', return_by=NULL, updated_at=now() WHERE id=$1`, [o.id]);
     await c.query(`UPDATE withdrawals SET status='settled', settled_at=now() WHERE order_id=$1 AND status='declared'`, [o.id]);
     await settle(c, o, 'resolved_buyer');
     await event(

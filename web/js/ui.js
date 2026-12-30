@@ -137,5 +137,19 @@ export const logo = s => `<span class="logoimg">${s.logo ? `<img src="${esc(s.lo
 /** Siuntimo kaina pagal bendrą prekių dydį. null – taip išsiųsti negalima. */
 export const shipPrice = (f, delivery, items) =>
   !f.courier || delivery === 'pickup' ? 0 : (f.courier.prices[delivery]?.[parcelOf(items)] ?? null);
+/** Paštomatai pagal miestą, savo miestas pirmas. */
+export function lockerField(items, city, chosen = '') {
+  const near = x => (x === city ? 0 : 1),
+    cities = [...new Set(items.map(x => x.city))].sort((a, b) => near(a) - near(b) || a.localeCompare(b, 'lt'));
+  return `<label>Paštomatas<select name="lockerId" required><option value="">Pasirinkite</option>${cities
+    .map(
+      c =>
+        `<optgroup label="${esc(c)}">${items
+          .filter(x => x.city === c)
+          .map(x => `<option value="${esc(x.id)}"${x.id === chosen ? ' selected' : ''}>${esc(x.name)}</option>`)
+          .join('')}</optgroup>`,
+    )
+    .join('')}</select></label>`;
+}
 export const phoneField = (value, attrs = '') =>
   `<label${attrs}>Telefonas kurjeriui <small>Pardavėjui nerodomas. Į jį ateis paštomato kodas.</small><input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+370 612 34567" value="${esc(value ?? '')}"></label>`;

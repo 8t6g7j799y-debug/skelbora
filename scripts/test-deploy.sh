@@ -33,6 +33,27 @@ docker compose exec -T app sh -c "DATABASE_URL=\$(echo \$DATABASE_URL | sed 's#/
 echo "4. Atsarginė kopija padaryta ir atkurta."
 docker compose restart app >/dev/null; i=0; until get /api/health/ready >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 30 ] || exit 1; sleep 2; done
 echo "5. Perkrovus programa pasileidžia pati. Diegimas veikia."
+# Kita vieta čia yra aplankas tame pačiame konteineryje: tikrinama eiga, šifravimas ir atkūrimas.
+docker compose exec -T app sh -c 'age-keygen -o /tmp/raktas 2>/dev/null; export BACKUP_AGE_KEY=$(age-keygen -y /tmp/raktas) BACKUP_REMOTE=/tmp/kita; sh scripts/nightly.sh /data/backups now && sh scripts/offsite.sh list | grep -q age && ! grep -aq bandymas@example.com /tmp/kita/*.age'
+T=$(docker compose exec -T app sh -c 'ls /data/backups/db-*.dump' | tr -d '\r' | sed 's/.*db-\(.*\)\.dump/\1/' | sort | tail -1)
+docker compose exec -T db createdb -U skelbora iskitur
+docker compose exec -T app sh -c "BACKUP_REMOTE=/tmp/kita sh scripts/offsite.sh pull $T /tmp/raktas /tmp/gauta && DATABASE_URL=\$(echo \$DATABASE_URL | sed 's#/skelbora\$#/iskitur#') UPLOAD_DIR=/tmp/iskitur sh scripts/restore.sh /tmp/gauta $T"
+[ "$(docker compose exec -T db psql -U skelbora -d iskitur -Atc "SELECT count(*) FROM users WHERE email='bandymas@example.com'" | tr -d '\r')" = 1 ]
+docker compose ps backup | grep -q Up
+echo "5a. Užšifruota kopija kitoje vietoje padaryta ir atkurta."
+# Atnaujinimas: gera versija įdiegiama, bloga (sugadinta bazės migracija) atšaukiama kartu su baze.
+git config user.email bandymas@example.com; git config user.name Bandymas
+START=$(git rev-parse HEAD); count() { docker compose exec -T db psql -U skelbora -d skelbora -Atc "$1" | tr -d '\r'; }
+echo "CREATE TABLE bandomoji (id int);" > ../migrations/900_bandymas.sql; git add ../migrations; git commit -qm "Bandomoji gera versija"; GOOD=$(git rev-parse HEAD)
+echo "CREATE TABLE kita_bandomoji (id int);" > ../migrations/901_bandymas.sql; sed -i '1i throw new Error("sugadinta");' ../src/server.js; git add -A ../migrations ../src; git commit -qm "Bandomoji bloga versija"; BAD=$(git rev-parse HEAD)
+git checkout -q --detach "$START"
+(cd .. && sh scripts/update.sh "$GOOD")
+[ "$(count "SELECT to_regclass('bandomoji') IS NOT NULL")" = t ]; [ "$(git rev-parse HEAD)" = "$GOOD" ]
+if (cd .. && WAIT=15 sh scripts/update.sh "$BAD"); then echo "Bloga versija neturėjo įsidiegti." >&2; exit 1; fi
+[ "$(git rev-parse HEAD)" = "$GOOD" ]; [ "$(count "SELECT to_regclass('kita_bandomoji') IS NULL AND to_regclass('bandomoji') IS NOT NULL")" = t ]; get /api/health/ready >/dev/null
+(cd .. && sh scripts/update.sh --atgal --taip)
+[ "$(git rev-parse HEAD)" = "$START" ]; [ "$(count "SELECT to_regclass('bandomoji') IS NULL")" = t ]; [ "$(count "SELECT count(*) FROM users WHERE email='bandymas@example.com'")" = 1 ]
+echo "5b. Atnaujinta, bloga versija atšaukta, grįžta į ankstesnę. Duomenys sveiki."
 cat >> .env <<EOF
 APP_ENV=staging
 STAGING_PASSWORD=bandomasis-slaptazodis

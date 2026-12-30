@@ -2,6 +2,7 @@
 services:
   app:
     build: ..
+    image: skelbora-app
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://skelbora:${DB_PASSWORD:?nustatykite DB_PASSWORD}@db:5432/skelbora
@@ -20,12 +21,38 @@ services:
       ALERT_URL: ${ALERT_URL:-}
       PAYMENTS: ${PAYMENTS:-off}
       COURIER: ${COURIER:-off}
+      OMNIVA_USER: ${OMNIVA_USER:-}
+      OMNIVA_PASSWORD: ${OMNIVA_PASSWORD:-}
+      OMNIVA_AGENT_ID: ${OMNIVA_AGENT_ID:-}
+      OMNIVA_PRICES: ${OMNIVA_PRICES:-}
+      OMNIVA_TEST: ${OMNIVA_TEST:-}
+      INVOICE_SERIES: ${INVOICE_SERIES:-}
+      INVOICE_SHIPPING: ${INVOICE_SHIPPING:-}
+      VAT_RATE: ${VAT_RATE:-0}
+      CHARGEBACK_RECOVERY: ${CHARGEBACK_RECOVERY:-off}
+      BACKUP_DIR: /data/backups
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       BUYER_FEE_PERCENT: ${BUYER_FEE_PERCENT:-5}
       BUYER_FEE_CENTS: ${BUYER_FEE_CENTS:-70}
     volumes: ['data:/data']
     depends_on: { db: { condition: service_healthy } }
+  # Kasnakt kopija, o nurodžius BACKUP_REMOTE – ir užšifruota kopija kitoje vietoje.
+  backup:
+    image: skelbora-app
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    command: ['sh', 'scripts/nightly.sh', '/data/backups']
+    healthcheck: { disable: true }
+    env_file: [{ path: .env.kopijos, required: false }]
+    environment:
+      DATABASE_URL: postgres://skelbora:${DB_PASSWORD}@db:5432/skelbora
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_AGE_KEY: ${BACKUP_AGE_KEY:-}
+    volumes: ['data:/data']
+    depends_on: { app: { condition: service_started }, db: { condition: service_healthy } }
   db:
     image: postgres:16-alpine
     restart: unless-stopped

@@ -90,6 +90,15 @@ export async function release({ key, ref, payoutCents, currency = 'EUR', account
     },
   });
 }
+/** Kompensacija iš platformos balanso, nesusieta su jokiu pirkimu. */
+export async function transfer({ key, cents, currency = 'EUR', account }) {
+  if (!account) throw new Error('Pardavėjas dar neturi sąskaitos.');
+  if (await done(`/v1/transfers?limit=100&transfer_group=${enc(key)}`, key)) return;
+  await call('POST', '/v1/transfers', {
+    key: daily(key),
+    body: { amount: cents, currency: currency.toLowerCase(), destination: account, transfer_group: key, metadata: { key } },
+  });
+}
 export async function refund({ key, ref, amountCents }) {
   const intent = await intentOf(ref);
   if (await done(`/v1/refunds?limit=100&payment_intent=${enc(intent.id)}`, key)) return;

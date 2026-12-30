@@ -4,12 +4,14 @@ import { text, fold } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, admin, isUuid, uuidParam, notify } from '../lib.js';
 import { report, reportCsv, thisYear } from '../tax.js';
 import { accounting, accountingCsv, lastReconcile } from '../checks.js';
+import { invoicing, invoiceTotals, invoicesCsv } from '../invoices.js';
+import { reportXml } from '../dac7.js';
 import { SUPPORT_EMAIL, companyGaps } from '../company.js';
 import { ADMIN_TODO } from '../needs.js';
 import { queueMail, origin } from '../mail.js';
 import { closePending } from './listings.js';
 import { event, lockOrder, finishListings, takeBack } from './orders.js';
-import { settle } from '../payments.js';
+import { settle, currentPayment } from '../payments.js';
 import { removeFiles, PRIVATE_DIR } from '../files.js';
 import { features } from '../providers/index.js';
 const r = Router();
@@ -35,7 +37,7 @@ r.get('/admin/overview', async (req, res) => {
     await q(`SELECT r.id, r.reason, r.detail, r.created_at AS "createdAt", r.listing_id AS "listingId", r.user_id AS "userId", coalesce(l.title, u.name) AS target, p.name AS reporter, l.price_cents AS "priceCents", s.name AS seller
     FROM reports r LEFT JOIN listings l ON l.id=r.listing_id LEFT JOIN users s ON s.id=l.seller_id LEFT JOIN users u ON u.id=r.user_id JOIN users p ON p.id=r.reporter_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100`);
   const { rows: disputes } =
-    await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.dispute_reason AS reason, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.return_state AS "returnState", o.partial_state AS "partialState", o.pay_required AS "payRequired",
+    await q(`SELECT o.id, o.title, o.price_cents AS "priceCents", o.dispute_reason AS reason, o.shipping_carrier AS carrier, o.tracking_code AS tracking, o.return_state AS "returnState", o.partial_state AS "partialState", o.claim, o.pay_required AS "payRequired",
       coalesce((SELECT max(created_at) FROM order_events e WHERE e.order_id=o.id AND e.status='disputed'), o.updated_at) AS "createdAt", b.name AS buyer, s.name AS seller
     FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.status='disputed' ORDER BY o.updated_at LIMIT 100`);
   const { rows: log } = await q(
@@ -48,7 +50,7 @@ r.get('/admin/overview', async (req, res) => {
     `SELECT id, status, amount_cents AS "amountCents", attempts, last_error AS error FROM payments WHERE status IN ('release_pending','refund_pending') AND attempts > 1 ORDER BY created_at LIMIT 50`,
   );
   const { rows: bank } = await q(
-    `SELECT p.id, p.amount_cents AS "amountCents", p.chargeback, p.status, o.title, o.status AS "orderStatus", b.name AS buyer, s.name AS seller FROM payments p JOIN orders o ON o.id=p.order_id JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id
+    `SELECT p.id, p.amount_cents AS "amountCents", p.payout_cents - coalesce(p.withheld_cents,0) AS "payoutCents", p.chargeback, p.status, (SELECT row_to_json(a) FROM (SELECT id, status, left_cents AS "leftCents", cents FROM seller_adjustments WHERE order_id=o.id AND kind='chargeback') a) AS debt, o.title, o.status AS "orderStatus", b.name AS buyer, s.name AS seller FROM payments p JOIN orders o ON o.id=p.order_id JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id
     WHERE p.chargeback IN ('open','lost') ORDER BY p.chargeback='open' DESC, p.updated_at DESC LIMIT 50`,
   );
   const {
@@ -69,7 +71,12 @@ r.get('/admin/overview', async (req, res) => {
   const { rows: mismatch } = await q(
     `SELECT p.id, p.mismatch, p.amount_cents AS "amountCents", o.title, p.order_id AS "orderId" FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.mismatch<>'' ORDER BY p.updated_at LIMIT 50`,
   );
+  const { rows: losses } = await q(
+    `SELECT a.id, a.cents, a.status, a.last_error AS error, a.reason, o.title, s.name AS seller, a.created_at AS "createdAt" FROM seller_adjustments a JOIN orders o ON o.id=a.order_id JOIN users s ON s.id=a.seller_id WHERE a.kind='parcel' ORDER BY a.status='open' DESC, a.created_at DESC LIMIT 50`,
+  );
   res.json({
+    losses,
+    recovery: RECOVERY,
     support,
     mismatch,
     reconciled: features.payments ? await lastReconcile() : null,
@@ -190,21 +197,90 @@ r.post('/admin/reports/:id', async (req, res) => {
 r.post('/admin/orders/:id/resolve', async (req, res) => {
   const { winner } = req.body,
     reason = why(req);
-  if (!['buyer', 'seller'].includes(winner)) bad('Pasirinkite sprendimą.');
+  if (!['buyer', 'seller', 'both'].includes(winner)) bad('Pasirinkite sprendimą.');
   await tx(async c => {
     const { items, order } = await lockOrder(c, req.params.id);
     if (!['disputed', 'shipped'].includes(order.status)) throw new HttpError(409, 'Šis užsakymas jau išspręstas.');
-    if (order[`${winner}_id`] === req.user.id)
+    if (winner === 'both' ? [order.buyer_id, order.seller_id].includes(req.user.id) : order[`${winner}_id`] === req.user.id)
       throw new HttpError(403, 'Savo naudai spręsti negalima. Tai turi padaryti kitas administratorius.');
-    const to = winner === 'buyer' ? 'resolved_buyer' : 'completed';
-    await c.query('UPDATE orders SET status=$2, updated_at=now() WHERE id=$1', [order.id, to]);
-    if (winner === 'seller') await finishListings(c, items, order);
+    const to = winner === 'seller' ? 'completed' : 'resolved_buyer';
+    if (winner === 'both') {
+      // Kurjerio kaltė: pirkėjui grąžinama viskas, pardavėjas gauna savo dalį, o nuostolį, kol jo neatlygino kurjeris, padengia platforma.
+      if (!['lost', 'damaged'].includes(order.claim))
+        throw new HttpError(409, 'Taip spręsti galima tik dingusios arba sugadintos siuntos atveju.');
+      const pay = await currentPayment(c, order.id);
+      if (pay?.status !== 'paid') throw new HttpError(409, 'Šio mokėjimo pinigai jau pajudėję.');
+      if (pay.payout_cents > 0)
+        await c.query(
+          `INSERT INTO seller_adjustments (seller_id, order_id, kind, cents, left_cents, reason) VALUES ($1,$2,'parcel',$3,$3,$4)`,
+          [order.seller_id, order.id, pay.payout_cents, reason],
+        );
+    }
+    await c.query('UPDATE orders SET status=$2, return_by=NULL, updated_at=now() WHERE id=$1', [order.id, to]);
+    // Dingusi ar kelyje sugadinta prekė pas pardavėją nebegrįš.
+    if (winner === 'seller' || ['lost', 'damaged'].includes(order.claim)) await finishListings(c, items, order);
     else await takeBack(c, items, order);
-    await settle(c, order, to);
+    await settle(c, order, to, { freeReturn: req.body.freeReturn === true });
     await c.query(`UPDATE withdrawals SET status='settled', settled_at=now() WHERE order_id=$1`, [order.id]);
     await event(c, order.id, null, to, reason);
     for (const u of [order.buyer_id, order.seller_id]) await notify(c, u, `Ginčas išspręstas: ${order.title}`, `uzsakymas/${order.id}`);
-    await audit(c, req, winner === 'buyer' ? 'Ginčas: pirkėjo naudai' : 'Ginčas: pardavėjo naudai', order.title, reason);
+    await audit(
+      c,
+      req,
+      { buyer: 'Ginčas: pirkėjo naudai', seller: 'Ginčas: pardavėjo naudai', both: 'Siunta: nuostolį dengia platforma' }[winner],
+      order.title,
+      reason,
+    );
+  });
+  res.json({});
+});
+/* Pralaimėtas banko ginčas po pervedimo. Ar skolinti pardavėjui, kiekvieną kartą sprendžia žmogus, ir tik jei tai leidžia taisyklės. */
+const RECOVERY = process.env.CHARGEBACK_RECOVERY === 'on';
+r.post('/admin/payments/:id/recover', async (req, res) => {
+  const reason = why(req);
+  if (!RECOVERY)
+    throw new HttpError(409, 'Išskaičiavimas išjungtas. Įjunkite jį tik teisininkui patvirtinus taisykles (CHARGEBACK_RECOVERY=on).');
+  await tx(async c => {
+    const {
+      rows: [k],
+    } = await c.query('SELECT order_id FROM payments WHERE id=$1', [req.params.id]);
+    if (!k) notFound('Mokėjimas nerastas.');
+    const { order } = await lockOrder(c, k.order_id),
+      {
+        rows: [p],
+      } = await c.query('SELECT * FROM payments WHERE id=$1 FOR UPDATE', [req.params.id]),
+      cents = p.payout_cents - (p.withheld_cents ?? 0);
+    if (p.chargeback !== 'lost' || p.status !== 'released' || cents <= 0)
+      throw new HttpError(409, 'Išskaičiuoti galima tik pralaimėjus ginčą, kai pinigai pardavėjui jau pervesti.');
+    if ([order.buyer_id, order.seller_id].includes(req.user.id)) throw new HttpError(403, 'Tai turi padaryti kitas administratorius.');
+    const { rowCount } = await c.query(
+      `INSERT INTO seller_adjustments (seller_id, order_id, kind, cents, left_cents, reason) VALUES ($1,$2,'chargeback',$3,$3,$4) ON CONFLICT DO NOTHING`,
+      [order.seller_id, order.id, cents, reason],
+    );
+    if (!rowCount) throw new HttpError(409, 'Dėl šio ginčo jau nuspręsta.');
+    await event(c, order.id, null, 'debt', reason);
+    await notify(
+      c,
+      order.seller_id,
+      `Bankas grąžino pinigus pirkėjui už „${order.title}“. Ši suma bus išskaičiuota iš būsimų jūsų pervedimų. Jei nesutinkate, parašykite mums.`,
+      'balansas',
+    );
+    await audit(c, req, 'Skola: išskaičiuoti iš pardavėjo', order.title, reason);
+  });
+  res.json({});
+});
+r.post('/admin/adjustments/:id/cancel', async (req, res) => {
+  const reason = why(req);
+  await tx(async c => {
+    const {
+      rows: [a],
+    } = await c.query(
+      `UPDATE seller_adjustments a SET status='cancelled', done_at=now() FROM orders o WHERE a.id=$1 AND a.kind='chargeback' AND a.status='open' AND a.seller_id<>$2 AND o.id=a.order_id RETURNING a.seller_id, o.title`,
+      [req.params.id, req.user.id],
+    );
+    if (!a) throw new HttpError(409, 'Atviros skolos nėra.');
+    await notify(c, a.seller_id, `Skola panaikinta: ${a.title}`, 'balansas');
+    await audit(c, req, 'Skola panaikinta', a.title, reason);
   });
   res.json({});
 });
@@ -280,7 +356,12 @@ const monthOf = v => {
 };
 r.get('/admin/accounting/:month', async (req, res) => {
   const { rows, ...sums } = await accounting(...monthOf(req.params.month));
-  res.json({ ...sums, count: rows.length });
+  res.json({ ...sums, count: rows.length, invoices: invoicing ? await invoiceTotals(...monthOf(req.params.month)) : null });
+});
+r.get('/admin/invoices/:month/csv', async (req, res) => {
+  const csv = await invoicesCsv(...monthOf(req.params.month));
+  await audit({ query: q }, req, 'Atsisiųstas sąskaitų sąrašas', req.params.month, 'Mėnesio sąskaitos faktūros');
+  res.attachment(`skelbora-saskaitos-${req.params.month}.csv`).type('text/csv; charset=utf-8').send(csv);
 });
 r.get('/admin/accounting/:month/csv', async (req, res) => {
   const csv = await accountingCsv(...monthOf(req.params.month));
@@ -302,6 +383,12 @@ r.get('/admin/tax/:year/csv', async (req, res) => {
     csv = await reportCsv(year);
   await audit({ query: q }, req, 'Atsisiųsta mokesčių ataskaita', String(year), 'Metinė pardavėjų ataskaita');
   res.attachment(`skelbora-dac7-${year}.csv`).type('text/csv; charset=utf-8').send(csv);
+});
+r.get('/admin/tax/:year/xml', async (req, res) => {
+  const year = yearOf(req.params.year),
+    xml = await reportXml(year);
+  await audit({ query: q }, req, 'Atsisiųsta mokesčių ataskaita', String(year), 'Metinė pardavėjų ataskaita, XML');
+  res.attachment(`skelbora-dac7-${year}.xml`).type('application/xml; charset=utf-8').send(xml);
 });
 /* Skelbimų tikrinimo eilė */
 const PAGE = 24;
@@ -382,7 +469,7 @@ r.get('/admin/orders/:id', async (req, res) => {
     );
     return u;
   };
-  const [buyer, seller, events, messages, pay, photos] = await Promise.all([
+  const [buyer, seller, events, messages, pay, photos, cost] = await Promise.all([
     side(o.buyer_id, 'buyer'),
     side(o.seller_id, 'seller'),
     q(
@@ -398,6 +485,7 @@ r.get('/admin/orders/:id', async (req, res) => {
       [o.id],
     ),
     q(`SELECT '/uploads/'||file AS url FROM listing_images WHERE listing_id=$1 ORDER BY position, created_at`, [o.listing_id]),
+    q(`SELECT cost_cents AS cents FROM return_shipments WHERE order_id=$1`, [o.id]),
   ]);
   await tx(async c => {
     const { rowCount } = await c.query(
@@ -416,6 +504,9 @@ r.get('/admin/orders/:id', async (req, res) => {
       carrier: o.shipping_carrier,
       tracking: o.tracking_code,
       reason: o.dispute_reason,
+      claim: o.claim,
+      returnState: o.return_state,
+      returnCost: cost.rows[0]?.cents ?? 0,
     },
     buyer,
     seller,

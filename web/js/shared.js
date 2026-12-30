@@ -155,6 +155,15 @@ export const EVENTS = {
   extended: 'Išsiuntimo terminas pratęstas',
   return_requested: 'Pardavėjas prašo grąžinti prekę',
   return_sent: 'Prekė išsiųsta atgal',
+  return_label: 'Sukurta grąžinimo siunta',
+  return_delivered: 'Grąžinta prekė pristatyta pardavėjui',
+  return_contested: 'Pardavėjas nesutinka su grąžinta preke',
+  claim_lost: 'Pranešta, kad siunta dingo',
+  claim_damaged: 'Pranešta, kad siunta sugadinta',
+  claim_returned: 'Siunta grįžta siuntėjui',
+  claim_found: 'Siunta atsirado',
+  compensated: 'Pardavėjui atlyginta už siuntą',
+  debt: 'Suma bus išskaičiuota iš būsimų pervedimų',
   chargeback_open: 'Pirkėjas ginčija mokėjimą banke',
   chargeback_won: 'Banko ginčas išspręstas pardavėjo naudai',
   chargeback_lost: 'Banko ginčas išspręstas pirkėjo naudai',
@@ -194,6 +203,9 @@ export const REVIEW_FLAGS = {
   photo: 'Tokia pat nuotrauka pas kitą pardavėją',
   price: 'Neįprastai maža kaina',
 };
+/** Kas nutiko siuntai. Šias problemas sprendžia administracija, nes pardavėjas dėl jų dažniausiai nekaltas. */
+export const CLAIMS = { lost: 'Siunta dingo', damaged: 'Siunta sugadinta kelyje', returned: 'Siunta neatsiimta ir grįžta siuntėjui' };
+export const LOST_DAYS = 7;
 export const REPORT_REASONS = ['Draudžiama prekė', 'Įtariama apgaulė', 'Klaidinanti informacija', 'Įžeidžiantis turinys', 'Kita'];
 /** Keičiant taisykles pakeiskite ir datą: visų naudotojų bus paprašyta sutikti iš naujo. */
 export const TERMS_VERSION = '2026-12-30';
@@ -264,10 +276,17 @@ export function addWorkDays(date, n) {
 /** Ką galima daryti sprendžiant problemą dėl platformoje apmokėtos prekės. Dalinis grąžinimas – tik vienos prekės užsakymui. */
 export function issueActions(o, side) {
   if (o.status !== 'disputed' || !o.payRequired) return [];
+  // Dėl kurjerio kaltės pardavėjas neatsako: laukiama administracijos. Grįžusią siuntą patvirtina pats siuntėjas.
+  if (o.claim) return o.claim === 'returned' && side === 'seller' ? ['return_ok'] : [];
   const offered = o.partialState === 'offered';
   if (side === 'buyer')
-    return o.returnState === 'requested' ? ['return_sent'] : offered && !o.returnState ? ['partial_accept', 'partial_decline'] : [];
-  if (o.returnState === 'sent') return ['return_ok'];
+    return o.returnState === 'requested'
+      ? [...(o.returnLocker && !o.returnShipment ? ['return_ship'] : []), 'return_sent']
+      : offered && !o.returnState
+        ? ['partial_accept', 'partial_decline']
+        : [];
+  if (o.returnState === 'sent') return ['return_ok', 'return_bad'];
+  if (o.returnState === 'contested') return ['return_ok'];
   if (o.returnState) return ['refund'];
   return ['ask_return', ...(o.single && !o.withdrawn && !offered ? ['offer_partial'] : []), 'refund'];
 }
@@ -288,7 +307,8 @@ export function allowedActions(order, side) {
       if (r.who !== 'any' && r.who !== side) return false;
       if (name === 'ship' && order.delivery === 'pickup') return false;
       if (name === 'ship' && order.unpaid) return false; // pirmiausia turi būti apmokėta
-      if (name === 'confirm' && (order.withdrawn || order.returnState === 'sent')) return false; // vyksta grąžinimas
+      if (name === 'confirm' && (order.withdrawn || ['sent', 'contested'].includes(order.returnState) || order.claim === 'returned'))
+        return false; // vyksta grąžinimas
       if (name === 'cancel' && side === 'seller' && order.status === 'pending') return false; // tam yra „atmesti“
       // Atsiimant vietoje siuntos nėra, tad pirkėjas patvirtina iškart po priėmimo.
       if (name === 'confirm' && order.delivery === 'pickup' && order.status === 'accepted') return true;

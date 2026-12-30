@@ -1,11 +1,11 @@
 // Pirkimas, krepšelis, derybos ir užsakymo eiga.
 import { api, features } from '../api.js';
-import { esc, eur, euros } from '../format.js';
+import { esc, eur, euros, when } from '../format.js';
 import { reloadChat } from '../pages/messages.js';
 import { nav, needLogin, render } from '../router.js';
-import { DELIVERY, bundlePercent, bundlePrice, protectionFor } from '../shared.js';
+import { CLAIMS, DELIVERY, bundlePercent, bundlePrice, protectionFor } from '../shared.js';
 import { state } from '../state.js';
-import { TEST, area, ask, field, phoneField, pic, shipPrice, toast } from '../ui.js';
+import { TEST, area, ask, field, lockerField, phoneField, pic, shipPrice, toast } from '../ui.js';
 
 export const payFor = async id => {
   const { url } = await api('POST', `/orders/${id}/pay`, {});
@@ -14,6 +14,11 @@ export const payFor = async id => {
 
 /** Skelbimas perkant ar siūlant kainą. Pokalbyje jis paimamas tik paspaudus mygtuką. */
 const listing = async () => (state.view.l ??= (await api('GET', '/listings/' + state.view.listingId)).listing);
+
+const postcodeField = () =>
+  state.feat?.courier?.askPostcode
+    ? '<label>Jūsų pašto kodas<input name="postcode" inputmode="numeric" autocomplete="postal-code" required maxlength="8" placeholder="01103"></label>'
+    : '';
 
 export default {
   async buy() {
@@ -28,26 +33,14 @@ export default {
         ? ['locker', 'courier', 'pickup'].filter(d => l.delivery.includes(d) && shipPrice(f, d, [{ parcel: l.parcel }]) !== null)
         : l.delivery,
       first = ways.includes(last?.delivery) ? last.delivery : ways[0],
-      near = x => (x === state.me.city ? 0 : 1),
-      cities = [...new Set(lockers.map(x => x.city))].sort((a, b) => near(a) - near(b) || a.localeCompare(b, 'lt'));
+      askLocker = lockerField(lockers, state.me.city, last?.lockerId);
+    if (!ways.length) return toast('Šiai prekei dabar nėra galimo pristatymo būdo. Parašykite pardavėjui.');
     ask(
       'Pirkti dabar',
       `<div class="row mini">${pic({ image: l.images[0]?.url, category: l.category })}<p><b>${esc(l.title)}</b><br>${eur(unit)}${agreed ? ' (sutarta kaina)' : ''}</p></div>
       ${l.multi && !agreed ? `<label for="b-qty">Kiekis <small>Liko ${l.stock} vnt.</small></label><div class="qty"><button type="button" class="b alt" data-q="-1" aria-label="Mažiau">−</button><input name="quantity" id="b-qty" type="number" inputmode="numeric" min="1" max="${Math.min(999, l.stock)}" value="1" required><button type="button" class="b alt" data-q="1" aria-label="Daugiau">+</button></div>` : ''}
       <fieldset class="opts"><legend>Pristatymas</legend>${ways.map(d => `<label><input type="radio" name="delivery" value="${d}"${d === first ? ' checked' : ''} required><span>${DELIVERY[d]}</span><span class="mute">${f.courier && d !== 'pickup' ? eur(shipPrice(f, d, [{ parcel: l.parcel }]) ?? 0) : d === 'pickup' && f.payments ? 'be apsaugos' : ''}</span></label>`).join('')}</fieldset>
-      ${
-        lockers.length
-          ? `<label id="b-locker">Paštomatas<select name="lockerId"><option value="">Pasirinkite</option>${cities
-              .map(
-                c =>
-                  `<optgroup label="${esc(c)}">${lockers
-                    .filter(x => x.city === c)
-                    .map(x => `<option value="${esc(x.id)}"${x.id === last?.lockerId ? ' selected' : ''}>${esc(x.name)}</option>`)
-                    .join('')}</optgroup>`,
-              )
-              .join('')}</select></label>`
-          : ''
-      }
+      ${lockers.length ? askLocker.replace('<label', '<label id="b-locker"') : ''}
       <label id="b-addr"><span id="b-addrt"></span><small>Pardavėjas matys tik po ${f.payments ? 'apmokėjimo' : 'užsakymo priėmimo'}</small><input name="address" maxlength="200" autocomplete="street-address" value="${esc(last?.address)}"></label>
       ${f.courier ? phoneField(last?.phone || state.me.phone, ' id="b-phone"') : ''}
       <details><summary>Pridėti pastabą pardavėjui</summary>${area('Pastaba', 'note', 0, 500)}</details><div id="b-sum" role="status"></div>${f.payments?.test ? `<p class="small">${TEST} Pinigai nebus nuskaityti.</p>` : ''}`,
@@ -181,9 +174,28 @@ export default {
     if (a === 'dispute')
       return ask(
         o.payRequired ? 'Kokia problema?' : 'Pretenzija',
-        area('Kas negerai? <small>Bent 10 simbolių</small>', 'reason', 10),
+        (o.payRequired && o.delivery !== 'pickup'
+          ? `<fieldset class="opts"><legend>Kas nutiko?</legend>${[
+              ['item', 'Prekė neatitinka aprašymo'],
+              ['damaged', CLAIMS.damaged],
+              ...(o.lostFrom
+                ? [
+                    [
+                      'lost',
+                      new Date(o.lostFrom) <= new Date() ? 'Siuntos negavau' : `Siuntos negavau (galima pranešti nuo ${when(o.lostFrom)})`,
+                    ],
+                  ]
+                : []),
+              ['other', 'Kita problema'],
+            ]
+              .map(
+                ([k, t], i) =>
+                  `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}${k === 'lost' && new Date(o.lostFrom) > new Date() ? ' disabled' : ''}><span>${t}</span></label>`,
+              )
+              .join('')}</fieldset>`
+          : '') + area('Aprašykite <small>Bent 10 simbolių</small>', 'reason', 10),
         'Pateikti',
-        run,
+        f => run({ ...f, kind: f.kind === 'other' ? 'item' : f.kind }),
       );
     if (a === 'accept') return run();
     ask(
@@ -221,6 +233,36 @@ export default {
         toast('Išsaugota.');
         render(true);
       };
+    if (a === 'return_sent' && state.view.o.returnShipment) return run();
+    if (a === 'return_ship') {
+      const { o } = state.view;
+      return ask(
+        'Grąžinimo siunta',
+        `<p>Siunta keliaus į paštomatą „${esc(o.returnTo)}“. Siuntimas <b>${eur(o.returnPrice)}</b> bus atimtas iš jums grąžinamos sumos.</p>${phoneField(state.me.phone).replace('<input', '<input required')}${postcodeField()}`,
+        'Sukurti siuntą',
+        async f => {
+          await api('POST', `/orders/${o.id}/return-shipment`, { ...f, costCents: o.returnPrice });
+          toast('Siunta sukurta.');
+          render(true);
+        },
+      );
+    }
+    if (a === 'return_bad')
+      return ask(
+        'Kas negerai su grąžinta preke?',
+        `${area('Aprašykite <small>Bent 10 simbolių</small>', 'reason', 10)}<p class="small mute">Pinigai bus sustabdyti, kol nuspręs administracija. Nuotraukas nusiųskite pokalbyje.</p>`,
+        'Pateikti',
+        run,
+      );
+    if (a === 'ask_return' && state.view.o.canReturnLocker)
+      return api('GET', '/lockers').then(({ items }) =>
+        ask(
+          'Prašyti grąžinti prekę?',
+          `<p>Pasirinkite paštomatą, į kurį pirkėjas ją atsiųs. Siuntimą apmoka pirkėjas. Pinigai jam grįš, kai gausite prekę.</p>${lockerField(items, state.me.city)}`,
+          'Prašyti grąžinti',
+          run,
+        ),
+      );
     if (a === 'return_sent')
       return ask(
         'Grąžinimo siunta',
@@ -270,22 +312,23 @@ export default {
   },
   async shipment() {
     const { id } = state.view.o,
-      make = async phone => {
-        await api('POST', `/orders/${id}/shipment`, { phone });
+      code = postcodeField(),
+      make = async (phone, postcode) => {
+        await api('POST', `/orders/${id}/shipment`, { phone, postcode });
         toast('Siunta sukurta.');
         return render(true);
       };
     // Kurjeriui reikia ir siuntėjo numerio. Jei jis jau yra paskyroje, neklausiame.
-    if (state.me.phone) return make(state.me.phone);
+    if (state.me.phone && !code) return make(state.me.phone);
     ask(
-      'Jūsų telefonas',
-      '<p>Jo reikia kurjeriui, jei su siunta kas nors nutiktų. Pirkėjui nerodome.</p><label>Telefonas<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="+370 612 34567"></label>',
+      code ? 'Siuntėjo duomenys' : 'Jūsų telefonas',
+      `<p>Jų reikia kurjeriui, jei su siunta kas nors nutiktų. Pirkėjui nerodome.</p><label>Telefonas<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="+370 612 34567" value="${esc(state.me.phone)}"></label>${code}`,
       'Sukurti siuntą',
-      v => make(v.phone),
+      v => make(v.phone, v.postcode),
     );
   },
-  async 'sim-ship'() {
-    await api('POST', '/sandbox/shipments/' + state.view.o.id, {});
+  async 'sim-ship'(b) {
+    await api('POST', '/sandbox/shipments/' + state.view.o.id, { back: !!b.dataset.back, returning: !!b.dataset.returning });
     render(true);
   },
   async 'sim-pay'(b) {

@@ -1,5 +1,6 @@
 // Savikontrolė: pinigų sutikrinimas su partneriu, įspėjimai administratoriams ir išrašas buhalteriui.
-import { statfs } from 'node:fs/promises';
+import { readdir, readFile, statfs, stat } from 'node:fs/promises';
+import path from 'node:path';
 import { q, tx } from './db.js';
 import { notify } from './lib.js';
 import { payments } from './providers/index.js';
@@ -39,6 +40,25 @@ export async function alarm(kind, text, link = 'admin') {
 /** Bėdai praėjus, kitą kartą įspėjama iškart. */
 const calm = kind => q('DELETE FROM app_settings WHERE key=$1', ['alarm:' + kind]);
 
+/** Kiek valandų naujausiai kopijai. null – kopijos čia nedaromos (pvz., vietinis paleidimas). */
+async function backupAge() {
+  const dir = process.env.BACKUP_DIR;
+  if (!dir) return null;
+  const hours = ms => (Date.now() - ms) / 36e5,
+    // Ką tik įdiegus kopijos dar nėra: laukiame nuo pirmojo patikrinimo.
+    since = Date.parse((await get('backup-since')) ?? '') || (await set('backup-since', new Date().toISOString()), Date.now()),
+    files = (await readdir(dir).catch(() => [])).filter(f => /^db-.*\.dump$/.test(f)),
+    times = await Promise.all(
+      files.map(f =>
+        stat(path.join(dir, f)).then(
+          s => s.mtimeMs,
+          () => 0,
+        ),
+      ),
+    ),
+    sent = Date.parse((await readFile(path.join(dir, 'offsite-ok'), 'utf8').catch(() => '')).trim());
+  return { local: hours(Math.max(since, ...times)), away: process.env.BACKUP_REMOTE ? hours(Math.max(since, sent || 0)) : 0 };
+}
 let failures = 0;
 export const countFailure = () => failures++;
 export async function checkHealth() {
@@ -57,6 +77,7 @@ export async function checkHealth() {
       d => d.bavail / d.blocks,
       () => 1,
     ),
+    copy = await backupAge(),
     errors = failures;
   failures = 0;
   for (const [kind, bad, text] of [
@@ -67,6 +88,12 @@ export async function checkHealth() {
     ],
     ['payments', p.n, `Stringa pervedimai arba grąžinimai: ${p.n}. Priežastys nurodytos administravimo puslapyje.`],
     ['disk', disk < 0.1, `Baigiasi vieta diske: liko ${Math.round(disk * 100)} %.`],
+    [
+      'backup',
+      copy?.local > 36,
+      `Atsarginė kopija nepadaryta jau ${Math.round(copy?.local)} val. Peržiūrėkite: docker compose logs backup.`,
+    ],
+    ['offsite', copy?.away > 36, `Atsarginė kopija į kitą vietą neišsiųsta jau ${Math.round(copy?.away)} val.`],
     ['errors', errors >= 20, `Per 10 minučių įvyko serverio klaidų: ${errors}. Peržiūrėkite serverio žurnalą.`],
   ])
     if (bad) await alarm(kind, text);
@@ -76,8 +103,8 @@ export async function checkHealth() {
 /** Kiek pinigų pagal mus turėjo pajudėti pas partnerį. */
 const expected = p => ({
   paid: p.amount_cents,
-  moved: p.status === 'released' ? p.payout_cents : 0,
-  back: p.status === 'refunded' ? p.amount_cents : p.part_refunded ? p.refund_cents : 0,
+  moved: p.status === 'released' ? p.payout_cents - (p.withheld_cents ?? 0) : 0,
+  back: p.status === 'refunded' ? p.amount_cents - p.return_cents : p.part_refunded ? p.refund_cents : 0,
 });
 const NAMES = { paid: 'apmokėta', moved: 'pervesta pardavėjui', back: 'grąžinta' };
 /** Kasdien palygina pastarųjų dienų mokėjimus su partnerio įrašais. Pinigų pati nejudina. */
@@ -109,7 +136,7 @@ export async function reconcile(provider = payments, days = 3) {
   const {
       rows: [owe],
     } = await q(
-      `SELECT coalesce(sum(CASE WHEN status='refund_pending' THEN amount_cents ELSE payout_cents + CASE WHEN part_refunded THEN 0 ELSE refund_cents END END),0)::float AS cents FROM payments WHERE provider=$1 AND status IN ('paid','release_pending','refund_pending')`,
+      `SELECT coalesce(sum(CASE WHEN status='refund_pending' THEN amount_cents - return_cents ELSE payout_cents - coalesce(withheld_cents,0) + CASE WHEN part_refunded THEN 0 ELSE refund_cents END END),0)::float + (SELECT coalesce(sum(cents),0)::float FROM seller_adjustments WHERE kind='parcel' AND status='open') AS cents FROM payments WHERE provider=$1 AND status IN ('paid','release_pending','refund_pending')`,
       [provider.name],
     ),
     have = provider.balance ? await provider.balance() : null;
@@ -133,11 +160,12 @@ const EVENTS = {
   refunded: 'Grąžinta pirkėjui',
   partial_refunded: 'Grąžinta dalis',
   chargeback_lost: 'Pralaimėtas banko ginčas',
+  compensated: 'Atlyginta pardavėjui už siuntą',
 };
 /** Mėnesio pinigų judėjimas. Partnerio komisinių čia nėra: jie matomi partnerio ataskaitoje. */
 export async function accounting(year, month) {
   const { rows } = await q(
-    `SELECT e.id, e.status, e.created_at AT TIME ZONE 'Europe/Vilnius' AS at, e.created_at, o.id AS "orderId", o.title, o.price_cents, o.shipping_cents, o.protection_cents, o.partial_cents, p.amount_cents, p.payout_cents, p.refund_cents,
+    `SELECT e.id, e.status, e.created_at AT TIME ZONE 'Europe/Vilnius' AS at, e.created_at, o.id AS "orderId", o.title, o.price_cents, o.shipping_cents, o.protection_cents, o.partial_cents, p.amount_cents, p.payout_cents - coalesce(p.withheld_cents,0) AS payout_cents, p.refund_cents, p.return_cents, (SELECT cents FROM seller_adjustments a WHERE a.order_id=o.id AND a.kind='parcel') AS paid_back,
       EXISTS (SELECT 1 FROM order_events x WHERE x.order_id=o.id AND x.status='paid') AS known
     FROM order_events e JOIN orders o ON o.id=e.order_id JOIN LATERAL (SELECT * FROM payments y WHERE y.order_id=o.id AND y.status NOT IN ('created','failed') ORDER BY y.created_at DESC LIMIT 1) p ON true
     WHERE e.status = ANY($1) AND e.created_at >= make_timestamptz($2::int,$3::int,1,0,0,0,'Europe/Vilnius') AND e.created_at < make_timestamptz($2::int,$3::int,1,0,0,0,'Europe/Vilnius') + interval '1 month' ORDER BY e.id`,
@@ -149,11 +177,15 @@ export async function accounting(year, month) {
       add = (status, x) => out.push({ at: e.at, orderId: e.orderId, title: e.title, status, ...x });
     if (e.status === 'paid') add('paid', all(1));
     else if (e.status === 'released') add('released', { total: -e.payout_cents, goods: -e.payout_cents, shipping: 0, fee: 0 });
+    else if (e.status === 'compensated') add('compensated', { total: -e.paid_back, goods: -e.paid_back, shipping: 0, fee: 0 });
     else if (e.status === 'partial_refunded')
       add(e.status, { total: -e.refund_cents, goods: -e.partial_cents, shipping: 0, fee: -(e.refund_cents - e.partial_cents) });
     else {
       if (!e.known) add('paid', all(1)); // pavėluotas mokėjimas už atšauktą užsakymą iškart grąžinamas
-      add(e.status, all(-1));
+      const x = all(-1);
+      // už grąžinimo siuntą sumokėjo pirkėjas, ši dalis lieka kurjeriui
+      if (e.status === 'refunded') Object.assign(x, { total: x.total + e.return_cents, shipping: x.shipping + e.return_cents });
+      add(e.status, x);
     }
   }
   const sum = k => out.reduce((a, x) => a + x[k], 0);

@@ -2,11 +2,12 @@ import { Router } from 'express';
 import QR from 'qrcode';
 import { randomUUID } from 'node:crypto';
 import { q, tx } from '../db.js';
-import { lockOrder } from './orders.js';
+import { lockOrder, event } from './orders.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam } from '../lib.js';
 import { payments, courier, features } from '../providers/index.js';
 import { startPayment, paymentWebhook, courierWebhook, currentPayment, processPayments, PAID } from '../payments.js';
 import { LOCAL } from '../mail.js';
+import { invoiceHtml } from '../invoices.js';
 import { sign } from '../providers/sandbox-sign.js';
 import { DELIVERY, PARCELS, cleanPhone } from '../../web/js/shared.js';
 const r = Router();
@@ -34,6 +35,11 @@ const deal = async (req, side) =>
       [req.params.id, req.user.id],
     )
   ).rows[0] ?? notFound('Užsakymas nerastas.');
+const postcode = v => {
+  if (!courier?.askPostcode) return '';
+  const s = String(v ?? '').replace(/^LT-?|\s/gi, '');
+  return /^\d{5}$/.test(s) ? s : bad('Įrašykite savo pašto kodą, pvz., 01103.');
+};
 r.post('/orders/:id/shipment', auth, limit(30, 60), async (req, res) => {
   const o = await deal(req, 'seller');
   if (!courier || o.delivery === 'pickup' || !o.pay_required) throw new HttpError(409, 'Šiam užsakymui siunta kuriama ranka.');
@@ -42,6 +48,7 @@ r.post('/orders/:id/shipment', auth, limit(30, 60), async (req, res) => {
   if (!(await q('SELECT 1 FROM shipments WHERE order_id=$1', [o.id])).rowCount) {
     const s = await courier.create({
       key: o.id,
+      senderPostcode: postcode(req.body.postcode),
       order: o,
       parcel: o.parcel ?? 'm',
       delivery: o.delivery,
@@ -64,23 +71,77 @@ r.post('/orders/:id/shipment', auth, limit(30, 60), async (req, res) => {
   }
   res.status(201).json({});
 });
+/** Grąžinimo siunta į pardavėjo pasirinktą paštomatą. Kaina bus atimta iš pirkėjui grąžinamos sumos. */
+r.post('/orders/:id/return-shipment', auth, limit(30, 60), async (req, res) => {
+  const o = await deal(req, 'buyer');
+  if (!courier || o.status !== 'disputed' || o.return_state !== 'requested' || !o.return_locker)
+    throw new HttpError(409, 'Grąžinimo siuntos dabar sukurti negalima.');
+  if (!(await q('SELECT 1 FROM return_shipments WHERE order_id=$1', [o.id])).rowCount) {
+    const parcel = o.parcel ?? 'm',
+      cost = courier.price('locker', parcel),
+      {
+        rows: [s],
+      } = await q('SELECT phone FROM users WHERE id=$1', [o.seller_id]),
+      pay = await currentPayment({ query: q }, o.id);
+    if (cost === null) throw new HttpError(409, 'Ši prekė į paštomatą netelpa. Išsiųskite ją pats ir įveskite sekimo kodą.');
+    if (pay && cost >= pay.amount_cents)
+      throw new HttpError(409, 'Grąžinimo siunta kainuotų daugiau nei grąžinama suma. Susitarkite su pardavėju.');
+    // Pirkėjas turi būti matęs tą pačią kainą, kuri bus atimta.
+    if (req.body.costCents !== cost) throw new HttpError(409, 'Siuntimo kaina pasikeitė. Atnaujinkite puslapį.');
+    const made = await courier.create({
+      key: 'ret-' + o.id,
+      order: o,
+      parcel,
+      delivery: 'locker',
+      lockerId: o.return_locker,
+      address: '',
+      receiver: { name: o.seller, phone: s.phone, email: o.sellerEmail },
+      sender: { name: o.buyer, phone: cleanPhone(req.body.phone || o.phone || req.user.phone), email: o.buyerEmail, city: req.user.city },
+      senderPostcode: postcode(req.body.postcode),
+    });
+    await tx(async c => {
+      const { order } = await lockOrder(c, o.id);
+      if (order.status !== 'disputed' || order.return_state !== 'requested')
+        throw new HttpError(409, 'Užsakymas ką tik pasikeitė. Atnaujinkite puslapį.');
+      const { rowCount } = await c.query(
+        'INSERT INTO return_shipments (order_id, provider, provider_ref, carrier, tracking, cost_cents) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',
+        [o.id, courier.name, made.ref, courier.carrier, made.tracking, cost],
+      );
+      if (rowCount) await event(c, o.id, req.user.id, 'return_label', `${courier.carrier}, ${made.tracking}`);
+    });
+  }
+  res.status(201).json({});
+});
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 r.get('/orders/:id/label', auth, async (req, res) => {
-  const o = await deal(req, 'seller'),
+  // Grąžinant siuntėjas yra pirkėjas, gavėjas – pardavėjas.
+  const back = req.query.back === '1',
+    o = await deal(req, back ? 'buyer' : 'seller'),
     {
       rows: [s],
-    } = await q('SELECT * FROM shipments WHERE order_id=$1', [o.id]);
+    } = await q(`SELECT * FROM ${back ? 'return_shipments' : 'shipments'} WHERE order_id=$1`, [o.id]);
   if (!s) notFound('Siunta dar nesukurta.');
   if (courier?.label && s.provider === courier.name)
     return res
       .attachment(`etikete-${s.tracking}.pdf`)
       .type('pdf')
       .send(await courier.label(s.provider_ref));
+  const [to, from, place, city, phone] = back
+    ? [o.seller, o.buyer, (await courier?.locker(o.return_locker))?.name, req.user.city, '']
+    : [o.buyer, o.seller, o.address, o.sellerCity, o.phone];
   res
     .type('html')
     .send(
-      `<!DOCTYPE html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Etiketė ${esc(s.tracking)}</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:24px;color:#000;background:#fff}div{border:2px solid #000;padding:20px;max-width:420px}h1{font-size:22px;margin:0 0 8px;overflow-wrap:anywhere}img{display:block}</style><div>${courier?.test ? '<p><b>BANDOMOJI ETIKETĖ. Siuntai nenaudoti.</b></p>' : ''}<h1>${esc(s.tracking)}</h1><img alt="Siuntos kodas" width="180" height="180" src="${await QR.toDataURL(s.tracking, { margin: 1, width: 180 })}"><p>${esc(s.carrier)}, ${DELIVERY[o.delivery]}${o.parcel ? `. ${esc(PARCELS[o.parcel])}` : ''}</p><p><b>Gavėjas:</b> ${esc(o.buyer)}<br>${esc(o.address)}${o.phone ? `<br>${esc(o.phone.replace(/\d(?=\d{3})/g, '•'))}` : ''}</p><p><b>Siuntėjas:</b> ${esc(o.seller)}, ${esc(o.sellerCity)}</p></div></html>`,
+      `<!DOCTYPE html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Etiketė ${esc(s.tracking)}</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:24px;color:#000;background:#fff}div{border:2px solid #000;padding:20px;max-width:420px}h1{font-size:22px;margin:0 0 8px;overflow-wrap:anywhere}img{display:block}</style><div>${courier?.test ? '<p><b>BANDOMOJI ETIKETĖ. Siuntai nenaudoti.</b></p>' : ''}<h1>${esc(s.tracking)}</h1><img alt="Siuntos kodas" width="180" height="180" src="${await QR.toDataURL(s.tracking, { margin: 1, width: 180 })}"><p>${back ? 'GRĄŽINIMAS. ' : ''}${esc(s.carrier)}, ${DELIVERY[back ? 'locker' : o.delivery]}${o.parcel ? `. ${esc(PARCELS[o.parcel])}` : ''}</p><p><b>Gavėjas:</b> ${esc(to)}<br>${esc(place)}${phone ? `<br>${esc(phone.replace(/\d(?=\d{3})/g, '•'))}` : ''}</p><p><b>Siuntėjas:</b> ${esc(from)}, ${esc(city)}</p></div></html>`,
     );
+});
+
+r.get('/invoices/:id', auth, async (req, res) => {
+  const {
+    rows: [i],
+  } = await q('SELECT i.* FROM invoices i JOIN orders o ON o.id=i.order_id WHERE i.id=$1 AND o.buyer_id=$2', [req.params.id, req.user.id]);
+  if (!i) notFound('Sąskaita nerasta.');
+  res.type('html').send(await invoiceHtml(i));
 });
 
 /* Bandomojo partnerio mygtukai. Jie siunčia pasirašytą pranešimą tuo pačiu keliu, kuriuo ateitų tikras. */
@@ -113,12 +174,17 @@ r.post('/sandbox/shipments/:id', sandbox(courier), auth, async (req, res) => {
   const {
     rows: [s],
   } = await q(
-    "SELECT s.* FROM shipments s JOIN orders o ON o.id=s.order_id WHERE o.id=$1 AND $2 IN (o.buyer_id, o.seller_id) AND o.status='shipped'",
-    [req.params.id, req.user.id],
+    `SELECT s.provider_ref, s.status FROM shipments s JOIN orders o ON o.id=s.order_id WHERE o.id=$1 AND $2 IN (o.buyer_id, o.seller_id) AND (o.status='shipped' OR o.claim='lost') AND NOT $3
+    UNION ALL SELECT s.provider_ref, s.status FROM return_shipments s JOIN orders o ON o.id=s.order_id WHERE o.id=$1 AND $2 IN (o.buyer_id, o.seller_id) AND o.status='disputed' AND $3`,
+    [req.params.id, req.user.id, req.body.back === true],
   );
   if (!s) notFound('Išsiųstos siuntos nėra.');
   if (s.status === 'delivered') bad('Siunta jau pristatyta.');
-  const raw = JSON.stringify({ id: randomUUID(), ref: s.provider_ref, status: s.status === 'created' ? 'in_transit' : 'delivered' });
+  const raw = JSON.stringify({
+    id: randomUUID(),
+    ref: s.provider_ref,
+    status: req.body.returning === true ? 'returning' : s.status === 'created' ? 'in_transit' : 'delivered',
+  });
   await courierWebhook(raw, { 'x-sandbox-signature': sign(raw) });
   res.json({});
 });

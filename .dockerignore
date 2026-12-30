@@ -6,3 +6,5 @@ dist
 .git
 test
 uploads-private
+deploy/.env
+deploy/.env.kopijos

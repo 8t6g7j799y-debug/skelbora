@@ -5,4 +5,5 @@ export const name = 'sandbox',
 export const checkout = async ({ key }) => ({ ref: 'pay_' + key, url: '/bandomasis-mokejimas/' + key });
 export const release = async () => {};
 export const refund = async () => {};
+export const transfer = async () => {};
 export const parseWebhook = (raw, headers) => verify(raw, headers['x-sandbox-signature']);

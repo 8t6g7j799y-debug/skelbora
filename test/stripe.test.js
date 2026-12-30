@@ -320,3 +320,16 @@ test('Stripe: sutikrinimas randa tik tikrus skirtumus', async () => {
   assert.equal((await reconcile()).bad, 1);
   assert.match((await d.row()).mismatch, /grąžinta: pas mus 0,00 €, pas partnerį 1,00 €/);
 });
+
+test('kompensacija pervedama iš platformos balanso ir tik kartą', async () => {
+  const stripe = await import('../src/providers/stripe.js'),
+    was = S.transfers.length,
+    x = { key: 'adj-bandymas', cents: 1234, account: 'acct_1' };
+  await stripe.transfer(x);
+  S.keys.clear(); // „Stripe“ raktą jau pamiršo
+  await stripe.transfer(x);
+  assert.equal(S.transfers.length, was + 1);
+  const t = S.transfers.at(-1);
+  assert.deepEqual([t.amount, t.destination, t.source_transaction], [1234, 'acct_1', undefined]);
+  await assert.rejects(stripe.transfer({ ...x, account: undefined }), /sąskaitos/);
+});

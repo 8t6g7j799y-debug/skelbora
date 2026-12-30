@@ -227,6 +227,10 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     payoutAccount: await all('SELECT provider, ready, created_at FROM payout_accounts WHERE user_id=$1'),
     feedback: await all('SELECT task, body, created_at FROM feedback WHERE user_id=$1'),
     termsAccepted: await all('SELECT version, accepted_at FROM terms_accepted WHERE user_id=$1'),
+    invoices: await all(
+      'SELECT i.series, i.number, i.kind, i.lines, i.total_cents, i.issued_at FROM invoices i JOIN orders o ON o.id=i.order_id WHERE o.buyer_id=$1',
+    ),
+    adjustments: await all('SELECT kind, cents, left_cents, status, reason, created_at FROM seller_adjustments WHERE seller_id=$1'),
     supportTickets: await all('SELECT topic, body, reply, created_at FROM support_tickets WHERE user_id=$1'),
     taxData: await taxProfile(req.user.id),
     reports: await all('SELECT reason, detail, status, created_at FROM reports WHERE reporter_id=$1'),
@@ -251,6 +255,8 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
       `SELECT 1 FROM payments p JOIN orders o ON o.id=p.order_id WHERE (o.seller_id=$1 AND p.status='release_pending') OR (o.buyer_id=$1 AND p.status='refund_pending') OR ($1 IN (o.buyer_id, o.seller_id) AND p.chargeback='open') LIMIT 1`,
       [id],
     );
+    const debts = await c.query(`SELECT 1 FROM seller_adjustments WHERE seller_id=$1 AND status='open' LIMIT 1`, [id]);
+    if (debts.rowCount) throw new HttpError(409, 'Dar neužbaigti atsiskaitymai dėl siuntų arba banko ginčų. Žr. „Mano pinigai“.');
     if (waits.rowCount) throw new HttpError(409, 'Dar neužbaigti jūsų pinigų pervedimai. Uždarykite paskyrą, kai jie pasieks sąskaitą.');
     // Ribą pasiekusio pardavėjo duomenis įstatymas įpareigoja saugoti ir uždarius paskyrą (žr. src/retention.js).
     if (!keepTax) await c.query('DELETE FROM tax_profiles WHERE user_id=$1', [id]);
