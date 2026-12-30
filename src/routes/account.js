@@ -57,8 +57,11 @@ function profile(b) {
     company = sellerType === 'company';
   const phone = text(b.phone ?? '', 'Telefonas', 0, 20);
   if (phone && !/^\+?[\d ()-]{6,20}$/.test(phone)) bad('Patikrinkite telefono numerį.');
+  const name = text(b.name, 'Vardas', 2, 60);
+  // Vardas patenka į laiškus: nuoroda jame leistų mūsų vardu siųsti reklamą svetimu adresu.
+  if (/[\r\n\t]|:\/\/|www\.|[\p{L}\d-]{2,}\.[a-z]{2,6}(\/|\s|$)|@/iu.test(name)) bad('Varde negali būti nuorodų ir el. pašto adresų.');
   return [
-    text(b.name, 'Vardas', 2, 60),
+    name,
     text(b.city ?? '', 'Miestas', 0, 60),
     phone,
     sellerType,
@@ -209,7 +212,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
     listings: await all('SELECT id, title, description, price_cents, status, created_at FROM listings WHERE seller_id=$1'),
     orders:
       await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at, CASE WHEN buyer_id=$1 THEN phone END AS phone,
-      CASE WHEN buyer_id=$1 OR status IN ('accepted','shipped','disputed','completed') THEN address ELSE '' END AS address FROM orders WHERE $1 IN (buyer_id, seller_id)`),
+      CASE WHEN buyer_id=$1 OR (status IN ('accepted','shipped','disputed','completed') AND NOT (status='accepted' AND pay_required AND NOT EXISTS (SELECT 1 FROM payments y WHERE y.order_id=orders.id AND y.status IN ('paid','release_pending','released')))) THEN address ELSE '' END AS address FROM orders WHERE $1 IN (buyer_id, seller_id)`),
     messagesSent: await all('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1'),
     reviewsWritten: await all('SELECT about, rating, body, created_at FROM reviews WHERE author_id=$1'),
     favorites: await all('SELECT listing_id, created_at FROM favorites WHERE user_id=$1'),

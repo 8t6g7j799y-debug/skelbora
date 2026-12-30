@@ -62,7 +62,12 @@ const order = (c, listingId, x = {}) =>
   c.post('/orders', { listingId, delivery: 'locker', address: 'Vilnius, paštomatas 1', priceCents: 2500, ...x });
 const act = (c, id, action, x = {}) => c.post(`/orders/${id}/actions`, { action, ...x });
 const status = async id => (await q('SELECT status FROM listings WHERE id=$1', [id])).rows[0].status;
-const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.alloc(200)]);
+const png = await (
+  await import('sharp')
+)
+  .default({ create: { width: 40, height: 30, channels: 3, background: '#c86' } })
+  .png()
+  .toBuffer();
 
 before(async () => {
   await q('DROP SCHEMA public CASCADE');
@@ -145,7 +150,7 @@ test('nuotraukos: tikrinamas turinys, kiekis, ištrinamas failas', async () => {
   assert.equal((await s.req('POST', `/listings/${id}/images`, Buffer.from('<svg onload=alert(1)>'.repeat(20)), 'image/png')).status, 400);
   const im = await s.req('POST', `/listings/${id}/images`, png, 'image/png');
   assert.equal(im.status, 201);
-  assert.equal((await fetch(base.replace('/api', '') + im.url)).headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(base.replace('/api', '') + im.url)).headers.get('content-type'), 'image/jpeg');
   const rest = await Promise.all(Array.from({ length: 9 }, () => s.req('POST', `/listings/${id}/images`, png, 'image/png')));
   assert.equal(rest.filter(r => r.status === 201).length, 7, 'riba 8 galioja ir keliant vienu metu');
   assert.equal((await s.req('DELETE', `/listings/${id}/images/${im.id}`)).status, 200);

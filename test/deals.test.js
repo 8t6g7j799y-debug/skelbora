@@ -118,7 +118,7 @@ test('apmokėta → siunta → pristatyta → patvirtinta → pinigai pardavėju
   assert.equal((await d.s.post(`/sandbox/payments/${pid}`, { ok: true })).status, 404);
   assert.equal((await d.b.post(`/sandbox/payments/${pid}`, { ok: true })).status, 200);
   o = await d.see(d.s);
-  assert.deepEqual(o.payment, { status: 'paid', amountCents: 2420, refundCents: 0, feeCents: 170, payoutCents: 2000 });
+  assert.deepEqual(o.payment, { status: 'paid', amountCents: 2420, refundCents: 0, returnCents: 0, feeCents: 170, payoutCents: 2000 });
   assert.equal((await d.see(d.b)).payment.payoutCents, undefined);
   assert.equal((await d.b.post(`/orders/${d.id}/pay`)).status, 409);
   assert.equal((await d.b.post(`/orders/${d.id}/shipment`)).status, 404);
@@ -248,7 +248,12 @@ test('siuntos pranešimai ne iš eilės būsenos neatsuka', async () => {
 test('nuotraukos žinutėse matomos tik pokalbio dalyviams', async () => {
   const d = await deal(),
     x = await user(),
-    png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.alloc(200)]),
+    png = await (
+      await import('sharp')
+    )
+      .default({ create: { width: 40, height: 30, channels: 3, background: '#c86' } })
+      .png()
+      .toBuffer(),
     k = await d.b.post('/conversations', { listingId: d.listingId, text: 'Labas' });
   assert.equal((await x.req('POST', `/conversations/${k.id}/image`, png, 'image/png')).status, 404);
   assert.equal((await d.b.req('POST', `/conversations/${k.id}/image`, png, 'image/png')).status, 201);

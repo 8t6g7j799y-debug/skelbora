@@ -369,3 +369,46 @@ test('administratorius ginčo savo naudai spręsti negali', async () => {
   assert.equal((await go('seller')).status, 403);
   assert.equal((await go('buyer')).status, 200);
 });
+
+test('varde nuorodų būti negali: kitaip mūsų vardu būtų siunčiama reklama', async () => {
+  const b = await user(),
+    save = name => b.req('PATCH', '/me', { name, sellerType: 'private' });
+  for (const x of ['Laimėjai http://x.lt', 'Eik į laimek.lt', 'www laimek.com/a', 'Ona@pastas.lt', 'www.x'])
+    assert.equal((await save(x)).status, 400, x);
+  for (const x of ['Ona', 'J. Jonaitis', 'J.Jonaitis', 'Ona-Marija Š.', 'UAB Žalia lapė']) assert.equal((await save(x)).status, 200, x);
+});
+test('neapmokėto pirkimo adresas pardavėjui neatskleidžiamas ir per duomenų atsisiuntimą', async () => {
+  const [s, b] = [await user(), await user()],
+    l = await s.post('/listings', item()),
+    o = await b.post('/orders', { listingId: l.id, delivery: 'courier', address: 'Slapta g. 5, Vilnius', priceCents: 10000 });
+  assert.ok(!JSON.stringify(await s.get('/me/export')).includes('Slapta g.'));
+  await b.post('/sandbox/payments/' + (await b.post(`/orders/${o.id}/pay`)).url.split('/').pop(), { ok: true });
+  assert.ok(JSON.stringify(await s.get('/me/export')).includes('Slapta g.'));
+});
+test('iš nuotraukų pašalinama vieta ir pridėtas turinys, sugadintos nepriimamos', async () => {
+  const { default: sharp } = await import('sharp'),
+    s = await user(),
+    l = await s.post('/listings', item()),
+    send = buf =>
+      fetch(`${base}/listings/${l.id}/images`, {
+        method: 'POST',
+        headers: { 'x-skelbora': '1', cookie: s.cookie, 'content-type': 'image/jpeg' },
+        body: buf,
+      }),
+    raw = await sharp({ create: { width: 3000, height: 100, channels: 3, background: '#38a' } })
+      .withExif({ IFD0: { Make: 'SlaptasTelefonas' }, IFD3: { GPSLatitude: '54/1 41/1 0/1', GPSLatitudeRef: 'N' } })
+      .jpeg()
+      .toBuffer();
+  assert.ok((await sharp(raw).metadata()).exif, 'bandomoji nuotrauka turi EXIF');
+  const r = await send(Buffer.concat([raw, Buffer.from('<script>PRIDETA</script>')])),
+    out = Buffer.from(await (await fetch(base.replace('/api', '') + (await r.json()).url)).arrayBuffer()),
+    m = await sharp(out).metadata();
+  assert.deepEqual([m.exif, m.width, out.includes('SlaptasTelefonas'), out.includes('PRIDETA')], [undefined, 2048, false, false]);
+  assert.equal((await send(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300)]))).status, 400);
+});
+test('telefoną mato tik patvirtinę el. paštą', async () => {
+  const [s, b] = [await user(), await user()],
+    l = await s.post('/listings', item());
+  await q('UPDATE users SET email_verified_at=NULL WHERE id=$1', [b.id]);
+  assert.equal((await b.get(`/listings/${l.id}/phone`)).status, 403);
+});

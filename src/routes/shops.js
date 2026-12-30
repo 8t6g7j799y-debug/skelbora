@@ -3,6 +3,7 @@ import { q, tx } from '../db.js';
 import { text, oneOf, fold, CATEGORIES } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, verified, limit, uuidParam, pageOf, isUuid } from '../lib.js';
 import { sniff, saveImage, removeFiles } from '../files.js';
+import { cleanImage } from '../thumbs.js';
 import { createOrder } from './orders.js';
 const r = Router();
 r.param('id', uuidParam);
@@ -101,7 +102,8 @@ r.put('/me/shop', verified, limit(30, 60), async (req, res) => {
 r.post('/me/shop/logo', verified, limit(20, 60), express.raw({ type: 'image/*', limit: '6mb' }), async (req, res) => {
   const ext = sniff(req.body);
   if (!ext) bad('Tinka tik JPEG, PNG arba WebP nuotraukos.');
-  const file = await saveImage(req.body, ext),
+  const pic = await cleanImage(req.body, ext),
+    file = await saveImage(pic.buf, pic.ext),
     {
       rows: [s],
     } = await q(

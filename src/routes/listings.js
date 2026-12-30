@@ -5,7 +5,7 @@ import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, pageOf, verif
 import { openOffer } from './offers.js';
 import { filters } from '../search.js';
 import { sniff, saveImage, removeFiles } from '../files.js';
-import { makeThumb } from '../thumbs.js';
+import { cleanImage, makeThumb } from '../thumbs.js';
 import { similarPrices } from '../hints.js';
 import { review } from '../moderation.js';
 const r = Router();
@@ -189,7 +189,7 @@ r.get('/listings/:id/similar', async (req, res) => {
   );
   res.json({ items: rows });
 });
-r.get('/listings/:id/phone', auth, limit(30, 60), async (req, res) => {
+r.get('/listings/:id/phone', verified, limit(30, 60), async (req, res) => {
   const {
     rows: [x],
   } = await q(
@@ -336,11 +336,12 @@ export async function closePending(c, listing, actorId, detail, exceptId = null)
 r.post('/listings/:id/images', auth, limit(120, 60), express.raw({ type: 'image/*', limit: '6mb' }), async (req, res) => {
   const ext = sniff(req.body);
   if (!ext) bad('Tinka tik JPEG, PNG arba WebP nuotraukos.');
-  const file = await saveImage(req.body, ext);
+  const pic = await cleanImage(req.body, ext),
+    file = await saveImage(pic.buf, pic.ext);
   let thumb = null,
     phash = null;
   try {
-    ({ thumb, phash } = await makeThumb(req.body));
+    ({ thumb, phash } = await makeThumb(pic.buf));
     const out = await tx(async c => {
       const l = await own(c, req.params.id, req.user.id);
       if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Šio skelbimo keisti negalima.');

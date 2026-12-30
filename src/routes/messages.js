@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import { sniff, saveImage, removeFiles, PRIVATE_DIR } from '../files.js';
+import { cleanImage } from '../thumbs.js';
 import { ping } from '../live.js';
 import { queuePush } from '../push.js';
 import { q, tx } from '../db.js';
@@ -146,7 +147,8 @@ r.post('/conversations/:id/image', auth, limit(30, 10), express.raw({ type: 'ima
   const ext = sniff(req.body);
   if (!ext) bad('Tinka tik JPEG, PNG arba WebP nuotraukos.');
   await mine({ query: q }, req.params.id, req.user.id); // svetimam pokalbiui failo net neįrašome
-  const file = await saveImage(req.body, ext, PRIVATE_DIR);
+  const pic = await cleanImage(req.body, ext),
+    file = await saveImage(pic.buf, pic.ext, PRIVATE_DIR);
   try {
     await tx(c => post(c, req, 'Nuotrauka', file));
   } catch (e) {

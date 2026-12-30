@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { q } from './db.js';
+import { HttpError } from './lib.js';
 import { UPLOAD_DIR, saveImage, removeFiles } from './files.js';
 const sharp = await import('sharp').then(
   m => m.default,
@@ -15,6 +16,21 @@ async function hashOf(buf) {
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += px[y * 9 + x] < px[y * 9 + x + 1] ? '1' : '0';
   const ones = bits.replaceAll('0', '').length;
   return ones < 8 || ones > 56 ? null : bits; // beveik vienspalvės nuotraukos visos panašios
+}
+/** Išsaugoma tik pati nuotrauka: be vietos koordinačių, telefono modelio ir bet ko, kas pridėta prie failo. */
+export async function cleanImage(buf, ext) {
+  if (!sharp) return { buf, ext };
+  try {
+    const out = await sharp(buf, { limitInputPixels: 50e6 })
+      .rotate()
+      .flatten({ background: '#ffffff' })
+      .resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 85 })
+      .toBuffer();
+    return { buf: out, ext: 'jpg' };
+  } catch {
+    throw new HttpError(400, 'Nuotraukos perskaityti nepavyko. Pabandykite kitą.');
+  }
 }
 /** thumb: failo vardas, '' jei nuotraukos perskaityti nepavyko, arba null, jei mažinti nėra kuo. */
 export async function makeThumb(buf) {

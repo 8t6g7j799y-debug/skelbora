@@ -27,7 +27,7 @@ back() {
     echo "Atkuriama duomenų bazė iš kopijos $T."
     psq postgres "DROP DATABASE IF EXISTS skelbora_atkuriama WITH (FORCE)" >/dev/null
     psq postgres "CREATE DATABASE skelbora_atkuriama" >/dev/null
-    docker tag skelbora-app:ankstesne skelbora-app:latest
+    docker tag "skelbora-app:$OLD" skelbora-app:latest
     # Pirma atkuriama į atskirą bazę: jei nepavyktų, esama lieka nepaliesta.
     dc run --rm -T --no-deps app sh -c "pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --dbname=\$(echo \$DATABASE_URL | sed 's#/skelbora\$#/skelbora_atkuriama#') /data/backups/db-$T.dump"
     psq postgres "DROP DATABASE IF EXISTS skelbora_nepavykusi WITH (FORCE)" >/dev/null
@@ -35,7 +35,7 @@ back() {
     psq postgres "ALTER DATABASE skelbora RENAME TO skelbora_nepavykusi" >/dev/null
     psq postgres "ALTER DATABASE skelbora_atkuriama RENAME TO skelbora" >/dev/null
   fi
-  docker tag skelbora-app:ankstesne skelbora-app:latest
+  docker tag "skelbora-app:$OLD" skelbora-app:latest
   git checkout -q --detach "$OLD"
   dc up -d --no-build >/dev/null
   ready || { echo "Ankstesnė versija taip pat nepasileido. Žurnalas: cd deploy && docker compose logs app" >&2; exit 2; }
@@ -60,15 +60,17 @@ fi
 echo "1. Kopija prieš atnaujinimą."
 dc exec -T app sh scripts/backup.sh /data/backups
 T=$(dc exec -T app sh -c 'ls /data/backups/db-*.dump' | tr -d '\r' | sed 's/.*db-\(.*\)\.dump/\1/' | sort | tail -1)
-docker tag skelbora-app:latest skelbora-app:ankstesne
+# Kiekviena versija turi savo žymą: taip grįžtama tiksliai į ją, net jei po jos buvo nepavykęs atnaujinimas.
+docker tag skelbora-app:latest "skelbora-app:$OLD"
 WAS=$(psq skelbora "SELECT count(*) FROM schema_migrations")
 echo "2. Ruošiama nauja versija, svetainė dar veikia."
 git checkout -q --detach "$NEW"
-if ! dc build -q app; then git checkout -q --detach "$OLD"; docker tag skelbora-app:ankstesne skelbora-app:latest; echo "Naujos versijos paruošti nepavyko. Niekas nepakeista." >&2; exit 1; fi
+if ! dc build -q app; then git checkout -q --detach "$OLD"; docker tag "skelbora-app:$OLD" skelbora-app:latest; echo "Naujos versijos paruošti nepavyko. Niekas nepakeista." >&2; exit 1; fi
 echo "3. Paleidžiama nauja versija."
 dc up -d --no-build >/dev/null || true
 if ready; then
   echo "$OLD $T" > $STATE
+  docker images skelbora-app --format '{{.Tag}}' | grep -vE "^(latest|$OLD)\$" | while read -r x; do docker rmi "skelbora-app:$x" >/dev/null 2>&1 || true; done
   docker image prune -f >/dev/null 2>&1 || true
   echo "Atnaujinta: $(git log -1 --format='%h %s')"; exit 0
 fi

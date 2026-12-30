@@ -244,7 +244,12 @@ test('parduotuvės: adresas, katalogas, sekimas, logotipas, saugi nuoroda', asyn
     'azuolo-sodas',
     'adresas nesikeičia',
   );
-  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.alloc(200)]);
+  const png = await (
+    await import('sharp')
+  )
+    .default({ create: { width: 40, height: 30, channels: 3, background: '#c86' } })
+    .png()
+    .toBuffer();
   assert.equal((await s.req('POST', '/me/shop/logo', png, 'image/png')).status, 201);
   assert.equal((await b.req('POST', '/me/shop/logo', png, 'image/png')).status, 409);
   const p = (await b.get('/shops/azuolo-sodas')).shop;

@@ -113,7 +113,7 @@ r.post('/orders/:id/return-shipment', auth, limit(30, 60), async (req, res) => {
   res.status(201).json({});
 });
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-r.get('/orders/:id/label', auth, async (req, res) => {
+r.get('/orders/:id/label', auth, limit(20, 10), async (req, res) => {
   // Grąžinant siuntėjas yra pirkėjas, gavėjas – pardavėjas.
   const back = req.query.back === '1',
     o = await deal(req, back ? 'buyer' : 'seller'),
