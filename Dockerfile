@@ -1,4 +1,5 @@
-FROM node:22-alpine
+# Versija nurodyta tiksliai: kopijų įrankis (postgresql16-client) turi atitikti bazės versiją deploy/docker-compose.yml
+FROM node:22-alpine3.22
 RUN apk add --no-cache postgresql16-client
 WORKDIR /app
 COPY package.json package-lock.json ./

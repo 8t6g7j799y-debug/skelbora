@@ -11,8 +11,8 @@ jobs:
         ports: ['5432:5432']
         options: --health-cmd "pg_isready -U skelbora" --health-interval 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm audit --audit-level=high --omit=dev
@@ -27,6 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Diegimo bandymas
         run: sh scripts/test-deploy.sh

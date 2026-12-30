@@ -214,7 +214,7 @@ test('seni duomenys ištrinami, o vykstantys sandoriai neliečiami', async () =>
   await q(`INSERT INTO messages (conversation_id, sender_id, body, image) VALUES ($1,$2,'','senas.jpg')`, [ids[0][1], b.id]);
   await q(`UPDATE conversations SET last_at=now() - interval '3 years' WHERE id=ANY($1)`, [ids.map(k => k[1])]);
   await q(`UPDATE orders SET updated_at=now() - interval '3 years' WHERE id=$1`, [o.id]);
-  const old = await sold(s, b, 700, new Date(Date.now() - 500 * 864e5));
+  const old = await sold(s, x, 700, new Date(Date.now() - 500 * 864e5));
   await q(`UPDATE orders SET address='Senas adresas' WHERE id=$1`, [old.order]);
   await q(`UPDATE listings SET updated_at=now() - interval '500 days' WHERE id=$1`, [old.listing]);
   writeFileSync(path.join(UPLOAD_DIR, 'sena.jpg'), 'x');
