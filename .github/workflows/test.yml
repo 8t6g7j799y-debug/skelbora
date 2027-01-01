@@ -30,3 +30,13 @@ jobs:
       - uses: actions/checkout@v5
       - name: Diegimo bandymas
         run: sh scripts/test-deploy.sh
+
+  # Viena komanda naujame serveryje: irengti.sh su tikru pašto serveriu (bandomuoju).
+  irengimas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Įrengimo bandymas
+        run: sudo bash scripts/test-irengti.sh

@@ -111,6 +111,13 @@ r.post('/auth/verify', limit(30, 10), async (req, res) => {
     const id = (await useToken(c, req.body.token, 'verify'))?.user_id;
     if (!id) bad('Nuoroda nebegalioja arba jau panaudota. Prisijunkite ir paprašykite naujos.');
     await c.query('UPDATE users SET email_verified_at=coalesce(email_verified_at, now()) WHERE id=$1', [id]);
+    // Pirmasis administratorius: serverio nustatymuose nurodyto adreso savininkas. Kai administratorius jau yra, nustatymas nebeveikia.
+    const owner = String(process.env.ADMIN_EMAIL ?? '').trim();
+    if (owner)
+      await c.query(
+        `UPDATE users SET role='admin' WHERE id=$1 AND lower(email)=lower($2) AND NOT EXISTS (SELECT 1 FROM users WHERE role='admin')`,
+        [id, owner],
+      );
   });
   res.json({});
 });
