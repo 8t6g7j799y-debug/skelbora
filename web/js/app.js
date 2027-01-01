@@ -78,9 +78,9 @@ document.addEventListener('submit', async e => {
     name = el.dataset.form;
   if (!name) return;
   e.preventDefault();
-  const b = el.querySelector('button.b:not([type=button])'),
+  const b = el.querySelector('button:not([type=button])'),
     err = el.querySelector('.err');
-  b.disabled = true;
+  if (b) b.disabled = true;
   if (err) err.textContent = '';
   try {
     await F[name](Object.fromEntries(new FormData(el)), el);
@@ -90,7 +90,7 @@ document.addEventListener('submit', async e => {
       err.scrollIntoView({ block: 'center' });
     } else toast(x.message);
   } finally {
-    b.disabled = false;
+    if (b) b.disabled = false;
   }
 });
 

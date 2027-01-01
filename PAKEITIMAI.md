@@ -1,5 +1,14 @@
 # Pakeitimai
 
+## 1.0.0-beta.13 (2027-01-02)
+
+- **Pataisyta: viršutinė paieška neveikė** versijose beta.11 ir beta.12.
+- Senesniuose telefonuose (iki „iOS“ 17.5) dingdavo visos spalvos, dabar rodomas šviesus vaizdas.
+- Nuotraukų mygtukai skelbimo formoje nebeuždengia nuotraukų.
+- Iš paskyros atidaromi tie užsakymai, kuriuose laukia jūsų veiksmas.
+- Kompiuteryje pirkimo lango mygtukai visada matomi.
+- **Naujas automatinis bandymas:** du žmonės vienu metu skelbia, ieško, rašo ir perka „Chrome“, „Firefox“ ir „Safari“ varikliuose (`npm run test:browser`).
+
 ## 1.0.0-beta.12 (2027-01-01)
 
 - Pataisyta: skelbimo puslapyje stačios nuotraukos buvo nukerpamos, dabar rodomos visos.

@@ -23,13 +23,16 @@ const until = o =>
 
 export default {
   async uzsakymai(_, sp) {
-    const side = sp.get('side') === 'seller' ? 'seller' : 'buyer',
-      d = await api('GET', '/orders?side=' + side),
+    const first = await api('GET', '/orders?side=' + (sp.get('side') === 'seller' ? 'seller' : 'buyer')),
+      // Iš meniu atidaroma ta pusė, kurioje laukia darbas.
+      turn = !sp.has('side') && !first.needs?.buyer && first.needs?.seller,
+      side = turn || sp.get('side') === 'seller' ? 'seller' : 'buyer',
+      d = turn ? await api('GET', '/orders?side=seller') : first,
       row = o =>
         `<a class="li" href="${H}uzsakymas/${o.id}" data-go="uzsakymas/${o.id}">${pic(o)}<div><b>${esc(o.title)}</b><div>${eur(o.priceCents)}${o.quantity > 1 ? `, ${o.quantity} vnt.` : ''}</div><div class="mute small">${side === 'buyer' ? 'Pardavėjas' : 'Pirkėjas'}: ${esc(o.otherName)}</div></div>${o.needs ? `<span class="need">${ORDER_NEEDS[o.needs]}${until(o)}</span>` : tone(o.status, o.unpaid, o.payRequired)}</a>`;
     return () =>
       page(
-        `<h1>Užsakymai</h1><nav class="seg" aria-label="Užsakymų rūšis"><a href="${H}uzsakymai" data-go="uzsakymai"${side === 'buyer' ? ' aria-current="page"' : ''}>Perku${dot(d.needs?.buyer)}</a><a href="${H}uzsakymai?side=seller" data-go="uzsakymai?side=seller"${side === 'seller' ? ' aria-current="page"' : ''}>Parduodu${dot(d.needs?.seller)}</a></nav>
+        `<h1>Užsakymai</h1><nav class="seg" aria-label="Užsakymų rūšis"><a href="${H}uzsakymai?side=buyer" data-go="uzsakymai?side=buyer"${side === 'buyer' ? ' aria-current="page"' : ''}>Perku${dot(d.needs?.buyer)}</a><a href="${H}uzsakymai?side=seller" data-go="uzsakymai?side=seller"${side === 'seller' ? ' aria-current="page"' : ''}>Parduodu${dot(d.needs?.seller)}</a></nav>
       ${d.items.length ? `<div class="list" id="results">${d.items.map(row).join('')}</div>${moreBtn(d, '/orders?side=' + side, row)}` : empty(side === 'buyer' ? 'Pirkimų dar neturite.' : 'Pirkimo užklausų dar negavote.', side === 'buyer' ? go('paieska', 'Naršyti skelbimus', 'b') : go('ikelti', 'Įdėti skelbimą', 'b'), 'elektronika')}`,
         'narrow',
       );

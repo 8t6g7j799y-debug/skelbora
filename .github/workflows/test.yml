@@ -22,6 +22,25 @@ jobs:
         env: { TEST_DATABASE_URL: 'postgres://skelbora:test@localhost:5432/skelbora_test' }
       - run: npm run build:demo
 
+  # Du žmonės vienu metu naudojasi svetaine „Chrome“, „Firefox“ ir „Safari“ varikliuose.
+  narsykles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgres:16
+        env: { POSTGRES_USER: skelbora, POSTGRES_PASSWORD: test, POSTGRES_DB: skelbora_test }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U skelbora" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browser -- chromium firefox webkit
+        env: { TEST_DATABASE_URL: 'postgres://skelbora:test@localhost:5432/skelbora_test' }
+
   # Ta pati eiga kaip docs „deploy/DIEGIMAS.md“: programa, bazė ir HTTPS paleidžiami tikrame Linux serveryje.
   serveris:
     runs-on: ubuntu-latest

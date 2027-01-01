@@ -13,20 +13,51 @@
   unicode-range: U+0100-02BA, U+1E00-1E9F, U+2C60-2C7F;
 }
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --navy: #143f86;
-  --main: light-dark(#143f86, #2f66c4);
-  --main-over: light-dark(#0e3069, #3b75d8);
+  --main: #143f86;
+  --main-over: #0e3069;
   --orange: #ff6a13;
-  --bg: light-dark(#fff, #14161a);
-  --soft: light-dark(#f5f6f8, #1f2228);
-  --ink: light-dark(#1c2230, #eceef2);
-  --mute: light-dark(#5f6878, #a6adba);
-  --line: light-dark(#e3e6ec, #343943);
-  --link: light-dark(#143f86, #9cc0ff);
-  --art: light-dark(#eef1f6, #dde3ec);
-  --bad: light-dark(#b3261e, #ffb0a8);
-  --ok: light-dark(#17693d, #8be0ae);
+  --bg: #fff;
+  --soft: #f5f6f8;
+  --ink: #1c2230;
+  --mute: #5f6878;
+  --line: #e3e6ec;
+  --link: #143f86;
+  --art: #eef1f6;
+  --bad: #b3261e;
+  --ok: #17693d;
+  --fav: #fff;
+  --good: #d8f2e2;
+  --mine: #e4ecf8;
+  --warm: #c74a00;
+  --demo: #fff1e8;
+  --promo: #e9f0fa;
+  --alert: #b04300;
+}
+/* Senesni telefonai (iki „iOS“ 17.5) tamsaus režimo spalvų nesupranta, jiems lieka šviesus. */
+@supports (color: light-dark(#fff, #000)) {
+  :root {
+    color-scheme: light dark;
+    --main: light-dark(#143f86, #2f66c4);
+    --main-over: light-dark(#0e3069, #3b75d8);
+    --bg: light-dark(#fff, #14161a);
+    --soft: light-dark(#f5f6f8, #1f2228);
+    --ink: light-dark(#1c2230, #eceef2);
+    --mute: light-dark(#5f6878, #a6adba);
+    --line: light-dark(#e3e6ec, #343943);
+    --link: light-dark(#143f86, #9cc0ff);
+    --art: light-dark(#eef1f6, #dde3ec);
+    --bad: light-dark(#b3261e, #ffb0a8);
+    --ok: light-dark(#17693d, #8be0ae);
+    --fav: light-dark(#fff, #14161ae0);
+    --good: light-dark(#d8f2e2, #12472c);
+    --mine: light-dark(#e4ecf8, #24406e);
+    --warm: light-dark(#c74a00, #ff9a5c);
+    --demo: light-dark(#fff1e8, #3a2415);
+    --promo: light-dark(#e9f0fa, #1d2c47);
+    --alert: light-dark(#b04300, #ff9a5c);
+  }
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -444,7 +475,7 @@ legend {
   height: 40px;
   border-radius: 20px;
   border: 0;
-  background: light-dark(#fff, #14161ae0);
+  background: var(--fav);
   color: var(--ink);
   display: grid;
   place-items: center;
@@ -469,7 +500,7 @@ legend {
   color: #1c0b00;
 }
 .tag.ok {
-  background: light-dark(#d8f2e2, #12472c);
+  background: var(--good);
 }
 main {
   padding: 22px 0 60px;
@@ -628,7 +659,7 @@ dd {
   justify-self: start;
 }
 .msg.me {
-  background: light-dark(#e4ecf8, #24406e);
+  background: var(--mine);
   color: var(--ink);
   border-radius: 12px 12px 4px;
   justify-self: end;
@@ -680,6 +711,9 @@ dd {
   align-items: center;
   color: inherit;
   text-decoration: none;
+}
+#talk-item .pic {
+  aspect-ratio: 1;
 }
 #talk-item > span {
   display: grid;
@@ -750,7 +784,7 @@ ol.steps li:last-child::before {
   background: var(--orange);
 }
 .stars {
-  color: light-dark(#c74a00, #ff9a5c);
+  color: var(--warm);
   letter-spacing: 1px;
 }
 .rate {
@@ -814,13 +848,24 @@ ol.steps li:last-child::before {
 }
 .thumbs button {
   position: absolute;
-  inset: auto 0 0;
-  min-height: 44px;
   border: 0;
-  background: #1c2230e0;
+  background: #1c2230cc;
   color: #fff;
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
+}
+.thumbs button.x {
+  top: 4px;
+  right: 4px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.thumbs button.x .i {
+  width: 18px;
+  height: 18px;
 }
 .addpic {
   display: grid;
@@ -866,7 +911,7 @@ dialog {
   overflow: auto;
 }
 dialog::backdrop {
-  background: #04102ab3;
+  background: #101318a6;
 }
 .toast {
   position: fixed;
@@ -898,7 +943,7 @@ footer a {
   align-items: center;
 }
 .demo {
-  background: light-dark(#fff1e8, #3a2415);
+  background: var(--demo);
   color: var(--ink);
   font-size: 14px;
 }
@@ -923,13 +968,12 @@ footer a {
   border: 0 !important;
 }
 .thumbs button.up {
-  inset: 0 0 auto;
-  background: #fffffff0;
-  color: #1c2230;
+  inset: auto 0 0;
+  min-height: 30px;
 }
 .thumbs .tag {
   position: absolute;
-  top: 6px;
+  bottom: 6px;
   left: 6px;
 }
 .fbox + * {
@@ -1258,7 +1302,7 @@ summary {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  background: light-dark(#e9f0fa, #1d2c47);
+  background: var(--promo);
   border-radius: 8px;
   padding: 26px 28px;
   overflow: hidden;
@@ -1560,7 +1604,7 @@ summary {
   max-height: none;
   border-radius: 0;
   padding: 0;
-  background: #04102a;
+  background: #101318;
 }
 .viewer[open] {
   display: grid;
@@ -1729,6 +1773,16 @@ summary {
 dialog h2:focus {
   outline: 0;
 }
+dialog:not(.viewer) {
+  padding-bottom: 0;
+}
+dialog:not(.viewer) .go {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--bg);
+  padding: 12px 0 18px;
+}
 @media (max-width: 760px) {
   dialog:not(.viewer) {
     width: 100%;
@@ -1739,11 +1793,7 @@ dialog h2:focus {
     padding-bottom: 0;
   }
   dialog:not(.viewer) .go {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    background: var(--bg);
-    padding: 12px 0 calc(16px + env(safe-area-inset-bottom));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
   dialog:not(.viewer) .go .b:first-child {
     flex: 1;
@@ -1772,7 +1822,7 @@ dialog h2:focus {
 }
 .need {
   font-weight: 600;
-  color: light-dark(#b04300, #ff9a5c);
+  color: var(--alert);
   justify-self: start;
 }
 .seg a:has(.dot) {

@@ -77,7 +77,12 @@ export function drawPics() {
   box.innerHTML =
     state.view.images
       .map((i, k) =>
-        cell(i.url, k === 0, act('main-old', 'Pagrindinė', 'up', `data-id="${i.id}"`), act('rm-old', 'Pašalinti', '', `data-id="${i.id}"`)),
+        cell(
+          i.url,
+          k === 0,
+          act('main-old', 'Į pradžią', 'up', `aria-label="${k + 1} nuotrauką padaryti pagrindine" data-id="${i.id}"`),
+          act('rm-old', icon('close'), 'x', `aria-label="Pašalinti ${k + 1} nuotrauką" data-id="${i.id}"`),
+        ),
       )
       .join('') +
     state.view.files
@@ -85,8 +90,10 @@ export function drawPics() {
         cell(
           f.url,
           k === 0 && !state.view.images.length,
-          state.view.images.length ? '' : act('main-new', 'Pagrindinė', 'up', `data-k="${k}"`),
-          act('rm-new', 'Pašalinti', '', `data-k="${k}"`),
+          state.view.images.length
+            ? ''
+            : act('main-new', 'Į pradžią', 'up', `aria-label="${k + 1} nuotrauką padaryti pagrindine" data-k="${k}"`),
+          act('rm-new', icon('close'), 'x', `aria-label="Pašalinti ${state.view.images.length + k + 1} nuotrauką" data-k="${k}"`),
         ),
       )
       .join('') +
