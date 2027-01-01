@@ -109,6 +109,7 @@ const API = {
   'GET /admin/tax/:year': 'Mokesčių ataskaitos suvestinė',
   'GET /admin/tax/:year/csv': 'Mokesčių ataskaita (CSV), atsisiuntimas įrašomas į žurnalą',
   'GET /balance': 'Pardavėjo pinigų suvestinė',
+  'GET /demand': 'Kokių prekių laukia bent 3 pirkėjai',
   'GET /brands': 'Jau naudojami gamintojai ir markės kategorijoje',
   'POST /me/payout': 'Išsimokėti visą balansą į banką',
   'GET /admin/profit/:month': 'Kiek platformai lieka iš mėnesio pardavimų (MMMM-mm)',
@@ -127,6 +128,7 @@ const API = {
   'GET /me/push': 'Viešas pranešimų raktas ir ar šis įrenginys juos gauna',
   'PUT /me/push': 'Įjungia pranešimus šiame įrenginyje (PushSubscription)',
   'DELETE /me/push': 'Išjungia pranešimus šiame įrenginyje',
+  'GET /admin/growth': 'Savaitės augimas, nerastos paieškos ir tuštokos kategorijos',
   'GET /admin/users': 'Naudotojų paieška',
   'POST /admin/users/:id/status': 'Apriboti arba atkurti paskyrą',
   'POST /admin/listings/:id/remove': 'Pašalinti skelbimą',
@@ -160,6 +162,7 @@ const TABLES = {
   payouts: 'Pardavėjų išmokos iš balanso į banką',
   payments: 'Mokėjimai, pervedimai ir grąžinimai',
   terms_accepted: 'Kas, kada ir kurią taisyklių versiją priėmė',
+  search_misses: 'Paieškų be rezultatų žodžiai, be ryšio su žmogumi',
   support_tickets: 'Pagalbos užklausos ir atsakymai',
   tax_profiles: 'Pardavėjų duomenys mokesčių ataskaitai (užšifruoti)',
   tax_reports: 'Mokesčių inspekcijai teikti failai (turinys užšifruotas)',
@@ -201,7 +204,7 @@ Sugeneruota komanda \`npm run docs\`. Visi adresai prasideda \`/api\`, turinys �
 for (const f of (await readdir(at('src/routes/'))).sort()) {
   const src = await readFile(at('src/routes/' + f), 'utf8');
   md += `\n## ${f.replace('.js', '')} (\`src/routes/${f}\`)\n\n| Metodas | Adresas | Prieiga | Paskirtis |\n|---|---|---|---|\n`;
-  for (const m of src.matchAll(/^r\.(get|post|put|patch|delete)\(\s*'([^']+)',([\s\S]*?)(?:async )?\(req/gm)) {
+  for (const m of src.matchAll(/^r\.(get|post|put|patch|delete)\(\s*'([^']+)',([\s\S]*?)(?:async )?\(_?req/gm)) {
     const key = `${m[1].toUpperCase()} ${m[2]}`,
       who = m[2].startsWith('/admin')
         ? 'administratorius'

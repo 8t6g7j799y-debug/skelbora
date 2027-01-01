@@ -34,7 +34,8 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | Metodas | Adresas | Prieiga | Paskirtis |
 |---|---|---|---|
 | GET | `/admin/overview` | administratorius | Administravimo suvestinė |
-| GET | `/admin/growth` | administratorius |  |
+| GET | `/admin/growth` | administratorius | Savaitės augimas, nerastos paieškos ir tuštokos kategorijos |
+| GET | `/admin/users` | administratorius | Naudotojų paieška |
 | POST | `/admin/users/:id/status` | administratorius | Apriboti arba atkurti paskyrą |
 | POST | `/admin/listings/:id/remove` | administratorius | Pašalinti skelbimą |
 | POST | `/admin/reports/:id` | administratorius | Išnagrinėti pranešimą |
@@ -98,7 +99,8 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | Metodas | Adresas | Prieiga | Paskirtis |
 |---|---|---|---|
 | GET | `/suggest` | visi | Paieškos pasiūlymai rašant |
-| GET | `/demand` | visi |  |
+| GET | `/demand` | visi | Kokių prekių laukia bent 3 pirkėjai |
+| GET | `/brands` | visi | Jau naudojami gamintojai ir markės kategorijoje |
 | GET | `/listing-hint` | prisijungęs | Patarimas įkeliant: tikėtina kategorija ir panašių skelbimų kainos |
 | GET | `/listings` | visi | Paieška, filtrai, mano ir įsiminti skelbimai |
 | GET | `/listings/:id` | visi | Vienas skelbimas |

@@ -553,7 +553,7 @@ Pritaikytos migracijos.
 
 ## search_misses
 
-.
+Paieškų be rezultatų žodžiai, be ryšio su žmogumi.
 
 | Stulpelis | Tipas | Gali būti tuščias | Rodo į |
 |---|---|---|---|
