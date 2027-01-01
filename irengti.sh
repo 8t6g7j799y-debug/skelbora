@@ -37,7 +37,7 @@ pastas_geras() { [[ $1 =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; }
 
 zingsnis '1 iš 6. Serverio paruošimas (kelios minutės)'
 if [ -z "${BE_DIEGIMO:-}" ]; then
-  export DEBIAN_FRONTEND=noninteractive
+  export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
   command -v apt-get >/dev/null || klaida 'Palaikomi „Ubuntu“ ir „Debian“ serveriai.'
   apt-get update -qq
   apt-get install -y -qq git curl ca-certificates openssl ufw unattended-upgrades >/dev/null
@@ -135,7 +135,7 @@ i=0; until docker compose exec -T app wget -qO- http://127.0.0.1:4000/api/health
 done
 echo 'Svetainė veikia serveryje.'
 if docker compose exec -T app node scripts/test-mail.js "$E"; then :; else
-  echo 'Kol laiškai nesiunčiami, užsiregistruoti nepavyks. Pataisykite: sudo bash irengti.sh --nustatymai'; PASTAS=blogai
+  PASTAS=blogai
 fi
 
 zingsnis '6 iš 6. Saugus ryšys'
@@ -143,6 +143,17 @@ if [ "$D" != localhost ]; then
   i=0; until curl -fsS --max-time 10 "https://$D/api/health/live" >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 30 ] || break; sleep 4; done
   if [ $i -lt 30 ]; then echo "https://$D atsidaro."
   else echo "https://$D dar neatsidaro. Jei domenas ką tik nukreiptas, palaukite: sertifikatas bus gautas pats. Priežastis: cd $KUR/deploy && sudo docker compose logs caddy"; fi
+fi
+if [ -n "${PASTAS:-}" ]; then
+  cat <<EOF
+
+================================================================
+DAR NEBAIGTA. Svetainė paleista, bet laiškų siųsti negali, todėl niekas negalėtų užsiregistruoti.
+Patikrinkite „Brevo“ duomenis ir paleiskite: sudo bash irengti.sh --nustatymai
+Kiti atsakymai jau įrašyti, užteks spausti „Enter“.
+================================================================
+EOF
+  exit 3
 fi
 cat <<EOF
 
@@ -160,4 +171,3 @@ Svetainė veikia be mokėjimų ir siuntų: pirkėjas su pardavėju susitaria pat
 Atnaujinti vėliau: cd $KUR && sudo sh scripts/update.sh
 ================================================================
 EOF
-[ -z "${PASTAS:-}" ] || exit 3

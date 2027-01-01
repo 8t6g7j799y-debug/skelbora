@@ -4,18 +4,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=$(pwd); git config --global --add safe.directory '*'
-docker run -d --name pastas -p 1025:1025 -p 8025:8025 axllent/mailpit >/dev/null
+docker run -d --name pastas -p 8025:8025 axllent/mailpit >/dev/null
 export NEKLAUSTI=1 KUR=/srv/skelbora SALTINIS=$SRC DOMAIN=localhost ADMIN_EMAIL=Savininkas@example.com OPERATOR='MB „Bandymas“' HTTP_PORT=18080 HTTPS_PORT=18443
 curl() { command curl --connect-to localhost:443:localhost:18443 "$@"; }
 trap 'c=$?; [ $c = 0 ] || (cd $KUR/deploy && docker compose logs --tail 40); exit $c' EXIT
 # 1. Blogi pašto duomenys: svetainė paleidžiama, bet aiškiai pasakoma, kas negerai.
-set +e; SMTP_URL=smtp://172.17.0.1:9 bash irengti.sh > /tmp/1.log 2>&1; R=$?; set -e
-cat /tmp/1.log; [ $R = 3 ]; grep -q 'nepavyko pasiekti pašto' /tmp/1.log
+set +e; SMTP_URL=smtp://127.0.0.1:9 bash irengti.sh > /tmp/1.log 2>&1; R=$?; set -e
+cat /tmp/1.log; [ $R = 3 ]; grep -q 'nepavyko pasiekti pašto' /tmp/1.log; grep -q 'DAR NEBAIGTA' /tmp/1.log; docker network connect deploy_default pastas
 KEYS=$(grep -E '^(DB_PASSWORD|SECRET_KEY)=' $KUR/deploy/.env)
 [ "$(stat -c %a $KUR/deploy/.env)" = 600 ]
 echo '== 1. Blogi pašto duomenys pastebėti.'
 # 2. Pataisoma: raktai lieka tie patys.
-SMTP_URL=smtp://172.17.0.1:1025 bash irengti.sh --nustatymai | tail -25
+SMTP_URL=smtp://pastas:1025 bash irengti.sh --nustatymai | tail -25
 [ "$KEYS" = "$(grep -E '^(DB_PASSWORD|SECRET_KEY)=' $KUR/deploy/.env)" ]
 [ "$(grep -c '^SMTP_URL=' $KUR/deploy/.env)" = 1 ]
 echo '== 2. Nustatymai pataisyti, slaptažodžiai nepakeisti.'
