@@ -68,7 +68,7 @@ export default {
             ['uzsakymai', 'Užsakymai', state.unread.orders],
             ['pasiulymai', 'Kainos pasiūlymai'],
             ['mano', 'Mano skelbimai'],
-            ['balansas', 'Mano pinigai'],
+            (DEMO || state.feat?.payments) && ['balansas', 'Mano pinigai'],
             ['mokesciai', 'Mokesčių duomenys'],
             ['statistika', 'Pardavėjo statistika'],
             ['mano-parduotuve', 'Mano parduotuvė'],

@@ -1,5 +1,12 @@
 # Pakeitimai
 
+## 1.0.0-beta.9 (2027-01-01)
+
+- **Įrengimas serveryje viena komanda** (`irengti.sh`): „Docker“, užkarda, atnaujinimai, nustatymai, domeno, laiškų ir HTTPS patikra. Kiekvieną kartą išbandoma švariame „Ubuntu“ serveryje.
+- **Pirmas administratorius** atsiranda pats: juo tampa `ADMIN_EMAIL` savininkas, patvirtinęs el. paštą.
+- **Pirmas etapas be mokėjimų:** taisyklės, pagalba ir meniu nebežada to, ko be mokėjimų nėra.
+- Adresas su „www“ nukreipiamas į pagrindinį.
+
 ## 1.0.0-beta.8 (2027-01-01)
 
 - **Filtruose galima pasirinkti kelis** dydžius, spalvas, atminties dydžius ir kt. Veikia ir išsaugotose paieškose.

@@ -295,3 +295,11 @@ test('administratorius įspėjamas, kai siuntimas pirkėjui pigesnis už savikai
   );
   assert.deepEqual(cheapParcels({ ...k, parcels: null }, by), []);
 });
+
+test('be mokėjimų taisyklės nežada pinigų laikymo, kurjerio ir „Stripe“', async () => {
+  const { termsHtml } = await import('../web/js/terms.js'),
+    off = termsHtml({ fee: null, company: { name: 'Vardas' } }),
+    on = termsHtml({ fee: { percent: 5, cents: 70 }, courier: {}, payments: {}, company: { name: 'Vardas' } });
+  for (const x of ['Stripe', 'Kurjeris gauna', 'pirkėjo apsaugą:']) assert.ok(!off.includes(x) && on.includes(x), x);
+  assert.ok(off.includes('DAC7') && !/undefined|false/.test(off + on));
+});

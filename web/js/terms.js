@@ -39,7 +39,7 @@ export function terms(f) {
           'Naudotis gali asmenys nuo 18 metų ir įmonių atstovai.',
           'Reikia nurodyti teisingus duomenis ir patvirtinti el. paštą. Be patvirtinimo negalima skelbti, pirkti ir rašyti.',
           'Slaptažodžio negalima perduoti kitiems.',
-          'Paskyrą galima uždaryti bet kada, jei nėra aktyvių užsakymų ir neišmokėtų pinigų.',
+          'Paskyrą galima uždaryti bet kada, jei nėra aktyvių užsakymų.',
         ),
       ],
       [
@@ -160,10 +160,10 @@ export function terms(f) {
         ul(
           '<b>Paskyrai ir prisijungimui:</b> el. paštas, slaptažodžio santrauka, vardas, miestas, telefonas, jei jį nurodote.',
           '<b>Skelbimams:</b> tekstas, nuotraukos, verslininko adresas ir kontaktai.',
-          '<b>Užsakymams:</b> prekės, sumos, adresas arba paštomatas, telefonas, siuntos kodas. Kortelės duomenų negauname.',
+          `<b>Užsakymams:</b> prekės, sumos, adresas arba paštomatas, telefonas, siuntos kodas.${fee ? ' Kortelės duomenų negauname.' : ''}`,
           '<b>Žinutėms ir pagalbai:</b> tekstas ir nuotraukos.',
           '<b>Saugumui ir apgavysčių paieškai:</b> prisijungimai, IP adresas, nuotraukų skaitmeniniai atspaudai, sprendimų įrašai.',
-          '<b>Įstatymų reikalavimams:</b> sąskaitos faktūros, sutarties atsisakymai, mokesčių duomenys.',
+          `<b>Įstatymų reikalavimams:</b> ${fee ? 'sąskaitos faktūros, ' : ''}sutarties atsisakymai, mokesčių duomenys.`,
         ) +
           p(
             'Duomenis tvarkome tam, kad įvykdytume sutartį su jumis, laikytumėmės įstatymų ir apsaugotume naudotojus nuo apgavysčių. Pranešimus telefone siunčiame tik jums sutikus.',
@@ -175,9 +175,9 @@ export function terms(f) {
           'Visi lankytojai mato vardą, miestą, skelbimus, atsiliepimus ir verslininko rekvizitus. El. paštas rodomas tik verslininkų.',
           'Telefoną, jei jį nurodėte, skelbimo puslapyje gali peržiūrėti prisijungę naudotojai, patvirtinę el. paštą.',
           'Pristatymo adresą pardavėjas mato tik po apmokėjimo arba priėmęs užsakymą.',
-          'Kurjeris gauna pirkėjo ir pardavėjo vardą, telefoną, el. paštą ir pristatymo vietą.',
+          ...(f?.courier ? ['Kurjeris gauna pirkėjo ir pardavėjo vardą, telefoną, el. paštą ir pristatymo vietą.'] : []),
           'Žinutes mato pokalbio dalyviai. Kilus ginčui, kol jis atviras, to užsakymo pokalbį mato ir administratorius. Kiekviena tokia peržiūra įrašoma.',
-          'Mokėjimų partneris „Stripe“ pats tikrina pardavėjo tapatybę ir banko sąskaitą.',
+          ...(fee ? ['Mokėjimų partneris „Stripe“ pats tikrina pardavėjo tapatybę ir banko sąskaitą.'] : []),
           'Pranešimus telefone pristato naršyklės gamintojo tarnyba, pavyzdžiui, „Google“ arba „Apple“. Pranešimas užšifruotas, turinio ji nemato.',
           'Serverio ir el. pašto paslaugų teikėjai gauna tik tai, ko reikia jų paslaugai.',
         ) + p('Duomenų neparduodame. Reklamos ir sekimo įrankių svetainėje nėra.'),
@@ -186,7 +186,7 @@ export function terms(f) {
         'Mokesčių inspekcijai perduodami duomenys',
         p(
           'Jei per metus parduodate bent 30 prekių arba už daugiau nei 2000 €, Europos Sąjungos taisyklės (DAC7) įpareigoja mus surinkti jūsų vardą, pavardę, gimimo datą, adresą bei mokesčių mokėtojo kodą ir kartą per metus pranešti apie jūsų pardavimus. Šiuos duomenis saugome užšifruotus.',
-          'Jų nepateikus po dviejų priminimų ir 60 dienų, pinigų pervedimai sustabdomi, kol duomenis pateiksite.',
+          ...(fee ? ['Jų nepateikus po dviejų priminimų ir 60 dienų, pinigų pervedimai sustabdomi, kol duomenis pateiksite.'] : []),
         ),
       ],
       [
@@ -200,7 +200,7 @@ export function terms(f) {
         'Kiek laiko saugome',
         ul(
           ...Object.values(KEEP_TEXT).map(([what, long]) => `${what}: ${long}.`),
-          'Užsakymų, mokėjimų ir sąskaitų įrašai: tiek, kiek reikalauja mokesčių ir apskaitos įstatymai.',
+          `Užsakymų${fee ? ', mokėjimų ir sąskaitų' : ''} įrašai: tiek, kiek reikalauja mokesčių ir apskaitos įstatymai.`,
           'Atsarginės kopijos: iki 30 dienų.',
         ),
       ],

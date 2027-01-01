@@ -2,10 +2,20 @@
 
 Prieš tai perskaitykite README skyrių „Ko dar nėra“. Ši eiga automatiškai išbandoma „Linux“ serveryje su `scripts/test-deploy.sh`. Tikras domenas, pašto tiekėjas ir „Stripe“ dar neišbandyti.
 
+## Viena komanda
+
+Naujame „Ubuntu 24.04“ serveryje, kurio niekas kitas nenaudoja:
+
+    curl -fsSL https://raw.githubusercontent.com/8t6g7j799y-debug/skelbora/main/irengti.sh -o irengti.sh && sudo bash irengti.sh
+
+Programa paklaus domeno, el. pašto, valdytojo ir „Brevo“ duomenų, patikrins laiškus bei HTTPS. Svetainė pradeda veikti be mokėjimų ir kurjerio. Pakeisti atsakymus: `sudo bash irengti.sh --nustatymai`.
+
+## Rankomis
+
 1. Reikia Linux serverio su Docker, domeno, nukreipto į serverio IP, ir pašto tiekėjo SMTP duomenų.
 2. `git clone https://github.com/8t6g7j799y-debug/skelbora /srv/skelbora && cd /srv/skelbora`, tada: `cd deploy && cp .env.example .env` ir užpildykite `.env`.
 3. `docker compose up -d --build`. Lentelės susikurs pačios, HTTPS sertifikatą gaus Caddy.
-4. Užsiregistruokite svetainėje, patvirtinkite el. paštą, tada: `docker compose exec app node scripts/make-admin.js jusu@pastas.lt`.
+4. Užsiregistruokite svetainėje, patvirtinkite el. paštą, tada: `docker compose exec app node scripts/make-admin.js jusu@pastas.lt`. Jei `.env` faile nurodytas `ADMIN_EMAIL`, šio adreso savininkas administratoriumi tampa pats.
 5. Paskyroje įjunkite dviejų žingsnių prisijungimą. Be jo administravimas produkcijoje neatsidaro.
 
 ## Bandomoji svetainė

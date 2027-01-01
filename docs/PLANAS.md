@@ -1,6 +1,6 @@
 # Likę darbai iki paleidimo
 
-Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.8. Programavimo darbai, kuriems nereikia sutarčių, serverio ar pinigų, baigti.
+Būsena atnaujinta 2026-12-30, versija 1.0.0-beta.9. Programavimo darbai, kuriems nereikia sutarčių, serverio ar pinigų, baigti.
 
 ## Ką turite padaryti jūs, eilės tvarka
 
