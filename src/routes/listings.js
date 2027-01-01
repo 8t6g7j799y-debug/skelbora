@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { q, tx } from '../db.js';
-import { cleanListing, fold, MAX_IMAGES, IMPORT_MAX, Invalid, CATEGORIES, SUBS, LISTING_STATUS } from '../../web/js/shared.js';
+import { cleanListing, fold, FACTS, MAX_IMAGES, IMPORT_MAX, Invalid, CATEGORIES, SUBS, LISTING_STATUS } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, pageOf, verified, notify } from '../lib.js';
 import { openOffer } from './offers.js';
 import { filters } from '../search.js';
@@ -13,7 +13,7 @@ r.param('id', uuidParam);
 r.param('imageId', uuidParam);
 const PER = 24,
   MAX_COUNT = 10000;
-export const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, coalesce(l.attrs->>'period', CASE WHEN l.attrs->>'deal'='Nuomojama' THEN 'mėn.' END) AS period, l.stock, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
+export const COLS = `l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, coalesce(l.attrs->>'period', CASE WHEN l.attrs->>'deal'='Nuomojama' THEN 'mėn.' END) AS period, l.stock, (SELECT jsonb_object_agg(key, value) FROM jsonb_each(l.attrs) WHERE key IN (${FACTS.map(k => `'${k}'`)})) AS facts, l.condition, l.city, l.delivery, l.status, l.created_at AS "createdAt",
   (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
   EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.user_id=$1) AS favorite,
   (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs`;
@@ -42,6 +42,18 @@ r.get('/suggest', limit(300, 5), async (req, res) => {
     [...like, like[0].slice(1)],
   );
   res.json({ items: rows.map(x => x.title) });
+});
+/** Gamintojai ir markės, kuriuos jau įrašė kiti pardavėjai: kad visi rašytų vienodai. */
+r.get('/brands', limit(120, 5), async (req, res) => {
+  const c = typeof req.query.category === 'string' && Object.hasOwn(CATEGORIES, req.query.category) ? req.query.category : '',
+    k = c === 'transportas' ? 'make' : 'brand';
+  if (!c) return res.json({ items: [] });
+  const { rows } = await q(
+    `SELECT mode() WITHIN GROUP (ORDER BY v) AS name FROM (SELECT trim(l.attrs->>'${k}') AS v FROM listings l JOIN users u ON u.id=l.seller_id
+      WHERE l.category=$1 AND l.status='active' AND u.status='active' AND l.attrs ? '${k}' ORDER BY l.created_at DESC LIMIT 5000) x GROUP BY fold_lt(v) ORDER BY count(*) DESC, 1 LIMIT 100`,
+    [c],
+  );
+  res.json({ items: rows.map(x => x.name) });
 });
 /** Patarimas įkeliant: tikėtina kategorija ir panašių prekių kainos. */
 r.get('/listing-hint', auth, limit(120, 5), async (req, res) => {

@@ -109,6 +109,7 @@ const API = {
   'GET /admin/tax/:year': 'Mokesčių ataskaitos suvestinė',
   'GET /admin/tax/:year/csv': 'Mokesčių ataskaita (CSV), atsisiuntimas įrašomas į žurnalą',
   'GET /balance': 'Pardavėjo pinigų suvestinė',
+  'GET /brands': 'Jau naudojami gamintojai ir markės kategorijoje',
   'POST /me/payout': 'Išsimokėti visą balansą į banką',
   'GET /admin/profit/:month': 'Kiek platformai lieka iš mėnesio pardavimų (MMMM-mm)',
   'POST /me/payout-account': 'Pardavėjo sąskaita pas mokėjimų partnerį. Grąžina { url }',

@@ -88,6 +88,7 @@ globalThis.SKELBORA_DEMO = (() => {
     sub: l.sub,
     period: l.attrs.period ?? (l.attrs.deal === 'Nuomojama' ? 'mėn.' : null),
     stock: l.stock,
+    facts: l.attrs,
     condition: l.condition,
     city: l.city,
     delivery: l.delivery,
@@ -509,6 +510,20 @@ globalThis.SKELBORA_DEMO = (() => {
     ],
     [
       'GET',
+      /^\/brands$/,
+      (_, b, p) => ({
+        items: [
+          ...new Set(
+            listings
+              .filter(l => l.category === p.get('category'))
+              .map(l => l.attrs.brand ?? l.attrs.make)
+              .filter(Boolean),
+          ),
+        ],
+      }),
+    ],
+    [
+      'GET',
       /^\/listings$/,
       (_, b, p) => {
         let x = listings.filter(l =>
@@ -534,7 +549,8 @@ globalThis.SKELBORA_DEMO = (() => {
           const v = p.get('a_' + a.k),
             lo = p.get(`a_${a.k}_min`),
             hi = p.get(`a_${a.k}_max`);
-          if (v) x = x.filter(l => fold(l.attrs[a.k] ?? '').includes(fold(v)));
+          if (v && a.multi) x = x.filter(l => v.split('|').includes(l.attrs[a.k]));
+          else if (v) x = x.filter(l => fold(l.attrs[a.k] ?? '').includes(fold(v)));
           if (lo) x = x.filter(l => l.attrs[a.k] >= +lo);
           if (hi) x = x.filter(l => l.attrs[a.k] <= +hi);
         }

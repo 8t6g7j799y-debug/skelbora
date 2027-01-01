@@ -1,9 +1,9 @@
 // Skelbimo forma, kurios laukai priklauso nuo kategorijos.
 import { icon } from '../art.js';
 import { esc, opts } from '../format.js';
-import { CATEGORIES, CONDITIONS, CONFIRM, DELIVERY, MAX_IMAGES, PARCELS, SUBS, attrsFor, isContact } from '../shared.js';
+import { CATEGORIES, CONDITIONS, CONFIRM, DELIVERY, MAX_IMAGES, PARCELS, SUBS, attrsFor, isContact, parcelFor } from '../shared.js';
 import { state } from '../state.js';
-import { act, field } from '../ui.js';
+import { act, brandList, field } from '../ui.js';
 
 export const attrFields = (list, v = {}) =>
   list
@@ -13,7 +13,7 @@ export const attrFields = (list, v = {}) =>
         r = need ? ' required' : '';
       return a.options
         ? `<label>${lab}<select name="attr_${a.k}" id="f-attr_${a.k}"${r}><option value="">Pasirinkite</option>${a.options.map(o => `<option${o === v[a.k] ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`
-        : field(lab, 'attr_' + a.k, v[a.k], (a.type === 'num' ? 'inputmode="numeric" maxlength="8"' : 'maxlength="60"') + r);
+        : field(lab, 'attr_' + a.k, v[a.k], (a.type === 'num' ? 'inputmode="numeric" maxlength="8"' : 'maxlength="60"' + brandList(a)) + r);
     })
     .join('');
 
@@ -40,13 +40,15 @@ export const dynFields = l => {
             )
             .join(
               '',
-            )}<label>Siuntos dydis <small>Jei siųsite. Nuo jo priklauso siuntimo kaina pirkėjui</small><select name="parcel" id="f-parcel">${opts(PARCELS, l.parcel ?? 'm')}</select></label></fieldset><label class="ck"><input type="checkbox" name="allowOffers"${l.allowOffers !== false ? ' checked' : ''}><span>Pirkėjai gali siūlyti savo kainą</span></label>`
+            )}<label>Siuntos dydis <small>Jei siųsite. Nuo jo priklauso siuntimo kaina pirkėjui</small><select name="parcel" id="f-parcel">${opts(PARCELS, l.parcel ?? parcelFor(c, l.sub))}</select></label></fieldset><label class="ck"><input type="checkbox" name="allowOffers"${l.allowOffers !== false ? ' checked' : ''}><span>Pirkėjai gali siūlyti savo kainą</span></label>`
     }
     ${CONFIRM[c] ? `<label class="ck"><input type="checkbox" name="confirm" required><span>${CONFIRM[c]}</span></label>` : ''}`;
 };
 
 export const formState = el => {
   const f = Object.fromEntries(new FormData(el));
+  // Kol pardavėjas dydžio nepakeitė pats, jis parenkamas pagal pogrupį.
+  if (!el.dataset.parcel) delete f.parcel;
   return {
     ...f,
     attrs: Object.fromEntries(

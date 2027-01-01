@@ -1,7 +1,7 @@
 // Pasikartojančios sąsajos dalys: mygtukai, laukai, kortelės, dialogai, puslapio rėmas.
 import { art, icon } from './art.js';
 import { esc, eur, priceOf } from './format.js';
-import { CONDITIONS, LISTING_STATUS, ORDER_STATUS, isContact, protectionFor, parcelOf } from './shared.js';
+import { CONDITIONS, LISTING_STATUS, ORDER_STATUS, isContact, protectionFor, parcelOf, keyFacts } from './shared.js';
 import { DEMO, H, root, state } from './state.js';
 
 export const pic = x => `<div class="pic">${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : art(x.category)}</div>`;
@@ -75,9 +75,11 @@ export const area = (label, name, min = 0, max = 1000) =>
 export const favLabel = (t, n) => `Įsiminti: ${esc(t)}${n ? `, įsiminė ${n}` : ''}`;
 
 export const card =
-  l => `<article class="card"><a href="${H}skelbimas/${l.id}" data-go="skelbimas/${l.id}">${pic(l)}<span class="price">${priceOf(l)}</span>${safePrice(l) ? `<span class="small mute">${eur(safePrice(l))} su apsauga</span>` : ''}<span class="t">${esc(l.title)}</span><span class="mute small">${esc(l.city)}${CONDITIONS[l.condition] ? ', ' + CONDITIONS[l.condition].toLowerCase() : ''}</span>${l.status !== 'active' ? `<span><span class="tag">${LISTING_STATUS[l.status]}</span></span>` : ''}</a>
+  l => `<article class="card"><a href="${H}skelbimas/${l.id}" data-go="skelbimas/${l.id}">${pic(l)}<span class="price">${priceOf(l)}</span>${safePrice(l) ? `<span class="small mute">${eur(safePrice(l))} su apsauga</span>` : ''}<span class="t">${esc(l.title)}</span>${keyFacts(l.facts) ? `<span class="small facts">${esc(keyFacts(l.facts))}</span>` : ''}<span class="mute small">${esc(l.city)}${CONDITIONS[l.condition] ? ', ' + CONDITIONS[l.condition].toLowerCase() : ''}</span>${l.status !== 'active' ? `<span><span class="tag">${LISTING_STATUS[l.status]}</span></span>` : ''}</a>
   <button class="fav" data-act="fav" data-id="${l.id}" data-n="${l.favs ?? 0}" aria-pressed="${l.favorite}" aria-label="${favLabel(l.title, l.favs)}">${icon('heart')}<span class="n">${l.favs || ''}</span></button></article>`;
 
+/** Gamintojo laukui pasiūlomi jau naudojami pavadinimai (užpildoma tik palietus lauką, žr. app.js). */
+export const brandList = a => (['brand', 'make'].includes(a.k) ? ' list="brands" data-brands autocomplete="off"' : '');
 /** Paieškos laukas su pasiūlymais. */
 export const searchBox = (value = '', attrs = '') =>
   `<span class="sbox"><input name="q" type="search" value="${esc(value)}" placeholder="Ko ieškote?" maxlength="100" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug" data-suggest ${attrs}></span>`;

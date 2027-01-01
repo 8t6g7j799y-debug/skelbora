@@ -98,6 +98,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | Metodas | Adresas | Prieiga | Paskirtis |
 |---|---|---|---|
 | GET | `/suggest` | visi | Paieškos pasiūlymai rašant |
+| GET | `/brands` | visi | Jau naudojami gamintojai ir markės kategorijoje |
 | GET | `/listing-hint` | prisijungęs | Patarimas įkeliant: tikėtina kategorija ir panašių skelbimų kainos |
 | GET | `/listings` | visi | Paieška, filtrai, mano ir įsiminti skelbimai |
 | GET | `/listings/:id` | visi | Vienas skelbimas |

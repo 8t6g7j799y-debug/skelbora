@@ -741,3 +741,31 @@ function hintItem(title, priceCents) {
     delivery: ['pickup'],
   };
 }
+test('keli pasirinkimai filtre, gamintojų pasiūlymai, dydis kortelėje ir siuntos dydis pagal prekę', async () => {
+  const s = await user('Drabužių pardavėja'),
+    add = async (title, x) => {
+      const r = await s.post('/listings', { ...hintItem(title, 1500), category: 'drabuziai', sub: 'kelnes', ...x });
+      assert.equal(r.status, 201, r.error);
+      return r.id;
+    },
+    _a = await add('Zuikiškos kelnės S', { attrs: { size: 'S', brand: 'Zuikis' } });
+  await add('Zuikiškos kelnės M', { attrs: { size: 'M', brand: 'zuikis' } });
+  await add('Zuikiškos kelnės XL', { attrs: { size: 'XL', brand: 'Zuikis' } });
+  const find = async v => (await s.get('/listings?q=zuikiskos&category=drabuziai&sub=kelnes&a_size=' + encodeURIComponent(v))).items.length;
+  assert.deepEqual([await find('S'), await find('S|M'), await find('S|M|xx'), await find('xx'), await find('')], [1, 2, 2, 0, 3]);
+  assert.deepEqual((await s.get('/brands?category=drabuziai')).items, ['Zuikis'], 'skirtingai parašytas pavadinimas siūlomas kartą');
+  assert.deepEqual((await s.get('/brands?category=x')).items, []);
+  const it = (await s.get('/listings?q=zuikiskos+kelnes+s&category=drabuziai&sub=kelnes&a_size=S')).items[0];
+  assert.deepEqual(it.facts, { size: 'S', brand: 'Zuikis' });
+  const parcel = async id => (await q('SELECT parcel FROM listings WHERE id=$1', [id])).rows[0].parcel,
+    way = { delivery: ['courier'] };
+  assert.equal(await parcel(await add('Zuikiškos kelnės siunčiamos', way)), 's');
+  assert.equal(await parcel(await add('Zuikiška sofa namams', { ...way, category: 'namai', sub: 'baldai' })), 'xl');
+  assert.equal(await parcel(await add('Zuikiška kėdutė maža', { delivery: ['locker'], category: 'namai', sub: 'baldai' })), 'l');
+  const label = (await s.post('/searches', { query: 'category=drabuziai&sub=kelnes&a_size=S|M' })).status;
+  assert.equal(label, 201);
+  assert.deepEqual(
+    (await s.get('/searches')).items.map(x => [x.label, new URLSearchParams(x.query).get('a_size')]),
+    [['Kelnės ir džinsai', 'S|M']],
+  );
+});

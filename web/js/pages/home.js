@@ -5,7 +5,7 @@ import { recentIds } from '../components/recent.js';
 import { esc, opts } from '../format.js';
 import { CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../shared.js';
 import { state } from '../state.js';
-import { act, card, empty, field, go, moreBtn, page, searchBox, shell } from '../ui.js';
+import { brandList, act, card, empty, field, go, moreBtn, page, searchBox, shell } from '../ui.js';
 
 /** Įjungti filtrai: paspaudus filtras nuimamas. */
 function chips(sp) {
@@ -22,7 +22,7 @@ function chips(sp) {
     if (k === 'min' || k === 'max') return `${k === 'min' ? 'nuo' : 'iki'} ${v} €`;
     const m = k.match(/^a_(\w+?)(?:_(min|max))?$/),
       a = m && attrs.find(x => x.k === m[1]);
-    return a && `${a.label}: ${m[2] ? (m[2] === 'min' ? 'nuo ' : 'iki ') : ''}${v}`;
+    return a && `${a.label}: ${m[2] ? (m[2] === 'min' ? 'nuo ' : 'iki ') : ''}${v.replaceAll('|', ', ')}`;
   };
   const list = [...sp.keys()].map(k => [k, name(k)]).filter(([, t]) => t);
   if (!list.length) return '';
@@ -43,6 +43,11 @@ function chips(sp) {
     .join('')}</div>`;
 }
 
+/** Filtras su keliais pasirinkimais. Reikšmės keliauja viename lauke, atskirtos „|“. */
+const many = (a, v) => {
+  const on = v.split('|').filter(Boolean);
+  return `<details class="multi"><summary><span>${a.label}</span><b>${on.length ? esc(on.join(', ')) : 'Visi'}</b></summary><div role="group" aria-label="${a.label}">${a.options.map(o => `<label class="ck"><input type="checkbox" data-many value="${o}"${on.includes(o) ? ' checked' : ''}>${o}</label>`).join('')}</div><input type="hidden" name="a_${a.k}" value="${esc(v)}"></details>`;
+};
 /** Greitieji filtrai: pogrupiai, o kai jų nėra – pagrindinė savybė (pvz., butas, namas). */
 function quick(sp) {
   const c = sp.get('category'),
@@ -94,9 +99,11 @@ export default {
             a.type === 'num'
               ? field(a.label + ' nuo', `a_${a.k}_min`, g(`a_${a.k}_min`), 'inputmode="numeric"') +
                 field(a.label + ' iki', `a_${a.k}_max`, g(`a_${a.k}_max`), 'inputmode="numeric"')
-              : a.options
-                ? `<label>${a.label}<select name="a_${a.k}" id="f-a_${a.k}"><option value="">Visi</option>${a.options.map(o => `<option${o === g('a_' + a.k) ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`
-                : field(a.label, 'a_' + a.k, g('a_' + a.k), 'maxlength="60"'),
+              : a.multi
+                ? many(a, g('a_' + a.k))
+                : a.options
+                  ? `<label>${a.label}<select name="a_${a.k}" id="f-a_${a.k}"><option value="">Visi</option>${a.options.map(o => `<option${o === g('a_' + a.k) ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`
+                  : field(a.label, 'a_' + a.k, g('a_' + a.k), 'maxlength="60"' + brandList(a)),
           )
           .join(
             '',

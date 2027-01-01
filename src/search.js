@@ -30,7 +30,14 @@ export function filters(p, where, add) {
         const n = num('a_' + a.k + s);
         if (n !== null) where.push(`(${f})::numeric ${op} ${add(n)}`);
       }
-    else if (v && a.options) where.push(`${f} = ${add(v)}`);
+    else if (a.multi) {
+      // Keli pasirinkimai atskiriami „|“: a_size=S|M
+      const some = String(typeof p['a_' + a.k] === 'string' ? p['a_' + a.k] : '')
+        .split('|')
+        .filter(x => a.options.includes(x));
+      if (some.length) where.push(`${f} = ANY(${add(some)})`);
+      else if (v) where.push('false');
+    } else if (v && a.options) where.push(`${f} = ${add(v)}`);
     else if (v) where.push(`fold_lt(${f}) LIKE ${add(`%${like(fold(v))}%`)}`);
   }
 }

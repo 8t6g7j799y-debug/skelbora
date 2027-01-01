@@ -1,5 +1,5 @@
 // Bendros taisyklės: jas naudoja ir serveris, ir svetainė, kad nesiskirtų.
-import { CATEGORIES, SUBS, attrsFor } from './categories.js';
+import { CATEGORIES, SUBS, attrsFor, parcelFor } from './categories.js';
 export * from './categories.js';
 /** Skelbimai, kurių negalima įsidėti į krepšelį: žmonės susisiekia tiesiogiai. */
 export const isContact = (category, sub) =>
@@ -279,7 +279,9 @@ export function cleanListing(b) {
   const delivery = contact ? ['contact'] : [...new Set(Array.isArray(b.delivery) ? b.delivery : [])];
   if (!delivery.length) fail('Pasirinkite bent vieną pristatymo būdą.');
   if (!contact) delivery.forEach(d => oneOf(d, DELIVERY, 'pristatymas'));
-  const parcel = delivery.some(d => ['locker', 'courier'].includes(d)) ? oneOf(b.parcel || 'm', PARCELS, 'siuntos dydis') : null;
+  let size = b.parcel || parcelFor(category, sub);
+  if (!b.parcel && size === 'xl' && delivery.includes('locker')) size = 'l'; // pardavėjas pats nurodė, kad į paštomatą telpa
+  const parcel = delivery.some(d => ['locker', 'courier'].includes(d)) ? oneOf(size, PARCELS, 'siuntos dydis') : null;
   if (parcel === 'xl' && delivery.includes('locker')) fail('Tokio dydžio siunta į paštomatą netelpa. Pasirinkite kurjerį arba atsiėmimą.');
   const stock = contact ? 1 : (b.stock ?? 1);
   if (!Number.isInteger(stock) || stock < 1 || stock > 100000) fail('Kiekis: nuo 1 iki 100 000.');

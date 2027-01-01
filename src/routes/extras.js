@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { SUPPORT_EMAIL } from '../company.js';
 import { origin, queueMail } from '../mail.js';
-import { text, noCard, CATEGORIES, SUPPORT_TOPICS } from '../../web/js/shared.js';
+import { text, noCard, CATEGORIES, SUBS, SUPPORT_TOPICS } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, checkPassword, sharedLimit } from '../lib.js';
 import { FILTER_KEYS } from '../search.js';
 const r = Router();
@@ -16,10 +16,24 @@ r.get('/searches', auth, async (req, res) =>
 r.post('/searches', auth, limit(30, 60), async (req, res) => {
   const p = Object.fromEntries(new URLSearchParams(text(req.body.query ?? '', 'Paieška', 0, 1000))),
     sp = new URLSearchParams();
-  for (const k of FILTER_KEYS(p)) if (p[k]?.replaceAll('\0', '').trim()) sp.set(k, p[k].replaceAll('\0', '').trim().slice(0, 100));
+  for (const k of FILTER_KEYS(p))
+    if (p[k]?.replaceAll('\0', '').trim())
+      sp.set(
+        k,
+        p[k]
+          .replaceAll('\0', '')
+          .trim()
+          .slice(0, k.startsWith('a_') ? 300 : 100),
+      );
   if (!sp.size) bad('Pirmiausia pasirinkite bent vieną filtrą.');
   const label =
-    [p.q?.trim(), Object.hasOwn(CATEGORIES, p.category ?? '') && CATEGORIES[p.category], p.city?.trim(), p.max && `iki ${p.max} €`]
+    [
+      p.q?.trim(),
+      Object.hasOwn(CATEGORIES, p.category ?? '') &&
+        ((Object.hasOwn(SUBS[p.category] ?? {}, p.sub ?? '') && SUBS[p.category][p.sub]) || CATEGORIES[p.category]),
+      p.city?.trim(),
+      p.max && `iki ${p.max} €`,
+    ]
       .filter(Boolean)
       .join(', ')
       .slice(0, 100) || 'Filtruoti skelbimai';

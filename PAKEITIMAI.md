@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-beta.8 (2027-01-01)
+
+- **Filtruose galima pasirinkti kelis** dydžius, spalvas, atminties dydžius ir kt. Veikia ir išsaugotose paieškose.
+- **Skelbimo kortelėje matomos svarbiausios savybės:** dydis, gamintojas, metai, rida, plotas.
+- **Siuntos dydis parenkamas pagal prekę**, kad siuntimo kaina nebūtų per maža. Pardavėjas gali jį pakeisti.
+- **Gamintojo laukas siūlo** kitų pardavėjų jau įrašytus pavadinimus.
+- Pradžios puslapyje pirmos rodomos dažniausiai siunčiamos kategorijos.
+
 ## 1.0.0-beta.7 (2027-01-01)
 
 - **Kategorijos ir pogrupiai peržiūrėti.** Pogrupius dabar turi visos kategorijos, išskyrus būstą (ten renkamasi tipas) ir „Kita“. Senos nuorodos ir skelbimai tinka toliau. Visas medis yra `web/js/categories.js`.

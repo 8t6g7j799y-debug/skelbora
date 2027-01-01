@@ -948,7 +948,7 @@ footer a {
   margin: 0;
   columns: 2;
 }
-.fbox summary {
+.fbox > summary {
   display: none;
 }
 .fbox .filters {
@@ -1001,7 +1001,7 @@ footer a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-top: 12px;
   }
-  .fbox summary {
+  .fbox > summary {
     display: inline-flex;
   }
   .filters .b {
@@ -1807,4 +1807,68 @@ details[open] > summary {
   .chips.subs {
     flex-wrap: wrap;
   }
+}
+
+.card .facts {
+  font-weight: 600;
+}
+.multi {
+  position: relative;
+}
+.multi summary {
+  cursor: pointer;
+  list-style: none;
+}
+.multi summary::-webkit-details-marker {
+  display: none;
+}
+.multi[open] > summary {
+  margin-bottom: 0;
+}
+.multi[open] {
+  padding: 0;
+}
+.multi summary span {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.multi summary b {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 32px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  font-weight: 400;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.multi summary::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  top: 46px;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.multi [role='group'] {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  max-height: 290px;
+  overflow: auto;
+  margin-top: 4px;
+  padding: 4px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
 }

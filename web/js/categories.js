@@ -1,21 +1,22 @@
 // Kategorijos, pogrupiai ir papildomi laukai. Raktų keisti negalima: jie įrašyti skelbimuose ir nuorodose. Pavadinimus – galima.
+/** Pirmos 11 telefone matomos iškart: priekyje tai, kas dažniausiai siunčiama, nes iš siuntų platforma ir uždirba. */
 export const CATEGORIES = {
-  transportas: 'Transportas',
-  elektronika: 'Elektronika',
-  telefonai: 'Telefonai ir planšetės',
-  namai: 'Baldai ir namai',
   drabuziai: 'Drabužiai ir avalynė',
   vaikams: 'Vaikams',
+  namai: 'Baldai ir namai',
+  elektronika: 'Elektronika',
+  telefonai: 'Telefonai ir planšetės',
+  sportas: 'Sportas ir laisvalaikis',
+  knygos: 'Knygos',
+  transportas: 'Transportas',
   maistas: 'Maistas',
+  grozis: 'Grožis',
+  hobis: 'Muzika ir pomėgiai',
+  kolekcijos: 'Kolekcijos ir menas',
+  irankiai: 'Įrankiai',
   sodas: 'Sodas',
   ukis: 'Žemės ūkis',
   statyba: 'Statyba',
-  irankiai: 'Įrankiai',
-  sportas: 'Sportas ir laisvalaikis',
-  grozis: 'Grožis',
-  hobis: 'Muzika ir pomėgiai',
-  knygos: 'Knygos',
-  kolekcijos: 'Kolekcijos ir menas',
   gyvunams: 'Gyvūnams',
   nt: 'Būstas ir NT',
   paslaugos: 'Paslaugos',
@@ -201,17 +202,27 @@ export const SUBS = {
     kita: 'Kita verslui',
   },
 };
+// Įprastas siuntos dydis. Pardavėjas gali pakeisti, bet klaida jam ar pirkėjui kainuotų, todėl pradinis turi būti artimas tiesai.
+const SIZES = {
+  s: 'drabuziai vaikams/drabuziai telefonai knygos grozis kolekcijos hobis/irasai hobis/rankdarbiai maistas/kiausiniai vaikams/mokykla sodas/seklos',
+  m: 'vaikams/avalyne drabuziai/avalyne drabuziai/rankines drabuziai/virsutiniai elektronika/foto',
+  l: 'vaikams/vezimeliai hobis/instrumentai sodas/irankiai namai/apsvietimas sportas/turizmas',
+  xl: 'namai/baldai namai/technika vaikams/baldai sodas/baldai sportas/treniruokliai transportas/padangos transportas/dviraciai statyba/langai ukis/technika irankiai/dirbtuvei',
+};
+const SIZE_OF = new Map(Object.entries(SIZES).flatMap(([size, list]) => list.split(' ').map(k => [k, size])));
+export const parcelFor = (category, sub) => SIZE_OF.get(`${category}/${sub}`) ?? SIZE_OF.get(category) ?? 'm';
 /** „Kita“ pogrupiai pasiūlymuose nerodomi. */
 export const isOther = name => /^Kit(a|i|as|os)\b/.test(name);
 const VEHICLES = ['automobiliai', 'motociklai', 'krovininis'],
   WEAR = ['virsutiniai', 'megztiniai', 'marskiniai', 'sukneles', 'kelnes', 'kostiumai', 'sportiniai', 'apatiniai', 'drabuziai'];
 // type: 'num' – skaičius; options – pasirinkimas; kitaip – laisvas tekstas. subs – kuriuose pogrupiuose rodoma (nenurodyta – visur).
-// quiet – filtruose nerodoma. chips – kai kategorija pogrupių neturi, greitieji filtrai sąrašo viršuje.
+// multi – filtruose galima pasirinkti kelis. quiet – filtruose nerodoma. chips – kai kategorija pogrupių neturi, greitieji filtrai sąrašo viršuje.
 const brand = { k: 'brand', label: 'Gamintojas' },
   shoe = { k: 'shoe', label: 'Batų dydis (EU)', type: 'num', min: 15, max: 52, subs: ['avalyne'] },
   color = {
     k: 'color',
     label: 'Spalva',
+    multi: true,
     options: [
       'Juoda',
       'Balta',
@@ -237,6 +248,7 @@ export const ATTRS = {
     {
       k: 'fuel',
       label: 'Degalai',
+      multi: true,
       options: ['Benzinas', 'Dyzelinas', 'Benzinas ir dujos', 'Hibridas', 'Elektra', 'Kita'],
       subs: ['automobiliai', 'krovininis'],
     },
@@ -250,6 +262,7 @@ export const ATTRS = {
     {
       k: 'storage',
       label: 'Atmintis',
+      multi: true,
       options: ['32 GB', '64 GB', '128 GB', '256 GB', '512 GB', '1 TB'],
       subs: ['telefonai', 'plansetes'],
     },
@@ -261,13 +274,13 @@ export const ATTRS = {
   ],
   drabuziai: [
     { k: 'who', label: 'Kam', options: ['Moterims', 'Vyrams', 'Visiems'] },
-    { k: 'size', label: 'Dydis', options: ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Universalus'], subs: WEAR },
+    { k: 'size', label: 'Dydis', multi: true, options: ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'Universalus'], subs: WEAR },
     shoe,
     color,
     brand,
   ],
   vaikams: [
-    { k: 'age', label: 'Amžius', options: ['0–1 m.', '1–3 m.', '3–6 m.', '6–9 m.', '9–14 m.'] },
+    { k: 'age', label: 'Amžius', multi: true, options: ['0–1 m.', '1–3 m.', '3–6 m.', '6–9 m.', '9–14 m.'] },
     { k: 'height', label: 'Dydis pagal ūgį, cm', type: 'num', min: 40, max: 182, subs: ['drabuziai'] },
     shoe,
     { ...brand, subs: ['drabuziai', 'avalyne', 'zaislai', 'vezimeliai'] },
@@ -288,7 +301,7 @@ export const ATTRS = {
   ],
   nt: [
     { k: 'deal', label: 'Sandoris', options: ['Parduodama', 'Nuomojama'], req: true },
-    { k: 'type', label: 'Tipas', options: ['Butas', 'Namas', 'Sklypas', 'Patalpos', 'Garažas'], req: true, chips: true },
+    { k: 'type', label: 'Tipas', multi: true, options: ['Butas', 'Namas', 'Sklypas', 'Patalpos', 'Garažas'], req: true, chips: true },
     { k: 'area', label: 'Plotas, m²', type: 'num', min: 1, max: 10000000, req: true },
     { k: 'rooms', label: 'Kambariai', type: 'num', min: 1, max: 100 },
     {
@@ -323,6 +336,29 @@ export const ATTRS = {
 /** Papildomi laukai. Nepasirinkus pogrupio lieka tik tie, kurie tinka visai kategorijai. */
 export const attrsFor = (category, sub) =>
   (Object.hasOwn(ATTRS, category) ? ATTRS[category] : []).filter(a => !a.subs || a.subs.includes(sub));
+
+/** Svarbiausios savybės skelbimo kortelei. facts – iš serverio (COLS) gautos reikšmės. */
+export function keyFacts(f) {
+  if (!f) return '';
+  const n = v => String(v).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+  return [
+    f.size && `Dydis ${f.size}`,
+    f.shoe && `Dydis ${f.shoe}`,
+    f.height && `${f.height} cm`,
+    f.age,
+    f.storage,
+    f.year && `${f.year} m.`,
+    f.km !== undefined && `${n(f.km)} km`,
+    f.rim && `Skersmuo ${f.rim}″`,
+    f.area && `${n(f.area)} m²`,
+    f.rooms && `${f.rooms} kamb.`,
+    f.brand,
+  ]
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(', ');
+}
+export const FACTS = ['size', 'shoe', 'height', 'age', 'storage', 'year', 'km', 'rim', 'area', 'rooms', 'brand'];
 
 // Žodžių pradžios be diakritikų → kategorija ir pogrupis. Tikrinama iš eilės, todėl tikslesni žodžiai yra aukščiau.
 const WORDS = `

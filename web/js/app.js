@@ -26,6 +26,17 @@ document.addEventListener('input', e => {
   }
 });
 
+let brandsOf = '';
+document.addEventListener('focusin', async e => {
+  const c = 'brands' in e.target.dataset && e.target.form?.category?.value;
+  if (!c || c === brandsOf) return;
+  brandsOf = c;
+  const d = await api('GET', '/brands?category=' + c).catch(() => (brandsOf = ''));
+  if (!d || brandsOf !== c) return;
+  const list =
+    document.getElementById('brands') ?? document.body.appendChild(Object.assign(document.createElement('datalist'), { id: 'brands' }));
+  list.replaceChildren(...d.items.map(x => Object.assign(document.createElement('option'), { value: x })));
+});
 document.addEventListener('focusout', e => {
   if (e.target.hasAttribute?.('data-suggest')) closeSuggest(e.target);
 });
@@ -58,6 +69,10 @@ document.addEventListener('click', async e => {
   }
 });
 
+// Paspaudus šalia, kelių pasirinkimų sąrašas užsidaro.
+document.addEventListener('pointerdown', e => {
+  for (const d of document.querySelectorAll('.multi[open]')) if (!d.contains(e.target)) d.open = false;
+});
 document.addEventListener('submit', async e => {
   const el = e.target,
     name = el.dataset.form;
@@ -81,6 +96,13 @@ document.addEventListener('submit', async e => {
 
 document.addEventListener('change', async e => {
   const t = e.target;
+  if ('many' in t.dataset) {
+    const box = t.closest('.multi'),
+      on = [...box.querySelectorAll('[data-many]:checked')].map(x => x.value);
+    box.querySelector('[type=hidden]').value = on.join('|');
+    box.querySelector('b').textContent = on.join(', ') || 'Visi';
+  }
+  if (t.id === 'f-parcel') t.form.dataset.parcel = 'own';
   if (t.dataset.toggle === 'company') {
     document.getElementById('company').hidden = t.value !== 'company';
     document.getElementById('biz').hidden = t.value === 'private';
