@@ -1,5 +1,6 @@
 // Sudeda svetainę ir netikrą serverį į vieną failą: dist/index.html
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 const rd = (p, enc = 'utf8') => readFile(new URL('../' + p, import.meta.url), enc);
@@ -8,7 +9,13 @@ for (const f of ['latin', 'latin-ext']) {
   const n = `onest-${f}-wght-normal.woff2`;
   css = css.replace(`url(fonts/${n})`, `url(data:font/woff2;base64,${await rd('web/fonts/' + n, 'base64')})`);
 }
+// DEMO_PHOTOS – aplankas su savo prekėmis demonstracijai: skelbimai.json ir nuotraukos. Į saugyklą jų nekeliame.
+const own = process.env.DEMO_PHOTOS,
+  extra = own ? JSON.parse(await readFile(path.join(own, 'skelbimai.json'), 'utf8')) : [];
+for (const l of extra)
+  l.photos = await Promise.all(l.photos.map(async f => 'data:image/jpeg;base64,' + (await readFile(path.join(own, f), 'base64'))));
 const bundle = await build({
+  define: { DEMO_EXTRA: JSON.stringify(extra) },
   entryPoints: [fileURLToPath(new URL('demo-entry.js', import.meta.url))],
   bundle: true,
   write: false,

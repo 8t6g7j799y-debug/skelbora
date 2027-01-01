@@ -2016,3 +2016,18 @@ details[open] > summary {
 .promo .b.alt {
   background: var(--bg);
 }
+
+/* Nuotrauka visada telpa į savo vietą: skelbime rodoma visa, sąraše – užpildo kortelę */
+.pic {
+  position: relative;
+}
+.pic img {
+  position: absolute;
+  inset: 0;
+}
+.gal .pic img {
+  object-fit: contain;
+}
+.even {
+  align-items: stretch;
+}

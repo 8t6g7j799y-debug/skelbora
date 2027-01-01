@@ -54,6 +54,25 @@ globalThis.SKELBORA_DEMO = (() => {
     expiresAt: ago(-1000),
     createdAt: ago(3 + i * 7),
   }));
+  // Savo prekės su nuotraukomis (žr. DEMO_PHOTOS faile build-demo.js) rodomos pirmos.
+  /* global DEMO_EXTRA */
+  for (const [i, { eur, photos, ...l }] of (typeof DEMO_EXTRA === 'undefined' ? [] : DEMO_EXTRA).entries())
+    listings.push({
+      id: uid(),
+      attrs: {},
+      stock: 1,
+      multi: false,
+      allowOffers: true,
+      ...l,
+      priceCents: Math.round(eur * 100),
+      sellerId: l.seller,
+      status: 'active',
+      images: photos.map(url => ({ id: uid(), url, seen: true })),
+      favs: new Set(),
+      views: 12 + i * 5,
+      expiresAt: ago(-1000),
+      createdAt: ago(1 + i * 0.5),
+    });
   users.find(u => u.id === 'dirbtuve').bundle = { two: 10, more: 15 };
   const orders = [],
     convs = [],

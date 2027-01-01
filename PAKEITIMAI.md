@@ -1,5 +1,10 @@
 # Pakeitimai
 
+## 1.0.0-beta.12 (2027-01-01)
+
+- Pataisyta: skelbimo puslapyje stačios nuotraukos buvo nukerpamos, dabar rodomos visos.
+- Į demonstraciją galima įdėti savo prekes su nuotraukomis (`DEMO_PHOTOS`).
+
 ## 1.0.0-beta.11 (2027-01-01)
 
 - **Nauja išvaizda:** baltas viršus su paieška, kategorijų juosta, didesnės stačios nuotraukos, mažesnės ir plonesnės raidės, mygtukai su kontūru.
