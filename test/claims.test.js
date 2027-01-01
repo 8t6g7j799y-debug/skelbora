@@ -504,7 +504,10 @@ test('pelno ataskaita sutampa su buhalterio išrašu, kad ir kaip baigtųsi užs
       disputeCents: 0,
       parcels: null,
     },
-    diff = async () => (await profit(...month, k)).total - (await accounting(...month)).left,
+    // Testai dalį įvykių perkelia 8 dienas atgal, todėl mėnesio pradžioje jie patenka į praėjusį.
+    before = month[1] === 1 ? [month[0] - 1, 12] : [month[0], month[1] - 1],
+    both = async f => (await f(before)) + (await f(month)),
+    diff = async () => (await both(async m => (await profit(...m, k)).total)) - (await both(async m => (await accounting(...m)).left)),
     act = (c, id, action, x = {}) => c.post(`/orders/${id}/actions`, { action, ...x }),
     bank = async (id, state) => {
       await q('UPDATE payments SET provider_charge=$2 WHERE order_id=$1', [id, 'ch' + id]);

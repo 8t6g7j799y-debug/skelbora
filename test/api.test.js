@@ -387,14 +387,14 @@ test('puslapiai paieškos sistemoms: turinys, 404, apsauga nuo įterpto kodo', a
 test('prekių savybės ir filtrai pagal jas', async () => {
   const s = await user(),
     g = new Client(),
-    car = { category: 'transportas', title: 'Automobilis šeimai' };
+    car = { category: 'transportas', sub: 'automobiliai', title: 'Automobilis šeimai' };
   const id = await list(s, { ...car, attrs: { make: 'Škoda', year: '2015', km: 120000, kita: 'x' } });
   await list(s, car);
   assert.deepEqual((await g.get(`/listings/${id}`)).listing.attrs, { make: 'Škoda', year: 2015, km: 120000 });
-  assert.equal((await g.get('/listings?category=transportas&a_make=skoda&a_year_min=2014&a_km_max=150000')).total, 1);
-  assert.equal((await g.get('/listings?category=transportas&a_year_min=2016')).total, 0);
+  assert.equal((await g.get('/listings?category=transportas&sub=automobiliai&a_make=skoda&a_year_min=2014&a_km_max=150000')).total, 1);
+  assert.equal((await g.get('/listings?category=transportas&sub=automobiliai&a_year_min=2016')).total, 0);
   assert.equal((await s.post('/listings', { ...L, ...car, attrs: { year: 'abc' } })).status, 400);
-  assert.equal((await s.post('/listings', { ...L, category: 'drabuziai', attrs: { size: 'milžiniškas' } })).status, 400);
+  assert.equal((await s.post('/listings', { ...L, category: 'drabuziai', sub: 'kelnes', attrs: { size: 'milžiniškas' } })).status, 400);
   assert.equal((await g.get(`/listings/${id}/similar`)).items.length, 1);
 });
 test('išsaugota paieška praneša tik apie naujus kitų skelbimus', async () => {

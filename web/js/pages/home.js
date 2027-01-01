@@ -43,6 +43,22 @@ function chips(sp) {
     .join('')}</div>`;
 }
 
+/** Greitieji filtrai: pogrupiai, o kai jų nėra – pagrindinė savybė (pvz., butas, namas). */
+function quick(sp) {
+  const c = sp.get('category'),
+    main = attrsFor(c).find(a => a.chips),
+    [key, list] = SUBS[c] ? ['sub', Object.entries(SUBS[c])] : main ? ['a_' + main.k, main.options.map(o => [o, o])] : [];
+  if (!key || sp.get(key)) return '';
+  return list
+    .map(([k, t]) => {
+      const n = new URLSearchParams(sp);
+      n.set(key, k);
+      n.delete('page');
+      return go('paieska?' + n, t, 'chip');
+    })
+    .join('');
+}
+
 export default {
   async ''() {
     const seen = recentIds();
@@ -73,7 +89,7 @@ export default {
           g('category'),
           g('sub'),
         )
-          .filter(a => !['reg', 'chip', 'born', 'expiry', 'amount'].includes(a.k))
+          .filter(a => !a.quiet)
           .map(a =>
             a.type === 'num'
               ? field(a.label + ' nuo', `a_${a.k}_min`, g(`a_${a.k}_min`), 'inputmode="numeric"') +
@@ -86,16 +102,7 @@ export default {
             '',
           )}<button class="b">Rodyti</button></form></details><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p><label class="sortbox"><span class="sr">Rikiuoti</span><select name="sort" id="f-sort" form="f-search" data-auto>${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label></div>
         ${
-          SUBS[g('category')] && !g('sub')
-            ? `<nav class="chips subs" aria-label="Pogrupiai">${Object.entries(SUBS[g('category')])
-                .map(([k, t]) => {
-                  const n = new URLSearchParams(sp);
-                  n.set('sub', k);
-                  n.delete('page');
-                  return go('paieska?' + n, t, 'chip');
-                })
-                .join('')}</nav>`
-            : ''
+          quick(sp) ? `<nav class="chips subs" aria-label="Pogrupiai">${quick(sp)}}</nav>` : ''
         }${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? `<div class="row sp">${chips(sp)}${act('save-search', 'Pranešti apie naujus', 'b alt')}</div>` : ''}${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : d.near?.length ? `<p><b>Tiksliai „${esc(g('q'))}“ neradome.</b> Galbūt ieškojote šių:</p><div class="grid">${d.near.map(card).join('')}</div>` : empty('Pagal šiuos filtrus nieko neradome. Pabandykite trumpesnį žodį arba nuimkite dalį filtrų.', go('paieska', 'Išvalyti filtrus', 'b alt'))}
         ${moreBtn(d, '/listings?' + new URLSearchParams([...sp].filter(([k]) => k !== 'page')), card)}<details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>`);
     };

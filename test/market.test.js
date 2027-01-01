@@ -691,7 +691,7 @@ test('patarimas įkeliant: kategorija ir kaina tik kai panašių pakanka', async
   assert.deepEqual(r.price, { low: 2000, mid: 3000, high: 4000, n: 5 }, 'dovanojami kainos nemažina');
   assert.equal((await ask('virtuvės kėdė', '&category=namai')).category, null, 'pasirinktos kategorijos nesiūlome keisti');
   assert.equal((await ask('virtuvės kėdė', '&category=sportas')).price, null);
-  assert.deepEqual(await ask('%%% ___'), { status: 200, category: null, price: null });
+  assert.deepEqual(await ask('%%% ___'), { status: 200, category: null, sub: null, price: null });
   assert.equal((await ask('raketa į mėnulį')).category, null);
   for (let i = 0; i < 6; i++) assert.equal((await sellers[0].post('/listings', hintItem('Porcelianinis arbatinukas', 5000))).status, 201);
   assert.equal((await ask('Porcelianinis arbatinukas')).price, null, 'vieno pardavėjo kaina ne rinkos');

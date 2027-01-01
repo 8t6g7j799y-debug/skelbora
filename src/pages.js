@@ -8,7 +8,7 @@ import { STAGING, company } from './company.js';
 import { features } from './providers/index.js';
 import { how, howSafe } from '../web/js/how.js';
 import { termsHtml } from '../web/js/terms.js';
-import { CATEGORIES, CONDITIONS, attrsFor, isContact } from '../web/js/shared.js';
+import { CATEGORIES, CONDITIONS, SUBS, attrsFor, isContact } from '../web/js/shared.js';
 const r = Router(),
   html = await readFile(new URL('../web/index.html', import.meta.url), 'utf8');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -76,10 +76,10 @@ ${data ? `<script type="application/ld+json">${JSON.stringify(data).replace(/</g
     .type('html')
     .send(html.replace('<!--head-->', () => head).replace('<!--body-->', () => body));
 }
-const latest = async category => {
+const latest = async (category, sub = null) => {
   const { rows } = await q(
-    `SELECT l.id, l.title, l.price_cents AS p, l.city FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.status='active' AND u.status='active' AND ($1::text IS NULL OR l.category=$1) ORDER BY l.created_at DESC LIMIT 24`,
-    [category],
+    `SELECT l.id, l.title, l.price_cents AS p, l.city FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.status='active' AND u.status='active' AND ($1::text IS NULL OR l.category=$1) AND ($2::text IS NULL OR l.sub=$2) ORDER BY l.created_at DESC LIMIT 24`,
+    [category, sub],
   );
   return `<ul>${rows.map(l => `<li><a href="/skelbimas/${l.id}">${esc(l.title)}</a>, ${(l.p / 100).toFixed(2)} €, ${esc(l.city)}</li>`).join('')}</ul>`;
 };
@@ -92,14 +92,22 @@ r.get('/', async (req, res) =>
 );
 r.get('/paieska', async (req, res) => {
   const c = typeof req.query.category === 'string' && Object.hasOwn(CATEGORIES, req.query.category) ? req.query.category : null,
-    name = c ? CATEGORIES[c] : 'Skelbimai';
-  // Indeksuojamos tik kategorijos, o ne begalinės filtrų kombinacijos.
+    subs = (c && SUBS[c]) || {},
+    sub = typeof req.query.sub === 'string' && Object.hasOwn(subs, req.query.sub) ? req.query.sub : null,
+    name = sub ? subs[sub] : c ? CATEGORIES[c] : 'Skelbimai';
+  // Indeksuojamos tik kategorijos ir pogrupiai, o ne begalinės filtrų kombinacijos.
   send(res, {
     title: `${name} – SKELBORA`,
     desc: `${name}: skelbimai visoje Lietuvoje.`,
-    path: 'paieska' + (c ? '?category=' + c : ''),
-    index: Object.keys(req.query).every(k => k === 'category'),
-    body: `<h1>${name}</h1>${await latest(c)}`,
+    path: 'paieska' + (c ? '?category=' + c + (sub ? '&sub=' + sub : '') : ''),
+    index: Object.keys(req.query).every(k => k === 'category' || (k === 'sub' && sub)),
+    body: `<h1>${name}</h1>${
+      c && !sub
+        ? `<ul>${Object.entries(subs)
+            .map(([k, t]) => `<li><a href="/paieska?category=${c}&amp;sub=${k}">${t}</a></li>`)
+            .join('')}</ul>`
+        : ''
+    }${await latest(c, sub)}`,
   });
 });
 r.get('/skelbimas/:id', async (req, res) => {
@@ -237,7 +245,10 @@ r.get('/sitemap.xml', async (req, res) => {
     'kontaktai',
     'taisykles',
     ...shops.map(s => 'parduotuve/' + s.slug),
-    ...Object.keys(CATEGORIES).map(c => 'paieska?category=' + c),
+    ...Object.keys(CATEGORIES).flatMap(c => [
+      'paieska?category=' + c,
+      ...Object.keys(SUBS[c] ?? {}).map(s => `paieska?category=${c}&amp;sub=${s}`),
+    ]),
   ]
     .map(p => `<url><loc>${origin()}/${p}</loc></url>`)
     .concat(rows.map(l => `<url><loc>${origin()}/skelbimas/${l.id}</loc><lastmod>${l.t.toISOString()}</lastmod></url>`));

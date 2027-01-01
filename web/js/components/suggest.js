@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { esc } from '../format.js';
 import { nav } from '../router.js';
-import { CATEGORIES, SUBS, fold } from '../shared.js';
+import { CATEGORIES, SUBS, fold, isOther } from '../shared.js';
 
 let wait,
   turn = 0;
@@ -16,15 +16,19 @@ export function closeSuggest(input) {
 }
 const categories = q =>
   [
-    ...Object.entries(CATEGORIES).map(([k, t]) => [t, `paieska?category=${k}`]),
-    ...Object.entries(SUBS).flatMap(([c, subs]) => Object.entries(subs).map(([s, t]) => [t, `paieska?category=${c}&sub=${s}`])),
+    ...Object.entries(CATEGORIES).map(([k, t]) => [t, `paieska?category=${k}`, 'Kategorija']),
+    ...Object.entries(SUBS).flatMap(([c, subs]) =>
+      Object.entries(subs)
+        .filter(([, t]) => !isOther(t))
+        .map(([s, t]) => [t, `paieska?category=${c}&sub=${s}`, CATEGORIES[c]]),
+    ),
   ]
     .filter(([t]) =>
       fold(t)
         .split(/\s+/)
         .some(w => w.startsWith(q)),
     )
-    .slice(0, 3);
+    .slice(0, 4);
 
 export function suggest(input) {
   clearTimeout(wait);
@@ -35,7 +39,7 @@ export function suggest(input) {
     const { items } = await api('GET', '/suggest?q=' + encodeURIComponent(input.value.trim())).catch(() => ({ items: [] }));
     if (my !== turn || !input.isConnected) return;
     const rows = [
-      ...categories(q).map(([t, to]) => [esc(t), to, 'Kategorija']),
+      ...categories(q).map(([t, to, tag]) => [esc(t), to, tag]),
       ...items.map(t => [esc(t), 'paieska?q=' + encodeURIComponent(t), '']),
     ];
     boxOf(input)?.remove();

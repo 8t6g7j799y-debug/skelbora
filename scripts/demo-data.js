@@ -48,7 +48,7 @@ export const LISTINGS = [
     'Kaunas',
     ['pickup'],
     'Tvarkingas miesto dviratis su bagažine ir priekine lempa. Pavasarį pakeista grandinė ir stabdžių kaladėlės. Rėmas tinka 170–185 cm ūgiui. Ant sparno yra nedidelis įbrėžimas.',
-    { year: 2019 },
+    { rim: 28 },
     { sub: 'dviraciai' },
   ),
   L(
@@ -97,6 +97,7 @@ export const LISTINGS = [
     ['locker', 'courier'],
     'Veikia be priekaištų, ekranas be įskilimų. Baterijos būklė 88 %. Atkurti gamykliniai nustatymai, paskyros atjungtos.',
     { storage: '128 GB' },
+    { sub: 'telefonai' },
   ),
   L(
     'jonas',
@@ -107,6 +108,8 @@ export const LISTINGS = [
     'Kaunas',
     ['pickup', 'courier'],
     'Pilno dydžio akustinė gitara, neseniai pakeistos stygos. Tinka pradedančiajam. Pridedu minkštą dėklą ir derintuvą.',
+    {},
+    { sub: 'instrumentai' },
   ),
   L(
     'dirbtuve',
@@ -117,6 +120,8 @@ export const LISTINGS = [
     'Klaipėda',
     ['pickup', 'locker'],
     '18 V suktuvas su dviem baterijomis ir lagaminu. Naudotas dirbtuvėse, korpusas apibraižytas, bet veikia stipriai.',
+    {},
+    { sub: 'elektriniai' },
   ),
   L(
     'jonas',
@@ -128,7 +133,7 @@ export const LISTINGS = [
     ['pickup', 'locker'],
     'Šilta striukė su gobtuvu, vilkėta vieną sezoną. Neperšlampa, visi užtrauktukai veikia. Išvalyta.',
     { size: 'L', who: 'Vyrams' },
-    { sub: 'drabuziai' },
+    { sub: 'virsutiniai' },
   ),
   L(
     'dirbtuve',
@@ -151,6 +156,8 @@ export const LISTINGS = [
     'Kaunas',
     ['pickup'],
     'Du svarmenys su keičiamais diskais, bendras svoris 40 kg. Tik atsiėmimas, nes sunkūs.',
+    {},
+    { sub: 'treniruokliai' },
   ),
   L(
     'jonas',
@@ -162,6 +169,7 @@ export const LISTINGS = [
     ['pickup', 'locker'],
     'Dvylika knygų kietais viršeliais. Kelių viršelių kampai apsitrynę, puslapiai švarūs, be užrašų.',
     { lang: 'Lietuvių' },
+    { sub: 'grozine' },
   ),
   L(
     'dirbtuve',
@@ -197,7 +205,7 @@ export const LISTINGS = [
     ['pickup', 'locker', 'courier'],
     'Šių metų liepų medus iš mūsų bityno. Stiklainis 700 g. Perkant kelis, supakuojame kartu.',
     { amount: '700 g', expiry: '2028-07' },
-    { sub: 'kitas', stock: 40 },
+    { sub: 'medus', stock: 40 },
   ),
   L(
     'ukis',
@@ -220,6 +228,8 @@ export const LISTINGS = [
     'Klaipėda',
     ['contact'],
     'Restauruojame kėdes, stalus ir komodas. Atsiųskite nuotrauką, įvertinsime nemokamai.',
+    {},
+    { sub: 'statyba' },
   ),
   L(
     'dirbtuve',
@@ -231,6 +241,7 @@ export const LISTINGS = [
     ['contact'],
     'Darbas mažoje baldų dirbtuvėje. Reikalinga patirtis su masyvo mediena, išmokysime dirbti su mūsų staklėmis.',
     { period: 'mėn.', work: 'Visa darbo diena' },
+    { sub: 'gamyba' },
   ),
   L(
     'jonas',

@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-beta.7 (2027-01-01)
+
+- **Kategorijos ir pogrupiai peržiūrėti.** Pogrupius dabar turi visos kategorijos, išskyrus būstą (ten renkamasi tipas) ir „Kita“. Senos nuorodos ir skelbimai tinka toliau. Visas medis yra `web/js/categories.js`.
+- **Laukai pagal pogrupį.** Batams rodomas batų dydis, automobiliams – degalai ir pavarų dėžė, padangoms – skersmuo ir sezonas. Dviračiui ridos nebeklausiama.
+- **Kategorija parenkama iš pavadinimo** ir tada, kai panašių skelbimų svetainėje dar nėra.
+- Paieškos sistemos mato ir pogrupių puslapius.
+- Pataisyta: pakeitus pogrupį, kainos patarimas nebesugenda.
+
 ## 1.0.0-beta.6 (2026-12-30)
 
 - **Įspėjimas dėl siuntimo kainos.** Administratorius mato, kurių dydžių siuntimas pirkėjui kainuoja mažiau, nei sumokama kurjeriui.

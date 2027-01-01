@@ -94,3 +94,50 @@ test('pirkėjo apsaugos mokestis', () => {
   const f = { percent: 5, cents: 70 };
   assert.deepEqual([protectionFor(2000, f), protectionFor(0, f), protectionFor(2000, null), protectionFor(999, f)], [170, 0, 0, 120]);
 });
+
+test('kategorijų medis: pavadinimai nesikartoja, laukai rodo tik į esamus pogrupius', async () => {
+  const { CATEGORIES, SUBS, ATTRS, attrsFor } = await import('../web/js/shared.js');
+  for (const [c, subs] of Object.entries(SUBS)) {
+    assert.ok(CATEGORIES[c], c);
+    assert.equal(new Set(Object.values(subs)).size, Object.keys(subs).length, c);
+  }
+  const bare = Object.keys(CATEGORIES).filter(c => !SUBS[c]);
+  assert.deepEqual(bare, ['nt', 'kita'], 'visos kitos kategorijos turi pogrupius');
+  for (const [c, list] of Object.entries(ATTRS)) {
+    assert.ok(CATEGORIES[c], c);
+    for (const a of list) for (const s of a.subs ?? []) assert.ok(SUBS[c]?.[s], `${c}/${s}`);
+    for (const s of ['', ...Object.keys(SUBS[c] ?? {})]) {
+      const keys = attrsFor(c, s).map(a => a.k);
+      assert.equal(new Set(keys).size, keys.length, `${c}/${s}`);
+    }
+  }
+  const has = (c, s) => attrsFor(c, s).map(a => a.k);
+  assert.ok(has('drabuziai', 'avalyne').includes('shoe') && !has('drabuziai', 'avalyne').includes('size'));
+  assert.ok(!has('transportas', 'dviraciai').includes('km') && has('transportas', 'automobiliai').includes('fuel'));
+});
+test('kategorija atspėjama iš pavadinimo', async () => {
+  const { SUBS, CATEGORIES, guess, fold } = await import('../web/js/shared.js');
+  for (const [title, want] of Object.entries({
+    'Žieminė striukė, L dydis': 'drabuziai/virsutiniai',
+    'Vaikiška striukė 116': 'vaikams/drabuziai',
+    'Vaikiškas dviratis 16"': 'transportas/dviraciai',
+    'Vaikiški batai': 'vaikams/avalyne',
+    'iPhone 13 128 GB': 'telefonai/telefonai',
+    'iPhone dėklas': 'telefonai/priedai',
+    'Stalo žaidimas „Alias“': 'hobis/zaidimai',
+    'Ąžuolinis rašomasis stalas': 'namai/baldai',
+    'Akustinė gitara su dėklu': 'hobis/instrumentai',
+    'Liepų medus, 700 g': 'maistas/medus',
+    'Aviečių uogienė': 'maistas/konservai',
+    'Žieminės padangos R16': 'transportas/padangos',
+    'Dviejų kambarių butas Žaliakalnyje': 'nt/',
+    'Bulvės, 25 kg': 'maistas/darzoves',
+    'Autokėdutė 9–18 kg': 'vaikams/vezimeliai',
+    'Rankinis grąžtas': '-',
+    'Įvairūs daiktai': '-',
+  })) {
+    const g = guess(fold(title));
+    assert.equal(g ? `${g.category}/${g.sub}` : '-', want, title);
+    if (g) assert.ok(CATEGORIES[g.category] && (!g.sub || SUBS[g.category][g.sub]), title);
+  }
+});

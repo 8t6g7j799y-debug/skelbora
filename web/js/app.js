@@ -86,11 +86,15 @@ document.addEventListener('change', async e => {
     document.getElementById('biz').hidden = t.value === 'private';
   }
   if (['f-category', 'f-sub', 'f-attr_species', 'f-attr_type'].includes(t.id) && t.form?.dataset.form === 'listing') {
+    const form = t.form; // perpiešus laukus t gali nebebūti formoje
     const st = formState(t.form);
     state.view.delivery = st.delivery;
     document.getElementById('dyn').innerHTML = dynFields({ ...st, ...(t.id === 'f-category' && { sub: '', attrs: {} }) });
     document.getElementById(t.id)?.focus();
-    if (['f-category', 'f-sub'].includes(t.id)) hint(t.form, true);
+    if (['f-category', 'f-sub'].includes(t.id)) {
+      delete form.dataset.auto;
+      hint(form, true);
+    }
   }
   if (['f-category', 'f-sub'].includes(t.id) && t.closest('.filters')) {
     if (t.id === 'f-category')

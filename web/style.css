@@ -1803,3 +1803,8 @@ summary {
 details[open] > summary {
   margin-bottom: 12px;
 }
+@media (min-width: 761px) {
+  .chips.subs {
+    flex-wrap: wrap;
+  }
+}
