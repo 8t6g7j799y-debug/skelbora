@@ -5,7 +5,7 @@ import { recentIds } from '../components/recent.js';
 import { esc, opts } from '../format.js';
 import { CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../shared.js';
 import { DEMO, state } from '../state.js';
-import { brandList, act, card, empty, field, go, moreBtn, page, searchBox, shell } from '../ui.js';
+import { brandList, act, card, empty, field, go, moreBtn, page, shell } from '../ui.js';
 
 /** Įjungti filtrai: paspaudus filtras nuimamas. */
 function chips(sp) {
@@ -66,8 +66,15 @@ function quick(sp) {
 
 /** Kol skelbimų mažai, pradžia kviečia dalyvauti, o ne rodo tuščią lentyną. */
 const FEW = 24;
-const opening = n =>
-  `<section class="buy start stack"><h2>${n ? 'SKELBORA ką tik atsidarė' : 'SKELBORA atsidaro. Būkite pirmi'}</h2><p>Kol skelbimų dar nedaug, jūsiškis bus matomas pirmame puslapyje.</p><ul><li>Skelbti nemokama, o jūs gaunate visą savo kainą.</li><li>Skelbimui reikia nuotraukos, pavadinimo ir kainos.</li><li>Neradote, ko ieškote? Pranešime, kai atsiras.</li></ul><div class="row">${go('ikelti', 'Įdėti skelbimą', 'b')}${go('kaip-veikia', 'Kaip tai veikia', 'b alt')}</div></section>`;
+const PROMO = [
+  ['Parduokite, kas nebereikalinga', 'Skelbimą įdėti nieko nekainuoja, o pardavėjas gauna visą savo kainą.'],
+  ['SKELBORA ką tik atsidarė', 'Skelbimų dar nedaug, todėl jūsiškis bus matomas pirmame puslapyje. Skelbti nemokama.'],
+  ['SKELBORA atsidaro. Būkite pirmi', 'Įdėkite pirmą skelbimą: reikia tik nuotraukos, pavadinimo ir kainos. Skelbti nemokama.'],
+];
+const promo = n => {
+  const [t, p] = PROMO[DEMO || n >= FEW ? 0 : n ? 1 : 2];
+  return `<section class="promo"><div class="stack"><h1>${t}</h1><p>${p}${state.feat?.fee ? ' Pinigai jį pasiekia tik pirkėjui gavus prekę.' : ''}</p><div class="row">${go('ikelti', 'Įdėti skelbimą', 'b')}${go('kaip-veikia', 'Kaip tai veikia', 'b alt')}</div></div><div class="pics" aria-hidden="true">${['drabuziai', 'namai', 'telefonai'].map(art).join('')}</div></section>`;
+};
 /** Ko laukia pirkėjai. Paspaudus atsidaro naujas skelbimas su parinkta kategorija. */
 const wanted = list =>
   list.length
@@ -110,11 +117,12 @@ export default {
     past.items.sort((a, b) => seen.indexOf(a.id) - seen.indexOf(b.id));
     return () =>
       shell(
-        `<section class="hero"><div class="w"><h1>Pirkite ir parduokite Lietuvoje</h1><form class="find" data-form="search" role="search">${searchBox('', 'aria-label="Ko ieškote?"')}<button class="b">Ieškoti</button></form></div></section>
-      <div class="w stack" style="gap:28px"><nav class="cats" aria-label="Kategorijos">${Object.entries(CATEGORIES)
-        .map(([k, v], i) => go('paieska?category=' + k, art(k) + v, i > 10 ? 'far' : ''))
-        .join('')}${act('all-cats', `${icon('plus')}Visos`, 'morecats')}</nav>
-      ${!DEMO && d.total < FEW ? opening(d.total) : state.me ? '' : `<div class="buy hello"><p><b>${state.feat?.fee ? 'Pinigai pardavėją pasiekia tik jums gavus prekę' : 'Skelbti ir pirkti nemokama'}</b><br>Skelbimą įdėti nieko nekainuoja, o pardavėjas gauna visą savo kainą.</p>${go('kaip-veikia', 'Kaip tai veikia')}</div>`}${past.items.length ? `<div class="stack"><div class="row sp"><h2>Neseniai žiūrėjote</h2>${act('forget', 'Išvalyti', 'b alt')}</div><div class="strip">${past.items.map(card).join('')}</div></div>` : ''}${mine.items.length ? `<div class="stack"><div><h2>Jums</h2><p class="mute small">Pagal įsimintus skelbimus ir sekamas parduotuves</p></div><div class="grid">${mine.items.map(card).join('')}</div></div>` : ''}${d.items.length ? `<div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div><div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : ''}${wanted(want.items)}</div>`,
+        `<div class="w stack" style="gap:28px">${!state.me || (!DEMO && d.total < FEW) ? promo(d.total) : '<h1 class="sr">Skelbimai</h1>'}<nav class="cats" aria-label="Kategorijų ikonos">${Object.entries(
+          CATEGORIES,
+        )
+          .map(([k, v]) => go('paieska?category=' + k, icon(k) + v))
+          .join('')}${act('all-cats', `${icon('kita')}Visos`, 'morecats')}</nav>
+      ${past.items.length ? `<div class="stack"><div class="row sp"><h2>Neseniai žiūrėjote</h2>${act('forget', 'Išvalyti', 'b alt')}</div><div class="strip">${past.items.map(card).join('')}</div></div>` : ''}${mine.items.length ? `<div class="stack"><div><h2>Jums</h2><p class="mute small">Pagal įsimintus skelbimus ir sekamas parduotuves</p></div><div class="grid">${mine.items.map(card).join('')}</div></div>` : ''}${d.items.length ? `<div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div><div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : ''}${wanted(want.items)}</div>`,
         'home',
       );
   },
@@ -123,7 +131,7 @@ export default {
       g = k => sp.get(k) ?? '';
     return () => {
       state.view = { sp };
-      page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><div class="bar"><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary class="b alt">Filtrai</summary><form class="filters" id="f-search" data-form="search"><label>Paieška${searchBox(g('q'), 'id="f-q"')}</label>
+      page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><div class="bar"><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary class="b alt">Filtrai</summary><form class="filters" id="f-search" data-form="search"><input type="hidden" name="q" id="f-q" value="${esc(g('q'))}">
         <label>Kategorija<select name="category" id="f-category">${opts(CATEGORIES, g('category'), 'Visos')}</select></label>${SUBS[g('category')] ? `<label>Pogrupis<select name="sub" id="f-sub">${opts(SUBS[g('category')], g('sub'), 'Visi')}</select></label>` : ''}<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, g('condition'), 'Visos')}</select></label>${field('Miestas', 'city', g('city'), 'maxlength="60"')}
         <label>Pristatymas<select name="delivery" id="f-delivery">${opts(DELIVERY, g('delivery'), 'Visi')}</select></label>${field('Kaina nuo, €', 'min', g('min'), 'inputmode="decimal"')}${field('Kaina iki, €', 'max', g('max'), 'inputmode="decimal"')}${attrsFor(
           g('category'),

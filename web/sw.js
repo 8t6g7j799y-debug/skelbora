@@ -1,6 +1,6 @@
 // Fone veikianti dalis: pranešimai telefone ir puslapis, kai nėra interneto. Duomenų ir puslapių ji nesaugo.
 const OFFLINE = `<!doctype html><html lang="lt"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nėra ryšio – SKELBORA</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;background:#0b2550;color:#fff;font:18px/1.5 system-ui,sans-serif;text-align:center}h1{margin:0}a{justify-self:center;padding:14px 22px;border-radius:12px;background:#ff6a13;color:#0b1a38;font-weight:700;text-decoration:none}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;background:#fff;color:#1c2230;font:18px/1.5 system-ui,sans-serif;text-align:center}h1{margin:0}a{justify-self:center;padding:14px 22px;border-radius:6px;background:#143f86;color:#fff;font-weight:500;text-decoration:none}</style>
 <h1>Nėra interneto ryšio</h1><p>Patikrinkite ryšį ir bandykite dar kartą.</p><a href="">Bandyti dar kartą</a></html>`;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));

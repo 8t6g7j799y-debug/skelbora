@@ -1,5 +1,12 @@
 # Pakeitimai
 
+## 1.0.0-beta.11 (2027-01-01)
+
+- **Nauja išvaizda:** baltas viršus su paieška, kategorijų juosta, didesnės stačios nuotraukos, mažesnės ir plonesnės raidės, mygtukai su kontūru.
+- **Naujos linijinės ikonos** visoms 22 kategorijoms, meniu ir apatinei juostai.
+- Telefono apačioje: Pradžia, Ieškoti, Parduoti, Žinutės, Paskyra. Užsakymai rodomi paskyroje.
+- Kortelėje: pavadinimas, savybės, būklė ir miestas, kaina, kaina su apsauga.
+
 ## 1.0.0-beta.10 (2027-01-01)
 
 - **Pirmoji diena be skelbimų:** pradžia kviečia dalyvauti, o tuščia kategorija siūlo pranešti, kai atsiras skelbimų, arba įdėti savo.

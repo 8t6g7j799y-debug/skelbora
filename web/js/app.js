@@ -71,7 +71,7 @@ document.addEventListener('click', async e => {
 
 // Paspaudus šalia, kelių pasirinkimų sąrašas užsidaro.
 document.addEventListener('pointerdown', e => {
-  for (const d of document.querySelectorAll('.multi[open]')) if (!d.contains(e.target)) d.open = false;
+  for (const d of document.querySelectorAll('.multi[open], .allcats[open]')) if (!d.contains(e.target)) d.open = false;
 });
 document.addEventListener('submit', async e => {
   const el = e.target,

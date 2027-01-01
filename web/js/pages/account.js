@@ -1,10 +1,30 @@
 // Paskyra, sauga, pranešimai, įsiminti skelbimai ir paieškos.
+import { icon } from '../art.js';
 import { api } from '../api.js';
 import { canInstall, installed, isIos, pushState } from '../components/device.js';
 import { profileFields } from '../components/profile-form.js';
 import { day, esc, when } from '../format.js';
 import { DEMO, H, state } from '../state.js';
 import { act, card, empty, field, go, moreBtn, page } from '../ui.js';
+
+/** Meniu eilučių ikonos. */
+const ICONS = {
+  admin: 'shield',
+  uzsakymai: 'box',
+  pasiulymai: 'tag',
+  mano: 'list',
+  balansas: 'wallet',
+  mokesciai: 'doc',
+  statistika: 'chart',
+  'mano-parduotuve': 'shop',
+  megstami: 'heart',
+  paieskos: 'search',
+  duomenys: 'doc',
+  pardavejas: 'user',
+  pranesimai: 'bell',
+  programele: 'telefonai',
+  sauga: 'lock',
+};
 
 export default {
   async megstami() {
@@ -56,7 +76,9 @@ export default {
     const sec = (title, items) =>
       `<section><h2>${title}</h2><nav class="list" aria-label="${title}">${items
         .filter(Boolean)
-        .map(([p, t, n]) => go(p, `<b>${t}</b>${n ? `<span class="dot">${n}</span>` : ''}`, 'li plain'))
+        .map(([p, t, n]) =>
+          go(p, `${icon(ICONS[p.split('/')[0]] ?? 'box')}<b>${t}</b>${n ? `<span class="dot">${n}</span>` : ''}`, 'li plain'),
+        )
         .join('')}</nav></section>`;
     return () =>
       page(
