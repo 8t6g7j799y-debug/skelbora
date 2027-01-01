@@ -1,3 +1,4 @@
+import { growth } from '../demand.js';
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { text, fold } from '../../web/js/shared.js';
@@ -100,6 +101,16 @@ r.get('/admin/overview', async (req, res) => {
     log,
   });
 });
+r.get('/admin/growth', async (_req, res) =>
+  res.json({
+    ...(await growth()),
+    setup: {
+      company: !companyGaps().length,
+      offsite: !!process.env.BACKUP_REMOTE || null,
+      alerts: !!process.env.ALERT_URL || null,
+    },
+  }),
+);
 r.get('/admin/users', async (req, res) => {
   const s = `%${fold(String(req.query.q ?? ''))
     .slice(0, 60)

@@ -508,6 +508,7 @@ globalThis.SKELBORA_DEMO = (() => {
         };
       },
     ],
+    ['GET', /^\/demand$/, () => ({ items: [] })],
     [
       'GET',
       /^\/brands$/,
@@ -1633,6 +1634,26 @@ globalThis.SKELBORA_DEMO = (() => {
           messages: (c?.messages ?? []).map(m => ({ ...m, image: !!m.url, fromBuyer: m.from === o.buyerId })),
         };
       },
+    ],
+    [
+      'GET',
+      /^\/admin\/growth$/,
+      () => ({
+        week: {
+          users: { now: 14, before: 9 },
+          listings: { now: 31, before: 22 },
+          messages: { now: 86, before: 51 },
+          orders: { now: 12, before: 7 },
+        },
+        misses: [
+          { term: 'vaikiska kedute', n: 6 },
+          { term: 'zoliapjove', n: 4 },
+        ],
+        demand: [{ name: 'Dviračiai', people: 4 }],
+        thin: [],
+        total: listings.filter(l => l.status === 'active').length,
+        setup: { company: true, offsite: true, alerts: true },
+      }),
     ],
     [
       'GET',

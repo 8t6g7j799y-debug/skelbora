@@ -12,6 +12,7 @@ export const KEEP_TEXT = {
   photos: ['Parduotų ir pašalintų prekių nuotraukos', 'metus', 365],
   notes: ['Pranešimai svetainėje', 'pusę metų', 180],
   mail: ['Išsiųstų laiškų įrašai', '30 dienų', 30],
+  misses: ['Paieškos žodžiai, pagal kuriuos nieko nerasta (be ryšio su jumis)', '90 dienų', 90],
   unverified: ['Nepatvirtinta paskyra', '30 dienų', 30],
   reports: ['Išnagrinėti pranešimai apie pažeidimus ir atsakyti pagalbos klausimai', '2 metus', 730],
   tax: ['Mokesčių inspekcijai teikiami duomenys, jei pasiekta riba', '10 metų', 3650],

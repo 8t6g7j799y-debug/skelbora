@@ -4,7 +4,7 @@ import { art, icon } from '../art.js';
 import { recentIds } from '../components/recent.js';
 import { esc, opts } from '../format.js';
 import { CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../shared.js';
-import { state } from '../state.js';
+import { DEMO, state } from '../state.js';
 import { brandList, act, card, empty, field, go, moreBtn, page, searchBox, shell } from '../ui.js';
 
 /** Įjungti filtrai: paspaudus filtras nuimamas. */
@@ -64,11 +64,46 @@ function quick(sp) {
     .join('');
 }
 
+/** Kol skelbimų mažai, pradžia kviečia dalyvauti, o ne rodo tuščią lentyną. */
+const FEW = 24;
+const opening = n =>
+  `<section class="buy start stack"><h2>${n ? 'SKELBORA ką tik atsidarė' : 'SKELBORA atsidaro. Būkite pirmi'}</h2><p>Kol skelbimų dar nedaug, jūsiškis bus matomas pirmame puslapyje.</p><ul><li>Skelbti nemokama, o jūs gaunate visą savo kainą.</li><li>Skelbimui reikia nuotraukos, pavadinimo ir kainos.</li><li>Neradote, ko ieškote? Pranešime, kai atsiras.</li></ul><div class="row">${go('ikelti', 'Įdėti skelbimą', 'b')}${go('kaip-veikia', 'Kaip tai veikia', 'b alt')}</div></section>`;
+/** Ko laukia pirkėjai. Paspaudus atsidaro naujas skelbimas su parinkta kategorija. */
+const wanted = list =>
+  list.length
+    ? `<section class="stack"><div><h2>To žmonės laukia</h2><p class="mute small">Turite? Įdėkite skelbimą, ir laukiantiems netrukus pranešime.</p></div><div class="chips">${list
+        .map(x =>
+          go(
+            `ikelti?category=${x.category}${x.sub ? '&sub=' + x.sub : ''}`,
+            `${esc(x.name)} <span class="mute">laukia ${x.people}</span>`,
+            'chip',
+          ),
+        )
+        .join('')}</div></section>`
+    : '';
+/** Tuščia kategorija ir per siauri filtrai yra skirtingi dalykai. */
+const nothing = sp => {
+  const c = sp.get('category'),
+    only = c && [...sp.keys()].every(k => ['category', 'sub', 'sort', 'page'].includes(k)),
+    s = sp.get('sub');
+  return only
+    ? empty(
+        `Čia skelbimų dar nėra.<br>Pranešime, kai atsiras pirmas, arba įdėkite savo.`,
+        `<div class="row mid">${act('save-search', 'Pranešti, kai atsiras')}${go(`ikelti?category=${c}${s ? '&sub=' + s : ''}`, 'Įdėti skelbimą', 'b alt')}</div>`,
+        c,
+      )
+    : empty(
+        'Pagal šiuos filtrus nieko neradome. Pabandykite trumpesnį žodį, nuimkite dalį filtrų arba paprašykite pranešti, kai atsiras.',
+        `<div class="row mid">${sp.size ? act('save-search', 'Pranešti, kai atsiras') : ''}${go('paieska', 'Išvalyti filtrus', 'b alt')}</div>`,
+      );
+};
+
 export default {
   async ''() {
     const seen = recentIds();
-    const [d, mine, past] = await Promise.all([
+    const [d, want, mine, past] = await Promise.all([
       api('GET', '/listings'),
+      api('GET', '/demand').catch(() => ({ items: [] })),
       state.me ? api('GET', '/for-me').catch(() => ({ items: [] })) : { items: [] },
       seen.length ? api('GET', '/listings?ids=' + seen.join(',')).catch(() => ({ items: [] })) : { items: [] },
     ]);
@@ -79,7 +114,7 @@ export default {
       <div class="w stack" style="gap:28px"><nav class="cats" aria-label="Kategorijos">${Object.entries(CATEGORIES)
         .map(([k, v], i) => go('paieska?category=' + k, art(k) + v, i > 10 ? 'far' : ''))
         .join('')}${act('all-cats', `${icon('plus')}Visos`, 'morecats')}</nav>
-      ${state.me ? '' : `<div class="buy hello"><p><b>${state.feat?.fee ? 'Pinigai pardavėją pasiekia tik jums gavus prekę' : 'Skelbti ir pirkti nemokama'}</b><br>Skelbimą įdėti nieko nekainuoja, o pardavėjas gauna visą savo kainą.</p>${go('kaip-veikia', 'Kaip tai veikia')}</div>`}${past.items.length ? `<div class="stack"><div class="row sp"><h2>Neseniai žiūrėjote</h2>${act('forget', 'Išvalyti', 'b alt')}</div><div class="strip">${past.items.map(card).join('')}</div></div>` : ''}${mine.items.length ? `<div class="stack"><div><h2>Jums</h2><p class="mute small">Pagal įsimintus skelbimus ir sekamas parduotuves</p></div><div class="grid">${mine.items.map(card).join('')}</div></div>` : ''}<div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div>${d.items.length ? `<div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : empty('Skelbimų dar nėra. Įdėkite pirmąjį.', go('ikelti', 'Įdėti skelbimą', 'b'), 'namai')}</div>`,
+      ${!DEMO && d.total < FEW ? opening(d.total) : state.me ? '' : `<div class="buy hello"><p><b>${state.feat?.fee ? 'Pinigai pardavėją pasiekia tik jums gavus prekę' : 'Skelbti ir pirkti nemokama'}</b><br>Skelbimą įdėti nieko nekainuoja, o pardavėjas gauna visą savo kainą.</p>${go('kaip-veikia', 'Kaip tai veikia')}</div>`}${past.items.length ? `<div class="stack"><div class="row sp"><h2>Neseniai žiūrėjote</h2>${act('forget', 'Išvalyti', 'b alt')}</div><div class="strip">${past.items.map(card).join('')}</div></div>` : ''}${mine.items.length ? `<div class="stack"><div><h2>Jums</h2><p class="mute small">Pagal įsimintus skelbimus ir sekamas parduotuves</p></div><div class="grid">${mine.items.map(card).join('')}</div></div>` : ''}${d.items.length ? `<div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div><div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : ''}${wanted(want.items)}</div>`,
         'home',
       );
   },
@@ -109,8 +144,8 @@ export default {
             '',
           )}<button class="b">Rodyti</button></form></details><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p><label class="sortbox"><span class="sr">Rikiuoti</span><select name="sort" id="f-sort" form="f-search" data-auto>${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label></div>
         ${
-          quick(sp) ? `<nav class="chips subs" aria-label="Pogrupiai">${quick(sp)}}</nav>` : ''
-        }${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? `<div class="row sp">${chips(sp)}${act('save-search', 'Pranešti apie naujus', 'b alt')}</div>` : ''}${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : d.near?.length ? `<p><b>Tiksliai „${esc(g('q'))}“ neradome.</b> Galbūt ieškojote šių:</p><div class="grid">${d.near.map(card).join('')}</div>` : empty('Pagal šiuos filtrus nieko neradome. Pabandykite trumpesnį žodį arba nuimkite dalį filtrų.', go('paieska', 'Išvalyti filtrus', 'b alt'))}
+          quick(sp) ? `<nav class="chips subs" aria-label="Pogrupiai">${quick(sp)}</nav>` : ''
+        }${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? `<div class="row sp">${chips(sp)}${d.items.length || d.near?.length ? act('save-search', 'Pranešti apie naujus', 'b alt') : ''}</div>` : ''}${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : d.near?.length ? `<p><b>Tiksliai „${esc(g('q'))}“ neradome.</b> Galbūt ieškojote šių:</p><div class="grid">${d.near.map(card).join('')}</div>` : nothing(sp)}
         ${moreBtn(d, '/listings?' + new URLSearchParams([...sp].filter(([k]) => k !== 'page')), card)}<details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>`);
     };
   },

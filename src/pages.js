@@ -68,7 +68,7 @@ function send(
 ) {
   const url = `${origin()}/${path}`;
   const head = `<title>${esc(title)}</title>\n<meta name="description" content="${esc(desc)}">\n${index ? `<link rel="canonical" href="${esc(url)}">` : '<meta name="robots" content="noindex">'}
-<meta property="og:site_name" content="SKELBORA"><meta property="og:locale" content="lt_LT"><meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(url)}">${image ? `<meta property="og:image" content="${esc(origin() + image)}">` : ''}
+<meta property="og:site_name" content="SKELBORA"><meta property="og:locale" content="lt_LT"><meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(origin() + (image || '/share.png'))}">${image ? '' : '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'}<meta name="twitter:card" content="summary_large_image">
 ${data ? `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>` : ''}`;
   res
     .status(status)

@@ -303,3 +303,38 @@ test('be mokėjimų taisyklės nežada pinigų laikymo, kurjerio ir „Stripe“
   for (const x of ['Stripe', 'Kurjeris gauna', 'pirkėjo apsaugą:']) assert.ok(!off.includes(x) && on.includes(x), x);
   assert.ok(off.includes('DAC7') && !/undefined|false/.test(off + on));
 });
+
+test('paklausa: rodoma tik nuo 3 žmonių, nerasti žodžiai kaupiami be asmens duomenų', async () => {
+  const { demand, growth } = await import('../src/demand.js'),
+    { cleanOld } = await import('../src/retention.js');
+  const people = [await user(), await user(), await user()];
+  for (const [i, p] of people.entries()) {
+    assert.equal((await demand(true)).length, 0, 'mažiau nei 3 žmonių neturi matytis');
+    await p.raw('POST', '/searches', { query: 'category=vaikams' + (i ? '&city=Kaunas' : '') });
+  }
+  assert.deepEqual(
+    (await demand(true)).map(x => [x.category, x.sub, x.people]),
+    [['vaikams', '', 3]],
+  );
+  const find = s => fetch(`${base}/listings?${new URLSearchParams(s)}`).then(r => r.status);
+  for (const s of [
+    { q: 'Nerandama  Žoliapjovė' },
+    { q: 'nerandama zoliapjove' },
+    { q: 'as@pastas.lt' },
+    { q: '+370 612 34567' },
+    { q: 'kedute xyz', city: 'Kaunas' },
+    { q: 'ab' },
+  ])
+    assert.equal(await find(s), 200);
+  assert.deepEqual((await q('SELECT term, n FROM search_misses')).rows, [{ term: 'nerandama zoliapjove', n: 2 }]);
+  const g = await growth();
+  assert.equal(g.misses[0].n, 2);
+  assert.ok(g.week.users.now >= 3);
+  await q('UPDATE search_misses SET day=current_date - 91');
+  await cleanOld();
+  assert.equal((await q('SELECT 1 FROM search_misses')).rowCount, 0);
+  assert.equal((await fetch(base + '/admin/growth')).status, 403);
+  assert.equal((await people[0].raw('GET', '/admin/growth')).status, 403);
+  const admin = await user({ role: 'admin' });
+  assert.ok([200, 403].includes((await admin.raw('GET', '/admin/growth')).status));
+});

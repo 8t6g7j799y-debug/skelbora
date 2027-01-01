@@ -6,7 +6,7 @@ import { art, icon } from '../art.js';
 import { drawPics, listingForm } from '../components/listing-form.js';
 import { remember } from '../components/recent.js';
 import { ago, day, esc, eur, priceOf, stars, when } from '../format.js';
-import { CONDITIONS, DELIVERY, LISTING_STATUS, SELLER_TYPES, SUBS, attrsFor, isContact } from '../shared.js';
+import { CATEGORIES, CONDITIONS, DELIVERY, LISTING_STATUS, SELLER_TYPES, SUBS, attrsFor, isContact } from '../shared.js';
 import { DEMO, state } from '../state.js';
 import { act, card, favLabel, go, page, safePrice, toast, bundleText } from '../ui.js';
 
@@ -56,7 +56,7 @@ export default {
         <div class="buy stack"><div class="row sp"><span class="big">${priceOf(l)}</span>${l.status !== 'active' ? `<span class="tag hot">${LISTING_STATUS[l.status]}</span>` : ''}</div>${safePrice(l) && !l.own ? `<p class="small"><b>${eur(safePrice(l))}</b> su pirkėjo apsauga, be siuntimo</p>` : ''}${l.lowestBefore ? `<p><span class="tag ok">Kaina sumažinta</span> <span class="small">Mažiausia kaina per 30 dienų iki sumažinimo: ${eur(l.lowestBefore)}</span></p>` : ''}
         ${bundleText(l.bundle) && !l.own && !contact && others.length ? `<p><span class="tag ok wrap">${bundleText(l.bundle)}</span> <span class="small">Dėkite jo prekes į krepšelį.</span></p>` : ''}${
           l.own
-            ? `${l.status === 'removed' && l.removalReason ? `<p><b>Skelbimą pašalino administracija.</b> Motyvas: ${esc(l.removalReason)}</p>${l.appeal ? `<p>${l.appeal.status === 'open' ? 'Apeliacija pateikta, laukiama sprendimo.' : `Apeliacija atmesta. Motyvas: ${esc(l.appeal.resolution)}`}</p>` : act('appeal', 'Pateikti apeliaciją')}` : `${['active', 'hidden'].includes(l.status) ? go('redaguoti/' + l.id, 'Redaguoti', 'b') : ''}${go('ikelti?kaip=' + l.id, 'Įdėti panašų', 'b alt')}${l.status === 'active' && l.expiresAt ? `<p class="small mute">Galioja iki ${day(l.expiresAt)}. Peržiūrų: ${l.views}.</p>` : ''}${ownBtns(l)}`}`
+            ? `${l.status === 'removed' && l.removalReason ? `<p><b>Skelbimą pašalino administracija.</b> Motyvas: ${esc(l.removalReason)}</p>${l.appeal ? `<p>${l.appeal.status === 'open' ? 'Apeliacija pateikta, laukiama sprendimo.' : `Apeliacija atmesta. Motyvas: ${esc(l.appeal.resolution)}`}</p>` : act('appeal', 'Pateikti apeliaciją')}` : `${['active', 'hidden'].includes(l.status) ? go('redaguoti/' + l.id, 'Redaguoti', 'b') : ''}${l.status === 'active' && !DEMO ? `<p class="small">Pasidalykite su draugais ar „Facebook“ grupėse: skelbimą pamatys daugiau žmonių.</p>${act('share', 'Dalytis skelbimu', 'b alt')}` : ''}${go('ikelti?kaip=' + l.id, 'Įdėti panašų', 'b alt')}${l.status === 'active' && l.expiresAt ? `<p class="small mute">Galioja iki ${day(l.expiresAt)} Peržiūrų: ${l.views}.</p>` : ''}${ownBtns(l)}`}`
             : `${l.openOrderId ? go('uzsakymas/' + l.openOrderId, 'Peržiūrėti mano užsakymą', 'b') : contact ? '' : l.status === 'active' ? `${of?.status === 'accepted' ? `<p class="tag ok wrap">Sutarta kaina ${eur(of.amountCents)}, galioja iki ${when(of.expiresAt)}</p>` : of ? `<p>${of.status === 'countered' ? `Pardavėjas siūlo <b>${eur(of.amountCents)}</b>. ` : `Jūsų pasiūlymas ${eur(of.amountCents)} laukia atsakymo. `}${go(of.chat ? 'pokalbis/' + of.chat : 'pasiulymai', of.status === 'countered' ? 'Atsakyti' : 'Atidaryti')}</p>` : ''}${act('buy', buyText)}<div class="row even">${act('to-cart', 'Į krepšelį', 'b alt')}${l.allowOffers && !of && l.priceCents > 1 ? act('offer', 'Siūlyti kainą', 'b alt') : ''}</div>` : ''}
           ${['active', 'reserved'].includes(l.status) ? `<div class="row even">${act('write', 'Rašyti pardavėjui', contact ? 'b' : 'b alt')}${l.hasPhone ? act('phone', 'Rodyti telefoną', 'b alt') : ''}</div>` : ''}${
             contact
@@ -96,13 +96,17 @@ export default {
     const last = (await api('GET', '/listings?mine=1').catch(() => ({ items: [] }))).items.find(
       x => !x.delivery?.includes('contact') && x.delivery?.length,
     );
+    const c = sp.get('category'),
+      pick = Object.hasOwn(CATEGORIES, c ?? '')
+        ? { category: c, sub: Object.hasOwn(SUBS[c] ?? {}, sp.get('sub') ?? '') ? sp.get('sub') : null }
+        : {};
     return () => {
       state.view = { files: [], images: [] };
       const d = loadDraft();
       page(
         (d
           ? `<div class="buy row sp"><span>Tęsiate nebaigtą skelbimą. Nuotraukas pridėkite iš naujo.</span>${act('draft-new', 'Pradėti iš naujo', 'b alt')}</div>`
-          : '') + listingForm(d ?? { delivery: last?.delivery ?? ['pickup'], city: state.me.city, condition: 'good' }),
+          : '') + listingForm(d ?? { delivery: last?.delivery ?? ['pickup'], city: state.me.city, condition: 'good', ...pick }),
         'narrow',
       );
       state.view.draft = true;

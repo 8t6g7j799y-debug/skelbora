@@ -6,6 +6,7 @@ import { openOffer } from './offers.js';
 import { filters } from '../search.js';
 import { sniff, saveImage, removeFiles } from '../files.js';
 import { cleanImage, makeThumb } from '../thumbs.js';
+import { demand, miss } from '../demand.js';
 import { similarPrices } from '../hints.js';
 import { review } from '../moderation.js';
 const r = Router();
@@ -44,6 +45,8 @@ r.get('/suggest', limit(300, 5), async (req, res) => {
   res.json({ items: rows.map(x => x.title) });
 });
 /** Gamintojai ir markės, kuriuos jau įrašė kiti pardavėjai: kad visi rašytų vienodai. */
+/** Ko laukia pirkėjai: rodoma pardavėjams, kad žinotų, ką verta įdėti. */
+r.get('/demand', async (_req, res) => res.json({ items: await demand() }));
 r.get('/brands', limit(120, 5), async (req, res) => {
   const c = typeof req.query.category === 'string' && Object.hasOwn(CATEGORIES, req.query.category) ? req.query.category : '',
     k = c === 'transportas' ? 'make' : 'brand';
@@ -120,6 +123,9 @@ r.get('/listings', async (req, res) => {
     q(`SELECT count(*)::int AS n FROM (SELECT 1 ${from} AND ($1::uuid IS NULL OR true) LIMIT ${MAX_COUNT + 1}) x`, args),
   ]);
   const total = Math.min(n, MAX_COUNT);
+  // Tik paieškos žodžiai be kitų filtrų: kitaip nežinotume, ar trūksta prekės, ar netiko filtras.
+  if (!total && page === 1 && typeof p.q === 'string' && Object.keys(p).every(k => ['q', 'sort', 'page', 'category'].includes(k)))
+    await miss(p.q).catch(e => console.error('Nerasta paieška neįrašyta:', e.message));
   const close =
     !total && page === 1 && !p.mine && !p.fav && !p.seller && typeof p.q === 'string' && fold(p.q).trim().length > 2
       ? await near(p, req.user?.id ?? null)

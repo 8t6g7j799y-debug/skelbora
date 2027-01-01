@@ -1723,6 +1723,21 @@ dialog h2:focus {
   display: flex;
   gap: 8px;
 }
+.start h2 {
+  margin: 0;
+}
+.start ul {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.empty .b.alt {
+  background: var(--bg);
+}
+.row.mid {
+  justify-content: center;
+}
 .hello {
   display: flex;
   flex-wrap: wrap;

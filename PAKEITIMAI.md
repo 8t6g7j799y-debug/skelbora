@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-beta.10 (2027-01-01)
+
+- **Pirmoji diena be skelbimų:** pradžia kviečia dalyvauti, o tuščia kategorija siūlo pranešti, kai atsiras skelbimų, arba įdėti savo.
+- **„To žmonės laukia“:** pardavėjai mato, kokių prekių laukia bent 3 pirkėjai. Paspaudus atsidaro skelbimas su parinkta kategorija.
+- **Administravimas „Augimas“:** savaitės skaičiai, ko žmonės neranda, tuštokos kategorijos ir kas dar nesutvarkyta serveryje.
+- **Dalijimasis:** paskelbus skelbimą siūloma juo pasidalyti, o nuorodos socialiniuose tinkluose visada turi paveikslėlį.
+- Pataisyta: kategorijose po pogrupiais matėsi ženklas „}“, prie datų buvo du taškai.
+
 ## 1.0.0-beta.9 (2027-01-01)
 
 - **Įrengimas serveryje viena komanda** (`irengti.sh`): „Docker“, užkarda, atnaujinimai, nustatymai, domeno, laiškų ir HTTPS patikra. Kiekvieną kartą išbandoma švariame „Ubuntu“ serveryje.

@@ -8,6 +8,7 @@ export const KEEP = {
   photos: 365, // parduotų ir pašalintų skelbimų nuotraukos
   notes: 180, // pranešimai svetainėje
   mail: 30, // išsiųsti laiškai
+  misses: 90, // nerastų paieškų žodžiai, be ryšio su žmogumi
   unverified: 30, // nepatvirtintos paskyros
   reports: 730, // išnagrinėti pranešimai apie pažeidimus ir bandytojų pastabos
   tax: 365 * 10, // mokesčių duomenys uždarius paskyrą
@@ -48,6 +49,7 @@ export async function cleanOld() {
     notes: `DELETE FROM notifications WHERE id IN (SELECT id FROM notifications WHERE ${old('created_at', KEEP.notes)} LIMIT 5000)`,
     mail: `DELETE FROM email_outbox WHERE sent_at IS NOT NULL AND ${old('sent_at', KEEP.mail)}`,
     reports: `DELETE FROM reports WHERE status<>'open' AND ${old('created_at', KEEP.reports)}`,
+    misses: `DELETE FROM search_misses WHERE day < current_date - ${KEEP.misses}`,
     support: `DELETE FROM support_tickets WHERE status='done' AND ${old('done_at', KEEP.reports)}`,
     feedback: `DELETE FROM feedback WHERE done AND ${old('created_at', KEEP.reports)}`,
     taxFiles: `DELETE FROM tax_reports WHERE ${old('created_at', KEEP.tax)} OR (status<>'accepted' AND ${old('created_at', 365)})`,

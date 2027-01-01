@@ -20,7 +20,7 @@ export const userRows = us =>
     .join('') + (us.length === 50 ? '<p class="small mute">Rodoma 50 naujausių. Tikslinkite paiešką.</p>' : '') ||
   '<p class="mute">Nieko nerasta.</p>';
 
-const TABS = { '': 'Darbai', naudotojai: 'Naudotojai', pinigai: 'Pinigai', zurnalas: 'Žurnalas' };
+const TABS = { '': 'Darbai', naudotojai: 'Naudotojai', augimas: 'Augimas', pinigai: 'Pinigai', zurnalas: 'Žurnalas' };
 const head = cur =>
   `<h1>Administravimas</h1><nav class="seg" aria-label="Administravimo dalys">${Object.entries(TABS)
     .map(([k, t]) => {
@@ -137,6 +137,34 @@ export default {
       return () =>
         page(
           `${head(part)}<form class="stack" data-form="adm-users"><div class="row nowrap"><input name="q" type="search" aria-label="Vardas arba el. paštas" placeholder="Vardas arba el. paštas"><button class="b">Ieškoti</button></div><label class="ck"><input type="checkbox" name="off" data-auto><span>Tik apribotos paskyros</span></label></form><div class="list" id="users">${userRows(u.items)}</div>`,
+          'narrow',
+        );
+    }
+    if (part === 'augimas') {
+      const g = await api('GET', '/admin/growth'),
+        W = { users: 'nauji naudotojai', listings: 'nauji skelbimai', messages: 'žinutės', orders: 'pirkimo užklausos' },
+        todo = [
+          g.setup.company || 'Nurodykite valdytojo pavadinimą, kodą, adresą ir pagalbos el. paštą faile deploy/.env.',
+          g.setup.offsite ||
+            'Atsarginės kopijos laikomos tik tame pačiame serveryje. Kaip siųsti į kitą vietą, aprašyta deploy/DIEGIMAS.md.',
+          g.setup.alerts || 'Nenurodytas ALERT_URL: sugedus paštui, įspėjimas apie gedimą jūsų nepasieks.',
+        ].filter(x => x !== true);
+      return () =>
+        page(
+          `${head(part)}<h2>Per 7 dienas</h2><div class="nums">${Object.entries(W)
+            .map(([k, t]) => `<div><b>${g.week[k].now}</b>${t}<br><span class="small mute">Prieš tai: ${g.week[k].before}</span></div>`)
+            .join('')}</div>${list(
+            'Ko žmonės neranda',
+            g.misses.map(x => `<div class="li plain"><div><b>${esc(x.term)}</b>, ${x.n} k.</div></div>`),
+            '<p class="small mute">Paieškos be rezultatų per 30 dienų. Kvieskite pardavėjus, kurie šitai turi.</p>',
+          )}${list(
+            'Ko laukia',
+            g.demand.map(x => `<div class="li plain"><div><b>${esc(x.name)}</b>, ${x.people} žm.</div></div>`),
+            '<p class="small mute">Paprašę pranešti, kai atsiras naujų skelbimų.</p>',
+          )}${g.thin.length ? `<h2>Tuštokos kategorijos</h2><p class="small mute">Mažiau nei 5 skelbimai. Iš viso aktyvių: ${g.total}.</p><p>${g.thin.map(x => `${go('paieska?category=' + x.category, x.name)} (${x.n})`).join(', ')}</p>` : ''}${list(
+            'Dar nesutvarkyta',
+            todo.map(t => `<div class="li plain"><div>${t}</div></div>`),
+          )}`,
           'narrow',
         );
     }

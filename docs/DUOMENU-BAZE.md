@@ -551,6 +551,16 @@ Pritaikytos migracijos.
 | sha256 | text | ne |  |
 | applied_at | timestamp with time zone | ne |  |
 
+## search_misses
+
+.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| day | date | ne |  |
+| term | text | ne |  |
+| n | integer | ne |  |
+
 ## seller_adjustments
 
 Kompensacijos ir skolos pardavėjams.
