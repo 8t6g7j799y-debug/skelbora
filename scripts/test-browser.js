@@ -228,7 +228,9 @@ async function run(kind) {
     await seller.click('dialog[open] .go .b');
     await until(seller, () => document.querySelector('#results')?.textContent.includes('7,20'));
     await seller.goto(B + 'paieska?city=Gargždai&km=25&sort=near');
-    await seller.waitForSelector('main form.filters', { state: 'attached' });
+    await seller.waitForSelector('main form.filters', { state: 'attached' }).catch(async e => {
+      throw new Error(`${e.message}\n${seller.url()}\n${await seller.innerText('body')}`);
+    });
     await seller.goto(B + 'paieska?city=Garliava&km=25');
     await seller.waitForSelector('.card :text("Kaunas, 9 km")');
     step('keli skelbimai iš karto, atstumas');

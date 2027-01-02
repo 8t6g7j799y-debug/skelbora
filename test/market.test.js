@@ -1105,6 +1105,9 @@ test('atstumas: miestas atpažįstamas iš įvairių užrašų, ieškoma aplink 
   await q(`UPDATE users SET city='Vilnius' WHERE id=$1`, [o.id]);
   assert.deepEqual(await find('sort=near'), [vilnius, kaunas, garliava, far, unknown]);
   assert.equal((await (await fetch(base + '/listings?q=atstumo&sort=near')).json()).items.length, 5);
+  const none = await o.get('/listings?city=Nida&km=10&sort=near');
+  assert.deepEqual([none.status, none.total], [200, 0], 'nieko nerasta – ne klaida');
+  assert.deepEqual(await find('sort=near&page=2'), []);
   // Pakeitus miestą ir seniems skelbimams atpažinimas atnaujinamas.
   await q(`UPDATE listings SET place=NULL WHERE seller_id=$1`, [s.id]);
   assert.deepEqual(await find('city=Kaunas&km=25'), []);

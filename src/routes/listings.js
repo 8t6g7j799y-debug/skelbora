@@ -129,7 +129,7 @@ async function nearestFirst(key, from, args, page) {
     total: rows.reduce((a, x) => a + x.n, 0),
     sql: parts.length
       ? `SELECT id FROM (${parts.join(' UNION ALL ')}) z ORDER BY part, at DESC, id`
-      : 'SELECT NULL::uuid AS id WHERE false',
+      : `SELECT l.id ${from} AND ($1::uuid IS NULL OR true) AND false`,
   };
 }
 r.get('/listings', async (req, res) => {
