@@ -149,6 +149,11 @@ export const page = (html, cls = '') => shell(`<div class="w stack ${cls}">${htm
 /** Žmogaus nuotrauka arba pirma vardo raidė. */
 export const avatar = (u, big = '') =>
   `<span class="ava ${big}" aria-hidden="true">${u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : esc([...String(u.name ?? '?').trim()][0]?.toUpperCase() ?? '?')}</span>`;
+/** Nuotraukos prie atsiliepimo. */
+export const revPics = list =>
+  list?.length
+    ? `<div class="revpics">${list.map((f, i) => `<a href="${esc(f.includes(':') ? f : '/uploads/' + f)}" target="_blank" rel="noopener"><img src="${esc(f.includes(':') ? f : '/uploads/' + f)}" alt="Atsiliepimo nuotrauka ${i + 1}" loading="lazy"></a>`).join('')}</div>`
+    : '';
 export const logo = s => `<span class="logoimg">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : art(s.field)}</span>`;
 
 /** Siuntimo kaina pagal bendrą prekių dydį. null – taip išsiųsti negalima. */

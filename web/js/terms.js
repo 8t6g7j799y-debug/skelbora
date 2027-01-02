@@ -160,6 +160,7 @@ export function terms(f) {
         'Kam naudojame duomenis',
         ul(
           '<b>Paskyrai ir prisijungimui:</b> el. paštas, slaptažodžio santrauka, vardas, miestas, telefonas, jei jį nurodote.',
+          '<b>Patogumui:</b> jūsų nurodyti drabužių ir batų dydžiai, matomi tik jums.',
           '<b>Profiliui:</b> nuotrauka ir prisistatymas, jei juos įkeliate, ir paskutinio apsilankymo laikas. Kitiems rodoma tik apytiksliai, pavyzdžiui, „buvo šią savaitę“.',
           '<b>Skelbimams:</b> tekstas, nuotraukos, verslininko adresas ir kontaktai.',
           `<b>Užsakymams:</b> prekės, sumos, adresas arba paštomatas, telefonas, siuntos kodas.${fee ? ' Kortelės duomenų negauname.' : ''}`,

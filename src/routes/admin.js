@@ -360,11 +360,17 @@ r.post('/admin/feedback/:fid/done', async (req, res) => {
 });
 r.post('/admin/reviews/:id/hide', async (req, res) => {
   const reason = why(req);
+  let files = [];
   await tx(async c => {
-    const { rowCount } = await c.query(`UPDATE reviews SET status='hidden' WHERE id=$1 AND status='visible'`, [req.params.id]);
+    const { rowCount, rows } = await c.query(
+      `WITH o AS (SELECT id, images FROM reviews WHERE id=$1 AND status='visible' FOR UPDATE) UPDATE reviews r SET status='hidden', images='{}' FROM o WHERE r.id=o.id RETURNING o.images`,
+      [req.params.id],
+    );
+    files = rows[0]?.images ?? [];
     if (!rowCount) notFound('Atsiliepimas nerastas.');
     await audit(c, req, 'Atsiliepimas paslėptas', req.params.id, reason);
   });
+  await removeFiles(files);
   res.json({});
 });
 /** Atsakymas į pagalbos užklausą: laišku, o prisijungusiam – ir pranešimu. */

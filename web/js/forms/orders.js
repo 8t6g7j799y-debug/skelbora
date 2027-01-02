@@ -1,6 +1,7 @@
 // Krepšelio užsakymas ir atsiliepimas.
 import { payFor } from '../actions/orders.js';
 import { api } from '../api.js';
+import { shrink } from '../components/photos.js';
 import { bundles } from '../pages/cart.js';
 import { nav, render } from '../router.js';
 import { state } from '../state.js';
@@ -41,8 +42,11 @@ export default {
     }
   },
   async review(f) {
-    await api('POST', `/orders/${state.view.o.id}/review`, { rating: Number(f.rating), text: f.text });
-    toast('Ačiū už atsiliepimą.');
+    const pics = [...document.getElementById('rev-file').files].slice(0, 3),
+      { id } = await api('POST', `/orders/${state.view.o.id}/review`, { rating: Number(f.rating), text: f.text });
+    let bad = 0;
+    for (const p of pics) await api('POST', `/reviews/${id}/images`, await shrink(p), true).catch(() => bad++);
+    toast(bad ? 'Atsiliepimas paskelbtas, bet ne visas nuotraukas pavyko įkelti.' : 'Ačiū už atsiliepimą.');
     render(true);
   },
 };

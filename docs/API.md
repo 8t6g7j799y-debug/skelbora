@@ -22,6 +22,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/auth/logout` | visi | Atsijungti |
 | GET | `/me` | visi | Prisijungęs naudotojas ir neperskaitytų skaičiai |
 | PATCH | `/me` | prisijungęs | Pakeisti profilį |
+| PUT | `/me/sizes` | prisijungęs | Mano dydžiai |
 | POST | `/me/avatar` | patvirtintas | Profilio nuotrauka |
 | DELETE | `/me/avatar` | prisijungęs | Pašalinti profilio nuotrauką |
 | POST | `/me/password` | prisijungęs | Pakeisti slaptažodį |
@@ -165,6 +166,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/orders/:id/withdraw` | prisijungęs | Atsisakyti sutarties su verslininku |
 | POST | `/orders/:id/withdraw/settle` | prisijungęs | Pardavėjas patvirtina, kad prekė ir pinigai grąžinti |
 | POST | `/orders/:id/review` | prisijungęs | Palikti atsiliepimą |
+| POST | `/reviews/:id/images` | prisijungęs | Nuotrauka prie atsiliepimo |
 | POST | `/reviews/:id/reply` | prisijungęs | Atsakyti į atsiliepimą |
 | POST | `/reports` | patvirtintas | Pranešti administracijai |
 

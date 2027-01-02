@@ -527,6 +527,7 @@ Atsiliepimai.
 | status | text | ne |  |
 | created_at | timestamp with time zone | ne |  |
 | about | text | ne |  |
+| images | ARRAY | ne |  |
 
 ## saved_searches
 
@@ -723,6 +724,7 @@ Naudotojai.
 | avatar | text | taip |  |
 | about | text | ne |  |
 | seen_at | timestamp with time zone | taip |  |
+| sizes | jsonb | ne |  |
 
 ## webhook_events
 

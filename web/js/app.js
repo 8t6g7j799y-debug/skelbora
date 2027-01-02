@@ -2,12 +2,13 @@
 import { saveDraft } from './components/draft.js';
 import { startDevice } from './components/device.js';
 import { connect, startLive } from './live.js';
+import { countFilters } from './components/filters.js';
 import { hint } from './components/hint.js';
 import A from './actions/index.js';
 import { api, refreshMe } from './api.js';
 import { drawPics, dynFields, formState } from './components/listing-form.js';
 import { shrink } from './components/photos.js';
-import { closeSuggest, suggest, suggestKey } from './components/suggest.js';
+import { choose, closeSuggest, suggest, suggestKey } from './components/suggest.js';
 import F from './forms/index.js';
 import { cartSum } from './pages/cart.js';
 import { reloadChat } from './pages/messages.js';
@@ -20,6 +21,7 @@ import { badges, toast } from './ui.js';
 document.addEventListener('input', e => {
   if (e.target.hasAttribute('data-suggest')) suggest(e.target);
   const f = e.target.form;
+  if (f?.id === 'f-search' && e.target.type !== 'checkbox' && e.target.tagName === 'INPUT') countFilters(f);
   if (f?.dataset.form === 'listing') {
     if (state.view.draft) saveDraft(formState(f));
     if (e.target.name === 'title') hint(f);
@@ -28,6 +30,7 @@ document.addEventListener('input', e => {
 
 let brandsOf = '';
 document.addEventListener('focusin', async e => {
+  if (e.target.hasAttribute?.('data-suggest') && !e.target.value) suggest(e.target);
   const c = 'brands' in e.target.dataset && e.target.form?.category?.value;
   if (!c || c === brandsOf) return;
   brandsOf = c;
@@ -50,7 +53,7 @@ document.addEventListener('click', async e => {
   const s = e.target.closest('.sug [data-to]');
   if (s) {
     e.preventDefault();
-    return nav(s.dataset.to);
+    return choose(s.dataset.to, s.closest('.sbox').querySelector('input'));
   }
   const g = e.target.closest('[data-go]');
   if (g && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
@@ -123,8 +126,9 @@ document.addEventListener('change', async e => {
       t.form.querySelectorAll('[name=sub],[name^=a_]').forEach(x => {
         x.disabled = true;
       });
+    state.filters = innerWidth <= 760; // telefone filtrų langas lieka atidarytas
     t.form.requestSubmit();
-  }
+  } else if (t.form?.id === 'f-search' && !t.hasAttribute('data-auto')) countFilters(t.form);
   if (t.id === 'file') {
     const v = state.view,
       fs = [...t.files].slice(0, MAX_IMAGES - v.images.length - v.files.length);
@@ -176,6 +180,11 @@ document.addEventListener('change', async e => {
       toast(x.message);
     }
   }
+  if (t.id === 'rev-file')
+    document.getElementById('rev-pics').innerHTML = [...t.files]
+      .slice(0, 3)
+      .map(f => `<img src="${URL.createObjectURL(f)}" alt="">`)
+      .join('');
   if (t.id === 'chat-file' && t.files[0]) {
     const id = state.view.id;
     try {
@@ -210,6 +219,11 @@ document.addEventListener('pointerover', tip);
 document.addEventListener('pointerdown', tip);
 
 document.addEventListener('keydown', e => {
+  const fb = e.key === 'Escape' && innerWidth <= 760 && document.querySelector('.fbox[open]');
+  if (fb) {
+    fb.open = false;
+    fb.querySelector('summary').focus();
+  }
   if (e.target.hasAttribute?.('data-suggest') && suggestKey(e)) return e.preventDefault();
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.send textarea') && matchMedia('(pointer:fine)').matches) {
     e.preventDefault();

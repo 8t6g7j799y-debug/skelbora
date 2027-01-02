@@ -36,6 +36,8 @@ const API = {
   'POST /listings/:id/images': 'Įkelti nuotrauką (turinys – pats vaizdo failas)',
   'PUT /listings/:id/images/order': 'Visų nuotraukų tvarka',
   'POST /listings/:id/price': 'Greitai sumažinti kainą ir pranešti įsiminusiems',
+  'PUT /me/sizes': 'Mano dydžiai',
+  'POST /reviews/:id/images': 'Nuotrauka prie atsiliepimo',
   'POST /me/avatar': 'Profilio nuotrauka',
   'DELETE /me/avatar': 'Pašalinti profilio nuotrauką',
   'GET /follows': 'Sekami pardavėjai',

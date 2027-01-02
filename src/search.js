@@ -1,5 +1,5 @@
 // Viena paieškos taisyklė sąrašui ir išsaugotoms paieškoms.
-import { fold, CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../web/js/shared.js';
+import { hasSizes, fold, CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../web/js/shared.js';
 const like = s => s.replace(/[\\%_]/g, '\\$&');
 /** Prideda filtrus į where; reikšmės visada keliauja kaip parametrai per add(). */
 export function filters(p, where, add) {
@@ -40,6 +40,18 @@ export function filters(p, where, add) {
     } else if (v && a.options) where.push(`${f} = ${add(v)}`);
     else if (v) where.push(`fold_lt(${f}) LIKE ${add(`%${like(fold(v))}%`)}`);
   }
+}
+/** Prekės, tinkančios pagal žmogaus dydžius. Grąžina null, jei dydžiai nenurodyti. */
+export function sizeFilter(s, add) {
+  if (!hasSizes(s)) return null;
+  const any = [],
+    num = k => `(l.attrs->>'${k}')::numeric`,
+    who = s.who ? ` AND coalesce(l.attrs->>'who','Visiems') = ANY(${add([s.who, 'Visiems'])})` : '';
+  if (s.size?.length) any.push(`l.category='drabuziai' AND l.attrs->>'size' = ANY(${add(s.size)})${who}`);
+  if (s.shoe) any.push(`l.category IN ('drabuziai','vaikams') AND ${num('shoe')} BETWEEN ${add(s.shoe[0])} AND ${add(s.shoe[1])}${who}`);
+  if (s.age?.length) any.push(`l.category='vaikams' AND l.attrs->>'age' = ANY(${add(s.age)})`);
+  if (s.height) any.push(`l.category='vaikams' AND ${num('height')} BETWEEN ${add(s.height[0])} AND ${add(s.height[1])}`);
+  return `(${any.map(x => `(${x})`).join(' OR ')})`;
 }
 export const FILTER_KEYS = p => [
   'q',

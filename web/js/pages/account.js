@@ -3,7 +3,8 @@ import { icon } from '../art.js';
 import { api } from '../api.js';
 import { canInstall, installed, isIos, pushState } from '../components/device.js';
 import { profileFields } from '../components/profile-form.js';
-import { day, esc, when } from '../format.js';
+import { day, esc, when, opts } from '../format.js';
+import { MY_SIZES } from '../shared.js';
 import { DEMO, H, state } from '../state.js';
 import { act, avatar, card, empty, field, go, moreBtn, page } from '../ui.js';
 
@@ -20,6 +21,7 @@ const ICONS = {
   megstami: 'heart',
   paieskos: 'search',
   sekami: 'user',
+  dydziai: 'drabuziai',
   duomenys: 'doc',
   pardavejas: 'user',
   pranesimai: 'bell',
@@ -33,6 +35,22 @@ export default {
     return () =>
       page(
         `<h1>Įsiminti skelbimai</h1>${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>${moreBtn(d, '/listings?fav=1', card)}` : empty('Paspauskite širdelę prie skelbimo, ir jis atsiras čia.', go('paieska', 'Naršyti skelbimus', 'b'), 'transportas')}`,
+      );
+  },
+  async dydziai() {
+    const s = state.me.sizes ?? {},
+      boxes = (k, list) =>
+        `<div class="picks">${list.map(x => `<label><input type="checkbox" name="${k}" value="${x}"${s[k]?.includes(x) ? ' checked' : ''}><span>${x}</span></label>`).join('')}</div>`,
+      range = (k, t) =>
+        `<div class="two duo">${field(t + ' nuo', k + '0', s[k]?.[0], 'inputmode="decimal" maxlength="5"')}${field('iki', k + '1', s[k]?.[1], 'inputmode="decimal" maxlength="5"')}</div>`;
+    return () =>
+      page(
+        `<h1>Mano dydžiai</h1><p>Pažymėkite, kas tinka jums ar vaikams. Pradžioje matysite tinkamus drabužius ir batus, o paieškoje galėsite įjungti „Mano dydis“.</p><form class="stack" data-form="sizes">
+        <label>Drabužiai ir batai<select name="who" id="f-who">${opts({ Moterims: 'Moterims', Vyrams: 'Vyrams' }, s.who, 'Visi')}</select></label>
+        <fieldset><legend>Drabužių dydis</legend>${boxes('size', MY_SIZES.size)}</fieldset>${range('shoe', 'Batų dydis')}
+        <fieldset><legend>Vaikų amžius</legend>${boxes('age', MY_SIZES.age)}</fieldset>${range('height', 'Vaiko ūgis, cm')}
+        <p class="small mute">Dydžius matote tik jūs.</p><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form>`,
+        'narrow',
       );
   },
   async sekami() {
@@ -113,6 +131,7 @@ export default {
           ],
         )}${sec('Man patinka', [
           ['megstami', 'Įsiminti skelbimai'],
+          ['dydziai', 'Mano dydžiai'],
           ['sekami', 'Sekami pardavėjai'],
           ['paieskos', 'Išsaugotos paieškos'],
         ])}${sec('Nustatymai', [

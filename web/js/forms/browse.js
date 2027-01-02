@@ -1,5 +1,7 @@
 // Paieška, žinutės ir bandytojų pastabos.
 import { api } from '../api.js';
+import { filterParams } from '../components/filters.js';
+import { rememberWords } from '../components/recent.js';
 import { chatDraft, reloadChat } from '../pages/messages.js';
 import { nav } from '../router.js';
 import { DEMO, state } from '../state.js';
@@ -33,9 +35,8 @@ export default {
     nav('imones' + (sp.size ? '?' + sp : ''));
   },
   search(f) {
-    const sp = new URLSearchParams();
-    for (const [k, v] of Object.entries(f))
-      if (v.trim() && !(k === 'sort' && v === 'new')) sp.set(k, /^(min|max)$|_(min|max)$/.test(k) ? v.replace(',', '.').trim() : v.trim());
+    const sp = filterParams(f);
+    if (sp.get('q')) rememberWords(sp.get('q'));
     nav('paieska' + (sp.size ? '?' + sp : ''));
   },
   async message(f, el) {

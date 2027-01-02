@@ -413,3 +413,27 @@ export function tableToListings(rows, { city = '', confirm = false } = {}) {
 /** Nuolaida perkant kelias to paties pardavėjo prekes viena siunta. b = { two, more } procentais. */
 export const bundlePercent = (n, b) => (n >= 3 ? Math.max(b?.more ?? 0, b?.two ?? 0) : n === 2 ? (b?.two ?? 0) : 0);
 export const bundlePrice = (cents, percent) => Math.round((cents * (100 - percent)) / 100);
+
+/* ---------- mano dydžiai ---------- */
+const optionsOf = (c, k) => attrsFor(c, 'drabuziai').find(a => a.k === k)?.options ?? [];
+export const MY_SIZES = { who: ['Moterims', 'Vyrams'], size: optionsOf('drabuziai', 'size'), age: optionsOf('vaikams', 'age') };
+/** Patikrina žmogaus nurodytus dydžius. Tušti laukai reiškia, kad ta dalis nerūpi. */
+export function cleanSizes(v) {
+  const pick = k => (Array.isArray(v?.[k]) ? MY_SIZES[k].filter(x => v[k].includes(x)) : []),
+    range = (k, label, min, max) => {
+      const [a, b] = (Array.isArray(v?.[k]) ? v[k] : []).map(x => (x === '' || x == null ? null : Number(String(x).replace(',', '.'))));
+      if (a == null && b == null) return null;
+      const r = [a ?? b, b ?? a];
+      if (!r.every(n => Number.isFinite(n) && n >= min && n <= max)) fail(`${label}: nuo ${min} iki ${max}.`);
+      return r.sort((x, y) => x - y);
+    },
+    out = {
+      who: MY_SIZES.who.includes(v?.who) ? v.who : '',
+      size: pick('size'),
+      shoe: range('shoe', 'Batų dydis', 15, 52),
+      age: pick('age'),
+      height: range('height', 'Vaiko ūgis', 40, 182),
+    };
+  return out.size.length || out.shoe || out.age.length || out.height ? out : {};
+}
+export const hasSizes = s => !!s && Object.keys(s).length > 0;

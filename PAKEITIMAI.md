@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-beta.16 (2027-01-02)
+
+- **Mano dydžiai:** nurodžius savo ar vaikų dydžius, pradžioje rodomi tinkami drabužiai ir batai, o paieškoje galima įjungti „Mano dydis“.
+- **Filtrai telefone** atsidaro atskirame lange. Mygtukas iš karto rodo, kiek skelbimų bus rasta.
+- **Paskutinės paieškos** palietus paieškos laukelį. Saugomos tik tame įrenginyje.
+- **Greiti atsakymai** pokalbyje ir rašant pardavėjui.
+- **Nuotraukos atsiliepimuose**, iki 3.
+
 ## 1.0.0-beta.15 (2027-01-02)
 
 - **Žmogaus profilis:** nuotrauka, prisistatymas, kiek parduota, kiek sekėjų ir apytiksliai kada lankėsi.

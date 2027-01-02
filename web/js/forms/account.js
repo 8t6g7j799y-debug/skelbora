@@ -75,6 +75,19 @@ export default {
     toast('Išsaugota.');
     render(true);
   },
+  async sizes(f, el) {
+    const all = k => new FormData(el).getAll(k);
+    await api('PUT', '/me/sizes', {
+      who: f.who,
+      size: all('size'),
+      age: all('age'),
+      shoe: [f.shoe0, f.shoe1],
+      height: [f.height0, f.height1],
+    });
+    await refreshMe();
+    toast('Dydžiai išsaugoti.');
+    nav('');
+  },
   async password(f, el) {
     await api('POST', '/me/password', f);
     el.reset();

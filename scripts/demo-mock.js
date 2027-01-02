@@ -1,6 +1,7 @@
 // Demo puslapio „serveris“ naršyklės atmintyje. Tikroje svetainėje nenaudojamas.
 import { ABOUT, USERS, LISTINGS, SHOPS } from './demo-data.js';
 import {
+  cleanSizes,
   CATEGORIES,
   OFFER_STATUS,
   OPEN,
@@ -566,6 +567,18 @@ globalThis.SKELBORA_DEMO = (() => {
           .filter(Boolean);
         x = x.filter(l => words.every(w => fold(l.title + ' ' + l.description).includes(w)));
         for (const k of ['category', 'sub', 'condition']) if (p.get(k)) x = x.filter(l => l[k] === p.get(k));
+        if (p.get('mysize')) {
+          const z = U(cur).sizes ?? {},
+            within = (v, r) => r && v != null && Number(v) >= r[0] && Number(v) <= r[1];
+          x = x.filter(
+            l =>
+              l.sellerId !== cur &&
+              (z.size?.includes(l.attrs.size) ||
+                z.age?.includes(l.attrs.age) ||
+                within(l.attrs.shoe, z.shoe) ||
+                within(l.attrs.height, z.height)),
+          );
+        }
         if (p.get('followed')) x = x.filter(l => l.status === 'active' && fans(l.sellerId).has(cur));
         if (p.get('seller')) x = x.filter(l => l.sellerId === p.get('seller'));
         if (p.get('city')) x = x.filter(l => fold(l.city).startsWith(fold(p.get('city'))));
@@ -1082,6 +1095,23 @@ globalThis.SKELBORA_DEMO = (() => {
             };
           }),
       }),
+    ],
+    [
+      'PUT',
+      /^\/me\/sizes$/,
+      (_, b) => {
+        U(cur).sizes = cleanSizes(b);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/reviews\/(\w+)\/images$/,
+      (id, blob) => {
+        const r = reviews.find(x => x.id === id);
+        (r.images ??= []).push(URL.createObjectURL(blob));
+        return {};
+      },
     ],
     [
       'POST',
@@ -1632,7 +1662,7 @@ globalThis.SKELBORA_DEMO = (() => {
           createdAt: now(),
         });
         note(subjectId, `Naujas atsiliepimas: ${o.title}`, 'uzsakymas/' + id);
-        return {};
+        return { id: reviews[0].id };
       },
     ],
     [

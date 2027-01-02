@@ -18,6 +18,7 @@ const PRIVATE = [
   'mano',
   'megstami',
   'sekami',
+  'dydziai',
   'zinutes',
   'pokalbis',
   'uzsakymai',

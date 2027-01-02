@@ -314,6 +314,57 @@ test('profilis: nuotrauka, prisistatymas, sekimas be parduotuvės, administrator
     assert.equal((await b.get('/users/' + s.id)).user.about, '');
   } else assert.fail(JSON.stringify(r));
 });
+test('mano dydžiai: rodoma tik tai, kas tinka', async () => {
+  const s = await user(),
+    b = await user(),
+    wear = (title, sub, attrs, category = 'drabuziai') =>
+      add(s, { title, category, sub, attrs }).then(r => r.id ?? assert.fail(JSON.stringify(r))),
+    m = await wear('Vyriškas megztinis', 'megztiniai', { who: 'Vyrams', size: 'M' }),
+    any = await wear('Megztinis visiems', 'megztiniai', { who: 'Visiems', size: 'M' });
+  await wear('Moteriškas megztinis', 'megztiniai', { who: 'Moterims', size: 'M' });
+  await wear('Didelis megztinis', 'megztiniai', { who: 'Vyrams', size: 'XL' });
+  const shoes = await wear('Batai žieminiai', 'avalyne', { who: 'Vyrams', shoe: 43 });
+  await wear('Batai maži', 'avalyne', { who: 'Vyrams', shoe: 39 });
+  const kid = await wear('Vaikiška striukė', 'drabuziai', { age: '3–6 m.', height: 110 }, 'vaikams'),
+    found = async () => (await b.get('/listings?mysize=1')).items.map(x => x.id).sort();
+  assert.deepEqual(await found(), [], 'nenurodžius dydžių nieko nerodoma');
+  assert.equal((await b.put('/me/sizes', { shoe: [99, 100] })).status, 400);
+  await b.put('/me/sizes', { who: 'Vyrams', size: ['M', 'nėra tokio'], shoe: ['44', '42'], height: ['104', '116'] });
+  assert.deepEqual((await b.get('/me')).user.sizes, { who: 'Vyrams', size: ['M'], shoe: [42, 44], age: [], height: [104, 116] });
+  assert.deepEqual(await found(), [m, any, shoes, kid].sort());
+  assert.equal((await b.get('/listings?mysize=1&category=vaikams')).total, 1);
+  await b.put('/me/sizes', { who: 'Vyrams' });
+  assert.deepEqual((await b.get('/me')).user.sizes, {}, 'be nė vieno dydžio nustatymas išjungtas');
+});
+test('atsiliepimo nuotraukos: tik autorius, iki 3, paslėpus ištrinamos', async () => {
+  const s = await user(),
+    b = await user(),
+    { id } = await add(s),
+    o = await buy(b, id),
+    png = await (
+      await import('sharp')
+    )
+      .default({ create: { width: 60, height: 60, channels: 3, background: '#0a0' } })
+      .png()
+      .toBuffer(),
+    up = (c, r) => c.req('POST', `/reviews/${r}/images`, png, 'image/png');
+  await act(s, o.id, 'accept');
+  await act(b, o.id, 'confirm');
+  const r = await b.post(`/orders/${o.id}/review`, { rating: 5, text: 'Viskas puiku.' });
+  assert.ok(r.id);
+  assert.equal((await up(s, r.id)).status, 409);
+  const { url } = await up(b, r.id);
+  await up(b, r.id);
+  await up(b, r.id);
+  assert.equal((await up(b, r.id)).status, 409, 'ketvirta netelpa');
+  assert.equal((await s.get('/users/' + s.id)).reviews[0].images.length, 3);
+  const site = base.replace('/api', ''),
+    admin = await user('Admin');
+  assert.equal((await fetch(site + url)).status, 200);
+  await q(`UPDATE users SET role='admin' WHERE id=$1`, [admin.id]);
+  assert.equal((await admin.post(`/admin/reviews/${r.id}/hide`, { reason: 'Netinkamos nuotraukos' })).status, 200);
+  assert.equal((await fetch(site + url)).status, 404);
+});
 test('nuotraukų tvarka ir greitas kainos sumažinimas', async () => {
   const s = await user(),
     b = await user(),

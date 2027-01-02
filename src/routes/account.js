@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { q, tx } from '../db.js';
 import { ADMIN_TODO, NEEDS, OPEN } from '../needs.js';
-import { text, oneOf, noCard, SELLER_TYPES, TERMS_VERSION } from '../../web/js/shared.js';
+import { cleanSizes, text, oneOf, noCard, SELLER_TYPES, TERMS_VERSION } from '../../web/js/shared.js';
 import {
   HttpError,
   bad,
@@ -54,6 +54,7 @@ const mine = u => ({
   emailBad: !!u.email_bad_at,
   avatar: u.avatar && '/uploads/' + u.avatar,
   about: u.about,
+  sizes: u.sizes,
   bundle: { two: u.bundle_two, more: u.bundle_more },
   createdAt: u.created_at,
 });
@@ -220,6 +221,11 @@ r.patch('/me', auth, async (req, res) => {
   );
   res.json({ user: mine(rows[0]) });
 });
+r.put('/me/sizes', auth, async (req, res) => {
+  const sizes = cleanSizes(req.body);
+  await q('UPDATE users SET sizes=$2 WHERE id=$1', [req.user.id, sizes]);
+  res.json({ sizes });
+});
 r.post('/me/avatar', verified, limit(20, 60), express.raw({ type: 'image/*', limit: '6mb' }), async (req, res) => {
   const ext = sniff(req.body);
   if (!ext) bad('Tinka tik JPEG, PNG arba WebP nuotraukos.');
@@ -252,7 +258,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
       await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at, CASE WHEN buyer_id=$1 THEN phone END AS phone,
       CASE WHEN buyer_id=$1 OR (status IN ('accepted','shipped','disputed','completed') AND NOT (status='accepted' AND pay_required AND NOT EXISTS (SELECT 1 FROM payments y WHERE y.order_id=orders.id AND y.status IN ('paid','release_pending','released')))) THEN address ELSE '' END AS address FROM orders WHERE $1 IN (buyer_id, seller_id)`),
     messagesSent: await all('SELECT conversation_id, body, created_at FROM messages WHERE sender_id=$1'),
-    reviewsWritten: await all('SELECT about, rating, body, created_at FROM reviews WHERE author_id=$1'),
+    reviewsWritten: await all('SELECT about, rating, body, images, created_at FROM reviews WHERE author_id=$1'),
     favorites: await all('SELECT listing_id, created_at FROM favorites WHERE user_id=$1'),
     savedSearches: await all('SELECT label, query, created_at FROM saved_searches WHERE user_id=$1'),
     appeals: await all('SELECT body, status, resolution, created_at FROM appeals WHERE user_id=$1'),
@@ -340,13 +346,21 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
         [id],
       )
     ).rows.map(x => x.image);
+    logo.push(
+      ...(
+        await c.query(
+          `WITH o AS (SELECT id, images FROM reviews WHERE author_id=$1 AND images<>'{}' FOR UPDATE) UPDATE reviews r SET images='{}' FROM o WHERE r.id=o.id RETURNING o.images`,
+          [id],
+        )
+      ).rows.flatMap(x => x.images),
+    );
     await c.query('UPDATE users SET totp_enabled=false, totp_secret=NULL WHERE id=$1', [id]);
     await c.query('DELETE FROM email_outbox WHERE user_id=$1', [id]);
     await c.query('DELETE FROM favorites WHERE user_id=$1', [id]);
     await c.query('DELETE FROM notifications WHERE user_id=$1', [id]);
     await c.query(`UPDATE orders SET address='', note='', phone='' WHERE buyer_id=$1`, [id]);
     await c.query(
-      `UPDATE users SET email='closed-'||id||'@invalid', password_hash='closed', name='Uždaryta paskyra', city='', phone='', avatar=NULL, about='', seen_at=NULL,
+      `UPDATE users SET email='closed-'||id||'@invalid', password_hash='closed', name='Uždaryta paskyra', city='', phone='', avatar=NULL, about='', sizes='{}', seen_at=NULL,
       company_name='', company_code='', business_address='', role='user', status='closed' WHERE id=$1`,
       [id],
     );
@@ -371,7 +385,7 @@ r.get('/users/:id', async (req, res) => {
   );
   if (!u) notFound('Naudotojas nerastas.');
   const { rows: reviews } = await q(
-    `SELECT r.id, r.about, r.rating, r.body, r.reply, r.created_at AS "createdAt", a.name AS author, '/uploads/'||a.avatar AS avatar
+    `SELECT r.id, r.about, r.rating, r.body, r.reply, r.images, r.created_at AS "createdAt", a.name AS author, '/uploads/'||a.avatar AS avatar
     FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.subject_id=$1 AND r.status='visible' ORDER BY r.created_at DESC LIMIT 50`,
     [u.id],
   );

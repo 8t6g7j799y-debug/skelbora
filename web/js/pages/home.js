@@ -1,9 +1,10 @@
 // Pradžia ir paieška.
 import { api } from '../api.js';
 import { art, icon } from '../art.js';
+import { showLabel } from '../components/filters.js';
 import { recentIds } from '../components/recent.js';
 import { esc, opts } from '../format.js';
-import { CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../shared.js';
+import { CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor, hasSizes } from '../shared.js';
 import { DEMO, state } from '../state.js';
 import { brandList, act, card, empty, field, go, moreBtn, page, shell } from '../ui.js';
 
@@ -14,6 +15,7 @@ function chips(sp) {
   const name = k => {
     const v = g(k);
     if (k === 'q') return `„${v}“`;
+    if (k === 'mysize') return 'Mano dydis';
     if (k === 'category') return CATEGORIES[v];
     if (k === 'sub') return SUBS[g('category')]?.[v];
     if (k === 'condition') return CONDITIONS[v];
@@ -108,11 +110,12 @@ const nothing = sp => {
 export default {
   async ''() {
     const seen = recentIds();
-    const [d, want, mine, past] = await Promise.all([
+    const [d, want, mine, past, fit] = await Promise.all([
       api('GET', '/listings'),
       api('GET', '/demand').catch(() => ({ items: [] })),
       state.me ? api('GET', '/for-me').catch(() => ({ items: [] })) : { items: [] },
       seen.length ? api('GET', '/listings?ids=' + seen.join(',')).catch(() => ({ items: [] })) : { items: [] },
+      hasSizes(state.me?.sizes) ? api('GET', '/listings?mysize=1').catch(() => ({ items: [] })) : { items: [] },
     ]);
     past.items.sort((a, b) => seen.indexOf(a.id) - seen.indexOf(b.id));
     return () =>
@@ -122,7 +125,7 @@ export default {
         )
           .map(([k, v]) => go('paieska?category=' + k, icon(k) + v))
           .join('')}${act('all-cats', `${icon('kita')}Visos`, 'morecats')}</nav>
-      ${past.items.length ? `<div class="stack"><div class="row sp"><h2>Neseniai žiūrėjote</h2>${act('forget', 'Išvalyti', 'b alt')}</div><div class="strip">${past.items.map(card).join('')}</div></div>` : ''}${mine.items.length ? `<div class="stack"><div><h2>Jums</h2><p class="mute small">Pagal įsimintus skelbimus ir sekamas parduotuves</p></div><div class="grid">${mine.items.map(card).join('')}</div></div>` : ''}${d.items.length ? `<div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div><div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : ''}${wanted(want.items)}</div>`,
+      ${past.items.length ? `<div class="stack"><div class="row sp"><h2>Neseniai žiūrėjote</h2>${act('forget', 'Išvalyti', 'b alt')}</div><div class="strip">${past.items.map(card).join('')}</div></div>` : ''}${fit.items.length ? `<div class="stack"><div class="row sp"><h2>Jūsų dydžio</h2>${go('paieska?mysize=1', 'Visi')}</div><div class="strip">${fit.items.slice(0, 12).map(card).join('')}</div></div>` : ''}${mine.items.length ? `<div class="stack"><div><h2>Jums</h2><p class="mute small">Pagal įsimintus skelbimus ir sekamus pardavėjus</p></div><div class="grid">${mine.items.map(card).join('')}</div></div>` : ''}${d.items.length ? `<div class="row sp"><h2>Naujausi skelbimai</h2>${go('paieska', 'Visi skelbimai')}</div><div class="grid">${d.items.slice(0, 12).map(card).join('')}</div>` : ''}${wanted(want.items)}</div>`,
         'home',
       );
   },
@@ -131,7 +134,11 @@ export default {
       g = k => sp.get(k) ?? '';
     return () => {
       state.view = { sp };
-      page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><div class="bar"><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary class="b alt">Filtrai</summary><form class="filters" id="f-search" data-form="search"><input type="hidden" name="q" id="f-q" value="${esc(g('q'))}">
+      const open = innerWidth > 760 || state.filters,
+        on = [...sp.keys()].filter(k => !['q', 'sort', 'page', 'mysize'].includes(k)).length,
+        sized = ['drabuziai', 'vaikams'].includes(g('category')) && !g('mysize');
+      state.filters = false;
+      page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><div class="bar"><details class="fbox"${open ? ' open' : ''}><summary class="b alt">Filtrai${on ? ` (${on})` : ''}</summary><form class="filters" id="f-search" data-form="search"><input type="hidden" name="q" id="f-q" value="${esc(g('q'))}">${g('mysize') ? '<input type="hidden" name="mysize" value="1">' : ''}<div class="fhead"><b>Filtrai</b>${on ? go('paieska' + (g('q') ? '?q=' + encodeURIComponent(g('q')) : ''), 'Išvalyti') : ''}<button type="button" data-act="close-filters" aria-label="Uždaryti filtrus">${icon('close')}</button></div>
         <label>Kategorija<select name="category" id="f-category">${opts(CATEGORIES, g('category'), 'Visos')}</select></label>${SUBS[g('category')] ? `<label>Pogrupis<select name="sub" id="f-sub">${opts(SUBS[g('category')], g('sub'), 'Visi')}</select></label>` : ''}<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, g('condition'), 'Visos')}</select></label>${field('Miestas', 'city', g('city'), 'maxlength="60"')}
         <label>Pristatymas<select name="delivery" id="f-delivery">${opts(DELIVERY, g('delivery'), 'Visi')}</select></label>${field('Kaina nuo, €', 'min', g('min'), 'inputmode="decimal"')}${field('Kaina iki, €', 'max', g('max'), 'inputmode="decimal"')}${attrsFor(
           g('category'),
@@ -150,9 +157,11 @@ export default {
           )
           .join(
             '',
-          )}<button class="b">Rodyti</button></form></details><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p><label class="sortbox"><span class="sr">Rikiuoti</span><select name="sort" id="f-sort" form="f-search" data-auto>${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label></div>
+          )}<button class="b">${showLabel(d)}</button></form></details><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p><label class="sortbox"><span class="sr">Rikiuoti</span><select name="sort" id="f-sort" form="f-search" data-auto>${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label></div>
         ${
-          quick(sp) ? `<nav class="chips subs" aria-label="Pogrupiai">${quick(sp)}</nav>` : ''
+          quick(sp) || sized
+            ? `<nav class="chips subs" aria-label="Pogrupiai">${sized ? go(hasSizes(state.me?.sizes) ? 'paieska?' + new URLSearchParams([...[...sp].filter(([k]) => k !== 'page'), ['mysize', '1']]) : 'dydziai', `${icon('user')}Mano dydis`, 'chip mine-size') : ''}${quick(sp)}</nav>`
+            : ''
         }${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? `<div class="row sp">${chips(sp)}${d.items.length || d.near?.length ? act('save-search', 'Pranešti apie naujus', 'b alt') : ''}</div>` : ''}${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : d.near?.length ? `<p><b>Tiksliai „${esc(g('q'))}“ neradome.</b> Galbūt ieškojote šių:</p><div class="grid">${d.near.map(card).join('')}</div>` : nothing(sp)}
         ${moreBtn(d, '/listings?' + new URLSearchParams([...sp].filter(([k]) => k !== 'page')), card)}<details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>`);
     };

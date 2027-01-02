@@ -1,4 +1,6 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { removeFiles, saveImage, sniff } from '../files.js';
+import { cleanImage } from '../thumbs.js';
 import { q, tx } from '../db.js';
 import {
   text,
@@ -365,7 +367,7 @@ r.get('/orders/:id', auth, async (req, res) => {
   o.canWithdraw =
     o.side === 'buyer' && !w ? await withdrawInfo({ query: q }, { id: o.id, status: o.status, seller_type: o.sellerType }) : null;
   const { rows: reviews } = await q(
-    `SELECT id, about, rating, body, reply FROM reviews WHERE order_id=$1 AND status='visible' ORDER BY about DESC`,
+    `SELECT id, about, rating, body, reply, images FROM reviews WHERE order_id=$1 AND status='visible' ORDER BY about DESC`,
     [o.id],
   );
   o.canReview =
@@ -636,7 +638,7 @@ r.post('/orders/:id/review', auth, async (req, res) => {
   const { rating } = req.body,
     body = text(req.body.text ?? '', 'Atsiliepimas', 0, 1000);
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) bad('Pasirinkite įvertinimą nuo 1 iki 5.');
-  await tx(async c => {
+  const id = await tx(async c => {
     const {
       rows: [o],
     } = await c.query(`SELECT * FROM orders WHERE id=$1 AND $2 IN (buyer_id, seller_id)`, [req.params.id, req.user.id]);
@@ -644,14 +646,31 @@ r.post('/orders/:id/review', auth, async (req, res) => {
     if (o.status !== 'completed') throw new HttpError(409, 'Įvertinti galima tik užbaigtą užsakymą.');
     // Pirkėjas vertina pardavėją, pardavėjas – pirkėją.
     const [subject, about] = o.buyer_id === req.user.id ? [o.seller_id, 'seller'] : [o.buyer_id, 'buyer'];
-    const { rowCount } = await c.query(
-      'INSERT INTO reviews (order_id, subject_id, author_id, rating, body, about) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',
+    const { rowCount, rows } = await c.query(
+      'INSERT INTO reviews (order_id, subject_id, author_id, rating, body, about) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id',
       [o.id, subject, req.user.id, rating, body, about],
     );
     if (!rowCount) throw new HttpError(409, 'Šį užsakymą jau įvertinote.');
     await notify(c, subject, `Naujas atsiliepimas: ${o.title}`, `uzsakymas/${o.id}`);
+    return rows[0].id;
   });
-  res.status(201).json({});
+  res.status(201).json({ id });
+});
+/** Nuotrauka prie savo atsiliepimo: iki 3, per parą nuo jo paskelbimo. */
+r.post('/reviews/:id/images', auth, limit(30, 60), express.raw({ type: 'image/*', limit: '6mb' }), async (req, res) => {
+  const ext = sniff(req.body);
+  if (!ext) bad('Tinka tik JPEG, PNG arba WebP nuotraukos.');
+  const pic = await cleanImage(req.body, ext),
+    file = await saveImage(pic.buf, pic.ext),
+    { rowCount } = await q(
+      `UPDATE reviews SET images=images||$3::text WHERE id=$1 AND author_id=$2 AND status='visible' AND cardinality(images) < 3 AND created_at > now() - interval '1 day'`,
+      [req.params.id, req.user.id, file],
+    );
+  if (!rowCount) {
+    await removeFiles([file]);
+    throw new HttpError(409, 'Prie šio atsiliepimo nuotraukos pridėti nebegalima.');
+  }
+  res.status(201).json({ url: '/uploads/' + file });
 });
 r.post('/reviews/:id/reply', auth, async (req, res) => {
   const { rowCount } = await q('UPDATE reviews SET reply=$3 WHERE id=$1 AND subject_id=$2', [

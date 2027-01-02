@@ -3,7 +3,7 @@ import { q, tx } from '../db.js';
 import { cleanListing, fold, FACTS, MAX_IMAGES, IMPORT_MAX, Invalid, CATEGORIES, SUBS, LISTING_STATUS } from '../../web/js/shared.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, pageOf, verified, notify } from '../lib.js';
 import { openOffer } from './offers.js';
-import { filters } from '../search.js';
+import { sizeFilter, filters } from '../search.js';
 import { sniff, saveImage, removeFiles } from '../files.js';
 import { cleanImage, makeThumb } from '../thumbs.js';
 import { demand, miss } from '../demand.js';
@@ -104,6 +104,7 @@ r.get('/listings', async (req, res) => {
     }
   }
   filters(p, where, add);
+  if (p.mysize && req.user) where.push(sizeFilter(req.user.sizes, add) ?? 'false', 'l.seller_id<>$1');
   const SORT = { cheap: 'l.price_cents, l.id', dear: 'l.price_cents DESC, l.id' },
     order = Object.hasOwn(SORT, String(p.sort)) ? SORT[p.sort] : 'l.created_at DESC, l.id';
   const from = `FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`,

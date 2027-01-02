@@ -92,6 +92,30 @@ async function run(kind) {
     await buyer.waitForURL(/category=sodas/);
     step('kategorijų meniu');
 
+    await seller.goto(B + 'paieska');
+    await seller.click('.find input');
+    await seller.waitForSelector('.sug li:has-text("dviratis")');
+    await seller.press('.find input', 'Escape');
+    await seller.click('.fbox > summary');
+    await seller.selectOption('#f-category', 'drabuziai');
+    await seller.waitForURL(/category=drabuziai/);
+    await seller.waitForSelector('.fbox[open] .fhead'); // pakeitus kategoriją langas lieka atidarytas
+    await seller.fill('[name=max]', '1');
+    await seller.waitForSelector('#f-search button.b:has-text("Rodyti (0)")');
+    await seller.fill('[name=max]', '');
+    await seller.click('#f-search button.b');
+    await seller.waitForSelector('.fbox:not([open])');
+    await seller.click('.mine-size');
+    await seller.waitForURL(/dydziai/);
+    await seller.locator('.picks label', { hasText: /^M$/ }).click();
+    await seller.locator('.picks label', { hasText: /^S$/ }).click();
+    await seller.click('[data-form=sizes] button.b');
+    await seller.waitForSelector('main.home');
+    await seller.goto(B + 'paieska?category=drabuziai');
+    await seller.click('.mine-size');
+    await seller.waitForURL(/mysize=1/);
+    step('paskutinės paieškos, filtrų langas telefone, mano dydžiai');
+
     await seller.goto(B + 'ikelti');
     await seller.setInputFiles('#file', { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: photo });
     await seller.waitForSelector('#pics img');
@@ -125,9 +149,9 @@ async function run(kind) {
     await seller.goto(B + 'zinutes');
     await seller.click('.list .li');
     await seller.waitForSelector('.msg:has-text("Ar dar turite?")');
-    await seller.fill('.send textarea', 'Taip, turiu.');
+    await seller.click('#quick .chip:has-text("Taip, dar turiu")');
     await seller.click('.send button.b:not([type=button])');
-    await buyer.waitForSelector('.msg:has-text("Taip, turiu.")');
+    await buyer.waitForSelector('.msg:has-text("Taip, dar turiu")');
     step('gyvas pokalbis');
 
     await buyer.goto(item);
@@ -229,7 +253,12 @@ async function run(kind) {
     await press(buyer, 'Viskas gerai');
     await agree(buyer);
     await see(buyer, 'Užbaigta');
-    step('apmokėta, atsiimta, patvirtinta');
+    await buyer.locator('.rate label').nth(4).click();
+    await buyer.fill('[data-form=review] textarea', 'Puiki lentyna.');
+    await buyer.setInputFiles('#rev-file', { name: 'a.jpg', mimeType: 'image/jpeg', buffer: photo });
+    await buyer.click('[data-form=review] button.b:not([type=button])');
+    await buyer.waitForSelector('.revpics a img');
+    step('apmokėta, atsiimta, patvirtinta, atsiliepimas su nuotrauka');
     await buy(price);
     await press(buyer, 'Turiu problemą');
     await buyer.fill('dialog[open] [name=reason]', 'Lentyna sulūžusi per vidurį.');

@@ -38,6 +38,30 @@ function dealBar({ side, listing: l, order: o, offer: of, canBuy, canOffer }) {
   );
 }
 
+/** Dažniausios frazės. Paspaudus tekstas įrašomas į laukelį, o siunčia pats žmogus. */
+export const QUICK = {
+  buyer: ['Ar dar turite?', 'Ar galite atsiųsti daugiau nuotraukų?', 'Kokie išmatavimai?', 'Kur galima atsiimti?'],
+  seller: ['Taip, dar turiu', 'Atsiimti galima šiandien', 'Galiu išsiųsti rytoj', 'Kaina galutinė'],
+  sold: ['Deja, jau parduota'],
+};
+export const quickChips = list => list.map(t => `<button type="button" class="chip" data-act="quick">${t}</button>`).join('');
+/** Rodoma tik tada, kai atsakymo laukia kita pusė ir dar nepradėta rašyti. */
+export function drawQuick() {
+  const box = document.getElementById('quick'),
+    input = document.querySelector('.send textarea'),
+    d = state.view.chatData;
+  if (!box || !d) return;
+  const last = d.messages.at(-1),
+    list =
+      d.side === 'seller'
+        ? QUICK[['sold', 'removed'].includes(d.listing.status) ? 'sold' : 'seller']
+        : d.listing.status === 'active'
+          ? QUICK.buyer
+          : [];
+  box.hidden = !!input.value || !!last?.mine || last?.kind === 'offer' || !list.length;
+  if (!box.hidden && !box.innerHTML) box.innerHTML = quickChips(list);
+}
+
 const drafts = new Map();
 /** Neišsiųstas tekstas lieka, jei žmogus trumpam pažiūri skelbimą. Laikomas tik atmintyje. */
 export const chatDraft = (id, text) => (text === undefined ? (drafts.get(id) ?? '') : drafts.set(id, text));
@@ -51,6 +75,8 @@ export function drawChat(d) {
       const e = document.getElementById(id);
       if (e.dataset.key !== html) e.innerHTML = e.dataset.key = html; // nepasikeitusių mygtukų neliečiame, kad nedingtų pasirinktas
     };
+  state.view.chatData = d;
+  drawQuick();
   state.view.l = null; // pirkimo langas pasiims naujausius skelbimo duomenis
   put('talk-item', top);
   put('deal', bar);
@@ -97,12 +123,15 @@ export default {
     return () => {
       state.view = { id, last: '', chat: true, listingId: d.listing.id };
       page(
-        `<div class="talk"><h1>${go('pardavejas/' + d.other.id, avatar(d.other) + esc(d.other.name))}</h1><a id="talk-item" href="${H}skelbimas/${d.listing.id}" data-go="skelbimas/${d.listing.id}"></a></div><div class="chat" id="chat" aria-live="polite"></div><div class="say"><div id="deal" role="group" aria-label="Sandoris"></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form></div>`,
+        `<div class="talk"><h1>${go('pardavejas/' + d.other.id, avatar(d.other) + esc(d.other.name))}</h1><a id="talk-item" href="${H}skelbimas/${d.listing.id}" data-go="skelbimas/${d.listing.id}"></a></div><div class="chat" id="chat" aria-live="polite"></div><div class="say"><div id="deal" role="group" aria-label="Sandoris"></div><div id="quick" class="chips" role="group" aria-label="Greiti atsakymai" hidden></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form></div>`,
         'narrow',
       );
       const box = document.querySelector('.send textarea');
       box.value = chatDraft(id);
-      box.addEventListener('input', () => chatDraft(id, box.value));
+      box.addEventListener('input', () => {
+        chatDraft(id, box.value);
+        drawQuick();
+      });
       drawChat(d);
       if (!DEMO)
         state.timer = setInterval(() => {

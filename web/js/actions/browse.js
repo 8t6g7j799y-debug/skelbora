@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { forgetRecent } from '../components/recent.js';
 import { esc, phoneLink } from '../format.js';
+import { QUICK, quickChips } from '../pages/messages.js';
 import { nav, needLogin, render } from '../router.js';
 import { REPORT_REASONS } from '../shared.js';
 import { root, state } from '../state.js';
@@ -76,12 +77,28 @@ export default {
     toast(on ? 'Pranešime apie naujas prekes.' : 'Nebesekate.');
     render(true);
   },
+  quick(b) {
+    const t = b.closest('form, .say').querySelector('textarea');
+    t.value = b.textContent;
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+    t.focus();
+  },
+  'close-filters'() {
+    const f = document.querySelector('.fbox');
+    f.open = false;
+    f.querySelector('summary').focus();
+  },
   write() {
     if (needLogin()) return;
-    ask('Žinutė pardavėjui', area('Žinutė', 'text', 1, 2000), 'Siųsti', async f => {
-      const r = await api('POST', '/conversations', { listingId: state.view.l.id, text: f.text });
-      nav('pokalbis/' + r.id);
-    });
+    ask(
+      'Žinutė pardavėjui',
+      `<div class="chips" role="group" aria-label="Dažni klausimai">${quickChips(QUICK.buyer)}</div>${area('Žinutė', 'text', 1, 2000)}`,
+      'Siųsti',
+      async f => {
+        const r = await api('POST', '/conversations', { listingId: state.view.l.id, text: f.text });
+        nav('pokalbis/' + r.id);
+      },
+    );
   },
   async phone(b) {
     if (needLogin()) return;
