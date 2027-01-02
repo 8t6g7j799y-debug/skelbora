@@ -958,3 +958,118 @@ test('keli pasirinkimai filtre, gamintojų pasiūlymai, dydis kortelėje ir siun
     [['Kelnės ir džinsai', 'S|M']],
   );
 });
+test('juodraštis tęsiamas kitur, paskelbus nuotraukos persikelia, o pašalinus dingsta ir failai', async () => {
+  const { existsSync } = await import('node:fs'),
+    { default: sharp } = await import('sharp'),
+    { UPLOAD_DIR } = await import('../src/files.js'),
+    path = await import('node:path'),
+    photo = c =>
+      sharp({ create: { width: 90, height: 60, channels: 3, background: c } })
+        .jpeg()
+        .toBuffer(),
+    there = u => existsSync(path.join(UPLOAD_DIR, path.basename(u))),
+    s = await user(),
+    o = await user(),
+    img = async (id, c = '#a33', qs = '') => s.req('POST', `/drafts/${id}/images${qs}`, await photo(c), 'image/jpeg');
+  const { id } = await s.post('/drafts', {
+    form: { title: 'Lempa', price: '12,5', junk: 'x', attrs: { brand: 'Ikea', '<b>': 'x' }, delivery: ['pickup'] },
+  });
+  const a = await img(id),
+    b = await img(id, '#3a3');
+  assert.equal(b.status, 201, b.error);
+  let d = (await s.get('/drafts/' + id)).draft;
+  assert.deepEqual(d.form, { title: 'Lempa', price: '12,5', attrs: { brand: 'Ikea' }, delivery: ['pickup'] });
+  assert.deepEqual(
+    d.images.map(i => i.id),
+    [a.id, b.id],
+  );
+  // Svetimas juodraštis nepasiekiamas.
+  assert.equal((await o.get('/drafts/' + id)).status, 404);
+  assert.equal((await o.req('PUT', '/drafts/' + id, { form: {} })).status, 404);
+  assert.equal((await o.req('POST', `/drafts/${id}/images`, await photo('#111'), 'image/jpeg')).status, 404);
+  assert.equal((await o.req('DELETE', `/drafts/${id}/images/${a.id}`)).status, 404);
+  await o.req('DELETE', '/drafts/' + id);
+  assert.equal((await o.post('/listings', { ...L, draft: id })).status, 409);
+  assert.equal((await o.get('/listings?mine=1')).items.length, 0, 'su svetimu juodraščiu skelbimas nesukuriamas');
+  assert.equal((await s.get('/drafts')).items[0].photos, 2);
+  // Tvarka, keitimas, šalinimas.
+  assert.equal((await s.req('PUT', `/drafts/${id}/images/order`, { ids: [b.id, a.id] })).status, 200);
+  assert.equal((await s.req('PUT', `/drafts/${id}/images/order`, { ids: [b.id] })).status, 409);
+  const a2 = await img(id, '#33a', '?replace=' + a.id);
+  assert.equal(a2.id, a.id);
+  assert.deepEqual([there(a.url), there(a2.url)], [false, true]);
+  const extra = await img(id, '#555');
+  assert.equal((await s.req('DELETE', `/drafts/${id}/images/${extra.id}`)).status, 200);
+  assert.equal(there(extra.url), false);
+  // Klaidingas skelbimas juodraščio nesugadina.
+  assert.equal((await s.post('/listings', { ...L, title: 'x', draft: id })).status, 400);
+  assert.equal((await s.get('/drafts/' + id)).status, 200);
+  const both = await Promise.all([s.post('/listings', { ...L, draft: id }), s.post('/listings', { ...L, draft: id })]);
+  assert.deepEqual(both.map(x => x.status).sort(), [201, 409], 'du paspaudimai – vienas skelbimas');
+  const l = (await s.get('/listings/' + both.find(x => x.id).id)).listing;
+  assert.deepEqual(
+    l.images.map(i => i.id),
+    [b.id, a.id],
+  );
+  assert.ok(l.images.every(i => there(i.url)));
+  assert.equal((await s.get('/listings?mine=1')).items.length, 1);
+  assert.equal((await s.get('/drafts')).items.length, 0);
+  // Ištrynus, pasenus ir uždarius paskyrą failų nelieka.
+  const two = (await s.post('/drafts', { form: {} })).id,
+    u2 = (await img(two)).url;
+  await s.req('DELETE', '/drafts/' + two);
+  assert.equal(there(u2), false);
+  const old = (await s.post('/drafts', { form: {} })).id,
+    u3 = (await img(old)).url;
+  await q(`UPDATE drafts SET updated_at=now() - interval '91 days' WHERE id=$1`, [old]);
+  const { cleanOld } = await import('../src/retention.js');
+  assert.equal((await cleanOld()).drafts, 1);
+  assert.equal(there(u3), false);
+  await s.post('/drafts', { form: { title: 'Dar viena' } });
+  assert.equal((await s.get('/me/export')).drafts[0].form.title, 'Dar viena');
+  const u4 = (await img((await s.get('/drafts')).items[0].id)).url;
+  const c = await s.req('DELETE', '/me', { password: 'slaptazodis-1' });
+  assert.equal(c.status, 200, c.error);
+  assert.equal(there(u4), false);
+  assert.equal((await q('SELECT 1 FROM drafts WHERE user_id=$1', [s.id])).rowCount, 0);
+});
+test('juodraščių kiekis ribojamas, nepatvirtintos paskyros failai ištrinami kartu su ja', async () => {
+  const s = await user();
+  await q('UPDATE users SET email_verified_at=NULL WHERE id=$1', [s.id]);
+  const all = await Promise.all(Array.from({ length: 6 }, () => s.post('/drafts', { form: {} })));
+  assert.equal(all.filter(x => x.status === 201).length, 3);
+  assert.equal((await s.post('/drafts', { form: [] })).status, 400);
+  await q(`UPDATE users SET created_at=now() - interval '40 days' WHERE id=$1`, [s.id]);
+  const { cleanOld } = await import('../src/retention.js');
+  await cleanOld();
+  assert.equal((await q('SELECT 1 FROM users WHERE id=$1', [s.id])).rowCount, 0);
+});
+test('pardavėjo atsakymo greitis skaičiuojamas iš pokalbių', async () => {
+  const s = await user(),
+    { id } = await add(s),
+    see = async () => [(await s.get('/users/' + s.id)).user.reply, (await s.get('/listings/' + id)).listing.sellerReply];
+  /** Pirkėjas parašė prieš ago val., pardavėjas atsakė po took val. (null – neatsakė). */
+  const talk = async (ago, took) => {
+    const b = await user(),
+      k = (await b.post('/conversations', { listingId: id, text: 'Ar dar yra?' })).id;
+    if (took !== null) await s.post(`/conversations/${k}/messages`, { text: 'Taip.' });
+    await q(`UPDATE messages SET created_at=now() - $2 * interval '1 hour' WHERE conversation_id=$1 AND sender_id=$3`, [k, ago, b.id]);
+    await q(`UPDATE messages SET created_at=now() - $2 * interval '1 hour' WHERE conversation_id=$1 AND sender_id=$3`, [
+      k,
+      ago - took,
+      s.id,
+    ]);
+  };
+  await talk(50, 0.5);
+  await talk(50, 0.5);
+  assert.deepEqual(await see(), [null, null], 'dviejų pokalbių per mažai');
+  await talk(1, null); // dar laukia atsakymo: nevertinama
+  assert.deepEqual(await see(), [null, null]);
+  await talk(50, 30);
+  assert.deepEqual(await see(), ['hour', 'hour']);
+  await talk(50, 5);
+  await talk(50, 5);
+  assert.deepEqual(await see(), ['hours', 'hours']);
+  for (let i = 0; i < 6; i++) await talk(100, null);
+  assert.deepEqual(await see(), [null, null], 'dažniausiai neatsako');
+});

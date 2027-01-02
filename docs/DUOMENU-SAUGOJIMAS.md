@@ -10,6 +10,7 @@ Senus duomenis programa ištrina pati, kas 6 valandas. Terminai surašyti `src/r
 | Pranešimai svetainėje | 180 dienų | |
 | Išsiųsti laiškai | 30 dienų | |
 | Paieškų be rezultatų žodžiai | 90 dienų | Be ryšio su žmogumi; el. paštai ir numeriai neįrašomi |
+| Nebaigti skelbimai ir jų nuotraukos | 90 dienų nuo paskutinio pakeitimo | |
 | Nepatvirtintos paskyros | 30 dienų | |
 | Išnagrinėti pranešimai apie pažeidimus | 2 metai | |
 | Atsakyti pagalbos klausimai | 2 metai nuo atsakymo | |

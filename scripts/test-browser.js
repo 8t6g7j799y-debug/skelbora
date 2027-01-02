@@ -151,6 +151,18 @@ async function run(kind) {
     await seller.fill('#f-description', 'Lentyna bandymui, geros būklės.');
     await seller.fill('[name=city]', 'Kaunas');
     await seller.fill('[name=price]', '15');
+    await seller.waitForSelector('#draft-state:has-text("Juodraštis išsaugotas")');
+    await seller.waitForURL(/juodrastis=/);
+    const undone = seller.url();
+    await seller.goto(B + 'ikelti');
+    await seller.click('main a:has-text("Tęsti")');
+    await seller.waitForURL(undone);
+    await seller.reload();
+    await seller.waitForSelector('#pics > div:nth-of-type(2)');
+    assert.equal(await seller.inputValue('[name=title]'), 'Naršyklės bandymo lentyna');
+    assert.equal(await seller.inputValue('[name=price]'), '15');
+    assert.ok(await seller.inputValue('select[name=sub]'), 'pogrupis');
+    step('juodraštis išsaugotas ir tęsiamas');
     await seller.click('[data-form=listing] button.b:not([type=button])');
     await seller.waitForURL(/skelbimas\//);
     const item = seller.url();
@@ -159,6 +171,42 @@ async function run(kind) {
     assert.equal(sizes[0][0], sizes[0][1], 'pirma apkirpta kvadratu: ' + sizes);
     assert.ok(sizes[1][1] > sizes[1][0], 'nekeista nuotrauka turi likti stačia: ' + sizes);
     step('skelbimas su nuotrauka');
+
+    await seller.goto(B + 'daug');
+    await seller.setInputFiles(
+      '#bulk-file',
+      [1, 2, 3].map(i => ({ name: `d${i}.jpg`, mimeType: 'image/jpeg', buffer: photo })),
+    );
+    await seller.waitForSelector('.bitem');
+    await seller.click('#bulk-one:visible', { timeout: 1000 }).catch(() => {}); // laikas vienodas, tad dažniausiai jau atskirta
+    await seller.waitForSelector('.bitem:nth-of-type(3)');
+    await seller.fill('.bitem:nth-of-type(1) [data-b=title]', 'Vaikiška striukė');
+    await seller.click('.bitem:nth-of-type(2) [data-act=bulk-join]');
+    assert.equal(await seller.locator('.bitem').count(), 2);
+    assert.equal(await seller.inputValue('.bitem:nth-of-type(1) [data-b=title]'), 'Vaikiška striukė');
+    await seller.click('.bitem:nth-of-type(1) [data-act=bulk-split]');
+    await seller.click('.bitem:nth-of-type(2) [data-act=bulk-join]');
+    await seller.fill('.bitem:nth-of-type(2) [data-b=title]', 'Senas radijas');
+    await seller.fill('.bitem:nth-of-type(2) [data-b=price]', '20');
+    await seller.click('#bulk-go');
+    await seller.waitForURL(/juodrasciai/);
+    await until(seller, () => document.querySelectorAll('.li.mine').length === 2);
+    await seller.click('a:has-text("Pradėti")');
+    await seller.waitForURL(/eile=1/);
+    await seller.waitForSelector('#pics > div:nth-of-type(2)');
+    assert.equal(await seller.inputValue('[name=title]'), 'Vaikiška striukė');
+    assert.ok(await seller.inputValue('[name=category]'), 'kategorija pagal pavadinimą');
+    await seller.fill('#f-description', 'Šilta žieminė striukė, dėvėta.');
+    await seller.fill('[name=city]', 'Kaunas');
+    await seller.fill('[name=price]', '9');
+    for (const sel of await seller.locator('#dyn select[required]').all())
+      if (!(await sel.inputValue())) await sel.selectOption({ index: 1 });
+    await seller.click('[data-form=listing] button.b:not([type=button])');
+    await until(seller, () => document.querySelector('[name=title]')?.value === 'Senas radijas');
+    await seller.click('[data-act=draft-rm]');
+    await seller.locator('dialog[open] .go .b').first().click();
+    await seller.waitForSelector('main :text("Juodraščių nėra")');
+    step('keli daiktai iš karto, juodraščių eilė');
 
     await buyer.goto(item);
     await buyer.click('main [data-act=write]');

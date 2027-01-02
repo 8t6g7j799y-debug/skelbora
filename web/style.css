@@ -2345,3 +2345,41 @@ details[open] > summary {
   border: 0;
   accent-color: var(--main);
 }
+
+/* Kelių daiktų įkėlimas */
+.addpic {
+  position: relative;
+}
+.addpic.wide {
+  background: var(--art);
+  min-height: 130px;
+  border-radius: 12px;
+  gap: 4px;
+  padding: 16px;
+  text-align: center;
+}
+.addpic:focus-within {
+  outline: 3px solid var(--focus, #1d4d92);
+  outline-offset: 2px;
+}
+.bitem {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+.bitem h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.thumbs button.cut {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: 34px;
+  padding: 4px;
+}
+.addpic .mute {
+  color: #454e5e;
+}

@@ -1,5 +1,6 @@
 // Duomenų saugojimo terminai. Senesni duomenys ištrinami patys. Lentelė su paaiškinimais: docs/DUOMENU-SAUGOJIMAS.md
 import { q, tx } from './db.js';
+import { dropDrafts } from './routes/drafts.js';
 import { removeFiles, PRIVATE_DIR } from './files.js';
 /** Dienos. Prieš paleidimą terminus turi patvirtinti teisininkas. */
 export const KEEP = {
@@ -9,6 +10,7 @@ export const KEEP = {
   notes: 180, // pranešimai svetainėje
   mail: 30, // išsiųsti laiškai
   misses: 90, // nerastų paieškų žodžiai, be ryšio su žmogumi
+  drafts: 90, // nebaigti skelbimai nuo paskutinio pakeitimo
   unverified: 30, // nepatvirtintos paskyros
   reports: 730, // išnagrinėti pranešimai apie pažeidimus ir bandytojų pastabos
   tax: 365 * 10, // mokesčių duomenys uždarius paskyrą
@@ -32,6 +34,11 @@ export async function cleanOld() {
   });
   await removeFiles(chats.files, PRIVATE_DIR);
   done.chats = chats.n;
+  const undone = await tx(c =>
+    dropDrafts(c, `d.id IN (SELECT id FROM drafts WHERE ${old('updated_at', KEEP.drafts)} ORDER BY updated_at LIMIT 500)`, []),
+  );
+  await removeFiles(undone.files);
+  done.drafts = undone.n;
   done.address = (
     await q(
       `UPDATE orders SET address='', note='', phone='' WHERE id IN (SELECT id FROM orders WHERE (address<>'' OR note<>'' OR phone<>'') AND status NOT IN ${OPEN} AND ${old('updated_at', KEEP.address)} LIMIT 1000)`,
@@ -64,7 +71,12 @@ export async function cleanOld() {
   );
   for (const { id } of rows)
     try {
-      done.unverified += (await q('DELETE FROM users WHERE id=$1 AND email_verified_at IS NULL', [id])).rowCount;
+      const { n, files } = await tx(async c => {
+        const d = await dropDrafts(c, 'd.user_id=$1', [id]);
+        return { ...d, n: (await c.query('DELETE FROM users WHERE id=$1 AND email_verified_at IS NULL', [id])).rowCount };
+      });
+      done.unverified += n;
+      await removeFiles(files);
     } catch (e) {
       if (e.code !== '23503') throw e; // yra susijusių įrašų: tokią paskyrą paliekame
     }

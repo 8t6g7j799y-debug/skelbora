@@ -1,7 +1,9 @@
 // Skelbimas, parduotuvė ir įkėlimas iš lentelės.
 import { api } from '../api.js';
-import { dropDraft } from '../components/draft.js';
+import { saveBulk } from '../components/bulk.js';
+import { dropLocal, saveDraft } from '../components/draft.js';
 import { formState } from '../components/listing-form.js';
+import { needsSync, syncPics } from '../components/pics.js';
 import { esc, euros, priceOf } from '../format.js';
 import { nav, render } from '../router.js';
 import { CATEGORIES, parseTable, tableToListings } from '../shared.js';
@@ -47,26 +49,37 @@ export default {
   async listing(f, el) {
     const st = formState(el);
     if (f.stock != null && !/^\d+$/.test(f.stock.trim())) throw new Error('Kiekį įveskite sveikuoju skaičiumi.');
-    const body = { ...f, ...st, priceCents: euros(f.price), confirm: f.confirm === 'on' },
-      isNew = !state.view.id;
+    const v = state.view,
+      body = { ...f, ...st, priceCents: euros(f.price), confirm: f.confirm === 'on' },
+      isNew = !v.id,
+      photos = async job => {
+        try {
+          await job();
+        } catch (e) {
+          throw new Error(`${v.id ? 'Skelbimas išsaugotas, bet nuotraukos' : 'Nuotraukos'} įkelti nepavyko: ${e.message}`, { cause: e });
+        }
+      };
     if (isNew) {
-      state.view.id = (await api('POST', '/listings', body)).id;
-      dropDraft();
-      state.view.draft = false;
-    } else await api('PATCH', '/listings/' + state.view.id, body);
-    while (state.view.files.length) {
-      // įkėlus dalį nuotraukų ir nutrūkus ryšiui, galima tęsti nuo tos pačios vietos
-      const x = state.view.files[0];
-      let im;
-      try {
-        im = await api('POST', `/listings/${state.view.id}/images`, x.blob, true);
-      } catch (e) {
-        throw new Error(`Skelbimas išsaugotas, bet nuotraukos įkelti nepavyko: ${e.message}`, { cause: e });
+      clearTimeout(v.timer);
+      await photos(() => saveDraft(v).catch(e => (v.draftId || e.network ? Promise.reject(e) : null))); // pasiekus juodraščių ribą skelbti vis tiek galima
+      v.id = (await api('POST', '/listings', { ...body, draft: v.draftId })).id;
+      dropLocal();
+      if (v.draftId) Object.assign(v, { draftId: null, draft: false });
+    } else await api('PATCH', '/listings/' + v.id, body);
+    if (needsSync(v)) await photos(() => syncPics(v, '/listings/' + v.id));
+    if (isNew && v.queue) {
+      const { items } = await api('GET', '/drafts').catch(() => ({ items: [] }));
+      if (items.length) {
+        toast(`Paskelbta. Liko juodraščių: ${items.length}.`);
+        return nav(`ikelti?juodrastis=${items.at(-1).id}&eile=1`, true);
       }
-      state.view.images.push(im);
-      state.view.files.shift();
     }
     toast(isNew ? 'Skelbimas paskelbtas.' : 'Išsaugota.');
-    nav('skelbimas/' + state.view.id);
+    nav('skelbimas/' + v.id, isNew);
+  },
+  async bulk(f, el) {
+    const n = await saveBulk({ city: f.city, delivery: new FormData(el).getAll('delivery') });
+    toast(`Paruošta juodraščių: ${n}.`);
+    nav('juodrasciai', true);
   },
 };

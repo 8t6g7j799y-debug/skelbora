@@ -41,13 +41,17 @@ export default {
   async mano(_, sp) {
     const now = Object.hasOwn(LISTING_STATUS, sp.get('status') ?? '') ? sp.get('status') : '',
       url = '/listings?mine=1' + (now ? '&status=' + now : ''),
-      d = await api('GET', url),
+      [d, { items: drafts }] = await Promise.all([api('GET', url), api('GET', '/drafts').catch(() => ({ items: [] }))]),
       c = d.counts ?? {},
       sum = Object.values(c).reduce((a, n) => a + n, 0),
       off = state.me.awaySince;
     return () =>
       page(
-        `<div class="row sp"><h1>Mano skelbimai</h1><div class="row">${state.me.sellerType === 'private' ? '' : go('importas', 'Įkelti iš lentelės', 'b alt')}${go('ikelti', 'Įdėti skelbimą', 'b')}</div></div>${
+        `<div class="row sp"><h1>Mano skelbimai</h1><div class="row">${state.me.sellerType === 'private' ? '' : go('importas', 'Įkelti iš lentelės', 'b alt')}${go('daug', 'Įkelti kelis', 'b alt')}${go('ikelti', 'Įdėti skelbimą', 'b')}</div></div>${
+          drafts.length
+            ? `<div class="buy row sp"><span>Nebaigtų skelbimų: ${drafts.length}</span>${go('juodrasciai', 'Juodraščiai', 'b alt sm')}</div>`
+            : ''
+        }${
           off
             ? `<section class="buy row sp"><div><b>Atostogaujate nuo ${day(off)}</b><p class="small">Skelbimai laikinai paslėpti.</p></div>${act('away', 'Grįžau, rodyti skelbimus', 'b', 'data-on=""')}</section>`
             : ''

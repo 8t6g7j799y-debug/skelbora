@@ -28,6 +28,8 @@ import { checkCode } from '../totp.js';
 import { sendLink, useToken } from '../mail.js';
 import { removeFiles, saveImage, sniff, PRIVATE_DIR } from '../files.js';
 import { squareImage } from '../thumbs.js';
+import { dropDrafts } from './drafts.js';
+import { replySpeed } from '../reply.js';
 const r = Router();
 r.param('id', uuidParam);
 
@@ -254,6 +256,7 @@ r.get('/me/export', auth, limit(10, 60), async (req, res) => {
   res.attachment('skelbora-mano-duomenys.json').json({
     profile: mine(req.user),
     listings: await all('SELECT id, title, description, price_cents, status, created_at FROM listings WHERE seller_id=$1'),
+    drafts: await all('SELECT form, created_at, updated_at FROM drafts WHERE user_id=$1'),
     orders:
       await all(`SELECT id, listing_id, CASE WHEN buyer_id=$1 THEN 'buyer' ELSE 'seller' END AS side, title, quantity, price_cents, shipping_cents, status, delivery, note, shipping_carrier, tracking_code, dispute_reason, created_at, updated_at, CASE WHEN buyer_id=$1 THEN phone END AS phone,
       CASE WHEN buyer_id=$1 OR (status IN ('accepted','shipped','disputed','completed') AND NOT (status='accepted' AND pay_required AND NOT EXISTS (SELECT 1 FROM payments y WHERE y.order_id=orders.id AND y.status IN ('paid','release_pending','released')))) THEN address ELSE '' END AS address FROM orders WHERE $1 IN (buyer_id, seller_id)`),
@@ -318,6 +321,7 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
     );
     await c.query(`UPDATE listings SET status='removed' WHERE seller_id=$1 AND status<>'sold'`, [id]);
     await c.query('DELETE FROM sessions WHERE user_id=$1', [id]);
+    const undone = await dropDrafts(c, 'd.user_id=$1', [id]);
     for (const t of [
       'email_tokens',
       'saved_searches',
@@ -364,7 +368,7 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
       company_name='', company_code='', business_address='', role='user', status='closed' WHERE id=$1`,
       [id],
     );
-    return imgs.rows.flatMap(x => [x.file, x.thumb]).filter(Boolean);
+    return [...imgs.rows.flatMap(x => [x.file, x.thumb]).filter(Boolean), ...undone.files];
   });
   await removeFiles([...files, ...logo]);
   await removeFiles(shots, PRIVATE_DIR);
@@ -380,7 +384,7 @@ r.get('/users/:id', async (req, res) => {
     created_at AS "createdAt", away_since IS NOT NULL AS away, '/uploads/'||avatar AS avatar, about,
     CASE WHEN seen_at > now() - interval '1 day' THEN 'day' WHEN seen_at > now() - interval '7 days' THEN 'week' WHEN seen_at > now() - interval '30 days' THEN 'month' WHEN seen_at IS NOT NULL THEN 'old' END AS seen,
     (SELECT count(*)::int FROM follows WHERE shop_id=users.id) AS followers, (SELECT slug FROM shops WHERE user_id=users.id) AS "shopSlug",
-    (SELECT count(*)::int FROM orders WHERE seller_id=users.id AND status='completed') AS sold FROM users WHERE id=$1 AND status='active'`,
+    ${replySpeed('users.id')} AS reply, (SELECT count(*)::int FROM orders WHERE seller_id=users.id AND status='completed') AS sold FROM users WHERE id=$1 AND status='active'`,
     [req.params.id],
   );
   if (!u) notFound('Naudotojas nerastas.');

@@ -74,6 +74,7 @@ Pokalbiai: vienas pirkėjas ir vienas skelbimas.
 | buyer_read_at | timestamp with time zone | ne |  |
 | seller_read_at | timestamp with time zone | ne |  |
 | last_at | timestamp with time zone | ne |  |
+| reminded_at | timestamp with time zone | taip |  |
 
 ## courier_claims
 
@@ -89,6 +90,32 @@ Pretenzijos kurjeriui dėl platformos nuostolių.
 | created_at | timestamp with time zone | ne |  |
 | sent_at | timestamp with time zone | taip |  |
 | done_at | timestamp with time zone | taip |  |
+
+## draft_images
+
+Juodraščių nuotraukos; paskelbus perkeliamos į `listing_images`.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| draft_id | uuid | ne | drafts |
+| file | text | ne |  |
+| thumb | text | taip |  |
+| phash | bit | taip |  |
+| position | integer | ne |  |
+| created_at | timestamp with time zone | ne |  |
+
+## drafts
+
+Nebaigti skelbimai, po 90 dienų be pakeitimų ištrinami.
+
+| Stulpelis | Tipas | Gali būti tuščias | Rodo į |
+|---|---|---|---|
+| id | uuid | ne |  |
+| user_id | uuid | ne | users |
+| form | jsonb | ne |  |
+| created_at | timestamp with time zone | ne |  |
+| updated_at | timestamp with time zone | ne |  |
 
 ## email_outbox
 

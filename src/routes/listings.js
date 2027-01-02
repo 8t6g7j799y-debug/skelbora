@@ -9,6 +9,8 @@ import { cleanImage, makeThumb } from '../thumbs.js';
 import { demand, miss } from '../demand.js';
 import { similarPrices } from '../hints.js';
 import { review } from '../moderation.js';
+import { publishDraft } from './drafts.js';
+import { replySpeed } from '../reply.js';
 const r = Router();
 r.param('id', uuidParam);
 r.param('imageId', uuidParam);
@@ -150,7 +152,7 @@ r.get('/listings/:id', async (req, res) => {
     rows: [l],
   } = await q(
     `SELECT ${COLS}, l.description, l.attrs, l.multi, l.parcel, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", '/uploads/'||u.avatar AS "sellerAvatar", u.seller_type AS "sellerType",
-    u.company_name AS "companyName", u.company_code AS "companyCode", u.business_address AS "businessAddress", CASE WHEN u.seller_type<>'private' THEN u.email END AS "businessEmail", u.created_at AS "sellerSince", u.phone<>'' AS "hasPhone", json_build_object('two', u.bundle_two, 'more', u.bundle_more) AS bundle, u.status AS "userStatus",
+    u.company_name AS "companyName", u.company_code AS "companyCode", u.business_address AS "businessAddress", CASE WHEN u.seller_type<>'private' THEN u.email END AS "businessEmail", u.created_at AS "sellerSince", ${replySpeed('u.id')} AS "sellerReply", u.phone<>'' AS "hasPhone", json_build_object('two', u.bundle_two, 'more', u.bundle_more) AS bundle, u.status AS "userStatus",
     (SELECT round(avg(rating),1)::float FROM reviews WHERE subject_id=u.id AND about='seller' AND status='visible') AS rating,
     (SELECT count(*)::int FROM reviews WHERE subject_id=u.id AND about='seller' AND status='visible') AS "reviewCount"
     FROM listings l JOIN users u ON u.id=l.seller_id WHERE l.id=$2`,
@@ -236,11 +238,18 @@ const vals = l => [
   l.parcel,
 ];
 r.post('/listings', verified, limit(40, 60), async (req, res) => {
-  const { rows } = await q(
-    `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, parcel)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-    [req.user.id, ...vals(cleanListing(req.body))],
-  );
+  const v = vals(cleanListing(req.body)),
+    draft = req.body.draft;
+  if (draft != null && !isUuid(draft)) bad('Neteisingas juodraštis.');
+  const rows = await tx(async c => {
+    const { rows } = await c.query(
+      `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, parcel)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+      [req.user.id, ...v],
+    );
+    if (draft) await publishDraft(c, draft, req.user.id, rows[0].id);
+    return rows;
+  });
   // Registruojantis miesto neklausiama: jį sužinome iš pirmo skelbimo ir kitą kartą įrašome patys.
   if (!req.user.city)
     await q(`UPDATE users u SET city=l.city FROM listings l WHERE u.id=$1 AND u.city='' AND l.id=$2`, [req.user.id, rows[0].id]);

@@ -83,6 +83,19 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/sandbox/shipments/:id` | prisijungęs | Imituoti kitą siuntos etapą (tik sandbox) |
 | GET | `/stats` | prisijungęs | Pardavėjo statistika |
 
+## drafts (`src/routes/drafts.js`)
+
+| Metodas | Adresas | Prieiga | Paskirtis |
+|---|---|---|---|
+| GET | `/drafts` | prisijungęs | Mano nebaigti skelbimai |
+| GET | `/drafts/:id` | prisijungęs | Vienas juodraštis su nuotraukomis |
+| POST | `/drafts` | prisijungęs | Sukurti juodraštį (`form`: bet kiek užpildyti skelbimo laukai) |
+| PUT | `/drafts/:id` | prisijungęs | Išsaugoti juodraščio tekstą |
+| DELETE | `/drafts/:id` | prisijungęs | Ištrinti juodraštį su nuotraukomis |
+| POST | `/drafts/:id/images` | prisijungęs | Pridėti nuotrauką; `?replace=ID` – pakeisti esamą |
+| PUT | `/drafts/:id/images/order` | prisijungęs | Nuotraukų tvarka (`ids`) |
+| DELETE | `/drafts/:id/images/:imageId` | prisijungęs | Pašalinti nuotrauką |
+
 ## extras (`src/routes/extras.js`)
 
 | Metodas | Adresas | Prieiga | Paskirtis |

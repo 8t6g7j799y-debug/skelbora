@@ -20,6 +20,7 @@ import { paymentWebhook, courierWebhook } from './payments.js';
 import offers from './routes/offers.js';
 import shops from './routes/shops.js';
 import seller from './routes/seller.js';
+import drafts from './routes/drafts.js';
 import admin from './routes/admin.js';
 import pages, { missing } from './pages.js';
 
@@ -102,7 +103,7 @@ api.use(
   noNul,
   loadUser,
 );
-api.use(account, listings, messages, liveRoutes, orders, security, extras, deals, offers, shops, seller, admin);
+api.use(account, listings, messages, liveRoutes, orders, security, extras, deals, offers, shops, seller, drafts, admin);
 api.use((req, res, next) => next(new HttpError(404, 'Nerasta.')));
 app.use('/api', api);
 app.use(pages);

@@ -1,6 +1,6 @@
 // Paskyra, dviejų žingsnių prisijungimas, blokavimas, išsaugotos paieškos.
 import { install, pushOff, pushOn } from '../components/device.js';
-import { dropDraft } from '../components/draft.js';
+import { dropLocal } from '../components/draft.js';
 import { api } from '../api.js';
 import { esc } from '../format.js';
 import { nav, needLogin, render } from '../router.js';
@@ -110,7 +110,7 @@ export default {
   },
   async logout() {
     await api('POST', '/auth/logout', {});
-    dropDraft();
+    dropLocal();
     nav('');
   },
   'see-pass'(b) {

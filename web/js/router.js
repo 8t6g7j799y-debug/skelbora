@@ -20,6 +20,12 @@ export function nav(p, replace) {
   return render();
 }
 
+/** Pakeičia adresą neperpiešdama puslapio. */
+export const rename = p => {
+  if (!DEMO) history.replaceState(null, '', '/' + p);
+  state.path = p;
+};
+
 export const here = () => location.pathname.slice(1) + location.search;
 
 export const needLogin = () => {
@@ -56,6 +62,8 @@ export const PRIVATE = [
   'mano-parduotuve',
   'sekami',
   'dydziai',
+  'juodrasciai',
+  'daug',
   'importas',
   'balansas',
 ];

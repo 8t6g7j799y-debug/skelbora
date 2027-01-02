@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { day, esc, opts, stars } from '../format.js';
 import { CATEGORIES, SELLER_TYPES } from '../shared.js';
 import { H, state } from '../state.js';
-import { act, avatar, card, empty, field, go, logo, moreBtn, page, revPics } from '../ui.js';
+import { act, avatar, card, empty, field, go, logo, moreBtn, page, replyText, revPics } from '../ui.js';
 
 /** Rodoma tik apytiksliai: tikslaus laiko kitiems žinoti nereikia. */
 const SEEN = { day: 'buvo per pastarąją parą', week: 'buvo šią savaitę', month: 'buvo šį mėnesį', old: 'seniai nesilankė' };
@@ -19,7 +19,7 @@ export default {
         u.rating
           ? `<p>${stars(u.rating)} ${u.rating} <span class="mute">(${u.reviewCount})</span></p>`
           : '<p class="mute small">Atsiliepimų dar nėra</p>'
-      }<p class="small mute">${[SELLER_TYPES[u.sellerType], esc(u.city), SEEN[u.seen], `narys nuo ${day(u.createdAt)}`].filter(Boolean).join(' · ')}</p><p class="small"><b>${u.sold ?? 0}</b> parduota, <b>${u.followers ?? 0}</b> ${u.followers === 1 ? 'sekėjas' : 'sekėjų'}</p><div class="row">${own ? go('duomenys', 'Redaguoti profilį', 'b') : act('follow', u.following ? 'Nebesekti' : 'Sekti', u.following ? 'b alt' : 'b', `data-id="${u.id}" data-on="${u.following ? '' : 1}"`)}${u.shopSlug ? go('parduotuve/' + u.shopSlug, 'Parduotuvė', 'b alt') : ''}</div></div></div>
+      }<p class="small mute">${[SELLER_TYPES[u.sellerType], esc(u.city), SEEN[u.seen], `narys nuo ${day(u.createdAt)}`].filter(Boolean).join(' · ')}</p><p class="small"><b>${u.sold ?? 0}</b> parduota, <b>${u.followers ?? 0}</b> ${u.followers === 1 ? 'sekėjas' : 'sekėjų'}</p>${replyText(u.reply) ? `<p class="small">${replyText(u.reply)}</p>` : ''}<div class="row">${own ? go('duomenys', 'Redaguoti profilį', 'b') : act('follow', u.following ? 'Nebesekti' : 'Sekti', u.following ? 'b alt' : 'b', `data-id="${u.id}" data-on="${u.following ? '' : 1}"`)}${u.shopSlug ? go('parduotuve/' + u.shopSlug, 'Parduotuvė', 'b alt') : ''}</div></div></div>
       ${u.about ? `<p class="pre">${esc(u.about)}</p>` : ''}${u.sellerType === 'company' ? `<p>${esc(u.companyName)}, įmonės kodas ${esc(u.companyCode)} <span class="mute">(nurodė pardavėjas, netikrinta)</span></p>` : ''}${u.away ? '<p><span class="tag">Atostogauja</span> Dalis skelbimų laikinai paslėpta.</p>' : ''}
       <h2>Skelbimai${ls.total ? ` <span class="mute">${ls.total}</span>` : ''}</h2>${ls.items.length ? `<div class="grid" id="results">${ls.items.map(card).join('')}</div>${moreBtn(ls, '/listings?seller=' + id, card)}` : '<p class="mute">Aktyvių skelbimų nėra.</p>'}
       <h2>Atsiliepimai</h2>${u.rating ? `<p>${stars(u.rating)} ${u.rating} iš 5, atsiliepimų: ${u.reviewCount}</p>` : u.buyerRating ? '' : '<p class="mute">Atsiliepimų dar nėra.</p>'}${u.buyerRating ? `<p>Kaip pirkėjas: ${stars(u.buyerRating)} ${u.buyerRating} iš 5, atsiliepimų: ${u.buyerReviewCount}</p>` : ''}<div class="list">${d.reviews.map(r => `<div class="li plain rev">${avatar({ name: r.author, avatar: r.avatar })}<div>${stars(r.rating)} <b>${esc(r.author)}</b>${r.about === 'buyer' ? ' <span class="tag">kaip pirkėją</span>' : ''} <span class="mute small">${day(r.createdAt)}</span><p class="pre">${esc(r.body)}</p>${revPics(r.images)}${r.reply ? `<p class="mute pre">Atsakymas: ${esc(r.reply)}</p>` : ''}</div>${state.me?.role === 'admin' ? act('adm-review', 'Paslėpti', 'b red', `data-id="${r.id}"`) : ''}</div>`).join('')}</div>

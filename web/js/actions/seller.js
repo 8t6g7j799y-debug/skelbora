@@ -1,5 +1,6 @@
 // Skelbimų valdymas, atostogos, įkėlimas iš lentelės.
-import { dropDraft } from '../components/draft.js';
+import { drawBulk, newGroup, readBulk } from '../components/bulk.js';
+import { draftSoon, dropLocal } from '../components/draft.js';
 import { api, refreshMe } from '../api.js';
 import { drawPics } from '../components/listing-form.js';
 import { editPhoto } from '../components/photo-editor.js';
@@ -116,37 +117,69 @@ export default {
           run,
         );
   },
-  'draft-new'() {
-    dropDraft();
-    render();
+  async 'draft-rm'(b) {
+    const { id } = b.dataset;
+    ask('Ištrinti juodraštį?', '<p>Tekstas ir nuotraukos bus ištrinti. Atkurti jų negalėsite.</p>', 'Ištrinti', async () => {
+      await api('DELETE', '/drafts/' + id);
+      dropLocal();
+      toast('Juodraštis ištrintas.');
+      state.view.draft = false;
+      nav('juodrasciai', true);
+    });
   },
-  /** Perkelia nuotrauką per vieną vietą. Jau įkeltos ir naujos rikiuojamos atskirai. */
-  async move(b) {
-    const old = b.dataset.old === '1',
-      list = old ? state.view.images : state.view.files,
+  'bulk-join'(b) {
+    readBulk();
+    const { groups } = state.view,
+      i = Number(b.dataset.g),
+      [g] = groups.splice(i, 1),
+      to = groups[i - 1];
+    to.pics.push(...g.pics);
+    to.title ||= g.title;
+    to.price ||= g.price;
+    drawBulk();
+  },
+  'bulk-split'(b) {
+    readBulk();
+    const { groups } = state.view,
+      i = Number(b.dataset.g);
+    groups.splice(i + 1, 0, newGroup(groups[i].pics.splice(Number(b.dataset.k))));
+    drawBulk();
+  },
+  'bulk-rm'(b) {
+    readBulk();
+    const { groups } = state.view,
+      g = groups[b.dataset.g],
+      [x] = g.pics.splice(b.dataset.k, 1);
+    URL.revokeObjectURL(x.url);
+    if (x.id) g.gone.push(x.id);
+    if (!g.pics.length) groups.splice(b.dataset.g, 1);
+    drawBulk();
+  },
+  'bulk-one'() {
+    readBulk();
+    state.view.groups = state.view.groups.flatMap(g => g.pics.map((p, k) => (k ? newGroup([p]) : { ...g, pics: [p] })));
+    drawBulk();
+  },
+  /** Perkelia nuotrauką per vieną vietą. */
+  move(b) {
+    const { pics } = state.view,
       from = Number(b.dataset.k),
       to = from + Number(b.dataset.by);
-    if (!list[to]) return;
-    const next = [...list];
-    [next[from], next[to]] = [next[to], next[from]];
-    if (old) await api('PUT', `/listings/${state.view.id}/images/order`, { ids: next.map(i => i.id) });
-    list.splice(0, list.length, ...next);
+    if (!pics[to]) return;
+    [pics[from], pics[to]] = [pics[to], pics[from]];
     drawPics();
-    document.querySelector(`#pics [data-act=move][data-old="${old ? 1 : 0}"][data-k="${to}"][data-by="${b.dataset.by}"]`)?.focus();
+    draftSoon(state.view);
+    document.querySelector(`#pics [data-act=move][data-k="${to}"][data-by="${b.dataset.by}"]`)?.focus();
   },
   async 'edit-photo'(b) {
-    const old = b.dataset.old === '1',
-      list = old ? state.view.images : state.view.files,
-      x = list[b.dataset.k],
-      v = state.view,
-      blob = await editPhoto(x.blob ?? x.url);
-    if (!blob || v !== state.view) return;
-    if (old) Object.assign(x, await api('POST', `/listings/${v.id}/images?replace=${x.id}`, blob, true));
-    else {
-      URL.revokeObjectURL(x.url);
-      Object.assign(x, { blob, url: URL.createObjectURL(blob) });
-    }
+    const v = state.view,
+      x = v.pics[b.dataset.k],
+      blob = await editPhoto(x.blob ?? x.src ?? x.url);
+    if (!blob || v !== state.view || !v.pics.includes(x)) return;
+    if (x.url.startsWith('blob:')) URL.revokeObjectURL(x.url);
+    Object.assign(x, { blob, url: URL.createObjectURL(blob) });
     drawPics();
+    draftSoon(v, 0);
   },
   price() {
     const { l } = state.view,
@@ -174,15 +207,13 @@ export default {
     await refreshMe();
     render(true);
   },
-  'rm-new'(b) {
-    URL.revokeObjectURL(state.view.files[b.dataset.k].url);
-    state.view.files.splice(b.dataset.k, 1);
+  'rm-pic'(b) {
+    const v = state.view,
+      [x] = v.pics.splice(b.dataset.k, 1);
+    if (x.url.startsWith('blob:')) URL.revokeObjectURL(x.url);
+    if (x.id) v.gone.push(x.id);
     drawPics();
-  },
-  async 'rm-old'(b) {
-    await api('DELETE', `/listings/${state.view.id}/images/${b.dataset.id}`);
-    state.view.images = state.view.images.filter(i => i.id !== b.dataset.id);
-    drawPics();
+    draftSoon(v);
   },
   appeal() {
     ask('Apeliacija', area('Kodėl nesutinkate? <small>Bent 10 simbolių</small>', 'text', 10, 2000), 'Pateikti', async f => {

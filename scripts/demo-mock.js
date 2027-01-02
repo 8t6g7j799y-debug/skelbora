@@ -43,6 +43,8 @@ globalThis.SKELBORA_DEMO = (() => {
     createdAt: ago(2400),
     ...u,
   }));
+  const drafts = [];
+  const Dr = id => drafts.find(d => d.id === id && d.by === cur) ?? err('Juodraščio nebėra: jis paskelbtas arba ištrintas.');
   const listings = LISTINGS.map((l, i) => ({
     id: uid(),
     multi: l.stock > 1,
@@ -627,13 +629,14 @@ globalThis.SKELBORA_DEMO = (() => {
           multi: b.stock > 1,
           sellerId: cur,
           status: 'active',
-          images: [],
+          images: b.draft ? Dr(b.draft).images : [],
           favs: new Set(),
           views: 0,
           expiresAt: ago(-1440),
           createdAt: now(),
         };
         listings.unshift(l);
+        if (b.draft) drafts.splice(drafts.indexOf(Dr(b.draft)), 1);
         return { id: l.id };
       },
     ],
@@ -667,6 +670,7 @@ globalThis.SKELBORA_DEMO = (() => {
             sellerId: s.id,
             sellerName: s.name,
             sellerType: s.sellerType,
+            sellerReply: 'hours',
             companyName: s.companyName,
             companyCode: s.companyCode,
             bundle: s.bundle,
@@ -1160,6 +1164,63 @@ globalThis.SKELBORA_DEMO = (() => {
         return {};
       },
     ],
+    [
+      'GET',
+      /^\/drafts$/,
+      () => ({
+        items: drafts
+          .filter(d => d.by === cur)
+          .sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))
+          .map(d => ({ id: d.id, form: d.form, updatedAt: d.updatedAt, photos: d.images.length, image: d.images[0]?.url })),
+      }),
+    ],
+    ['GET', /^\/drafts\/(\w+)$/, id => ({ draft: { id, form: Dr(id).form, images: [...Dr(id).images] } })],
+    [
+      'POST',
+      /^\/drafts$/,
+      (_, b) => {
+        const d = { id: uid(), by: cur, form: b.form, images: [], updatedAt: now() };
+        drafts.push(d);
+        return { id: d.id };
+      },
+    ],
+    ['PUT', /^\/drafts\/(\w+)$/, (id, b) => Object.assign(Dr(id), { form: b.form, updatedAt: now() }) && {}],
+    [
+      'DELETE',
+      /^\/drafts\/(\w+)$/,
+      id => {
+        drafts.splice(drafts.indexOf(Dr(id)), 1);
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/drafts\/(\w+)\/images$/,
+      (id, blob, p) => {
+        const d = Dr(id),
+          old = d.images.find(x => x.id === p.get('replace')),
+          url = URL.createObjectURL(blob);
+        if (old) return Object.assign(old, { url });
+        d.images.push({ id: uid(), url });
+        return d.images.at(-1);
+      },
+    ],
+    [
+      'DELETE',
+      /^\/drafts\/(\w+)\/images\/(\w+)$/,
+      (id, b, p, k) => {
+        Dr(id).images = Dr(id).images.filter(i => i.id !== k);
+        return {};
+      },
+    ],
+    [
+      'PUT',
+      /^\/drafts\/(\w+)\/images\/order$/,
+      (id, b) => {
+        Dr(id).images.sort((x, y) => b.ids.indexOf(x.id) - b.ids.indexOf(y.id));
+        return {};
+      },
+    ],
     ['GET', /^\/searches$/, () => ({ items: searches.filter(s => s.by === cur) })],
     [
       'DELETE',
@@ -1217,6 +1278,7 @@ globalThis.SKELBORA_DEMO = (() => {
           blocked: blocks.some(b => b[0] === cur && b[1] === id),
           fans: undefined,
           seen: id === cur ? 'day' : 'week',
+          reply: 'hours',
           followers: fans(id).size,
           following: fans(id).has(cur),
           shopSlug: shops.find(s => s.id === id)?.slug,

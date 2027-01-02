@@ -63,36 +63,30 @@ export const formState = el => {
 };
 
 export const listingForm =
-  l => `<h1>${l.id ? 'Redaguokite skelbimą' : 'Naujas skelbimas'}</h1><form class="stack" data-form="listing"><fieldset><legend>Nuotraukos, iki ${MAX_IMAGES} <small>Pirmoji rodoma paieškoje. Palieskite, kad pasuktumėte ar apkirptumėte</small></legend><div class="thumbs" id="pics"></div></fieldset>
+  l => `<h1>${l.id ? 'Redaguokite skelbimą' : 'Naujas skelbimas'}</h1><form class="stack" data-form="listing"${l.parcel ? ' data-parcel="own"' : ''}><fieldset><legend>Nuotraukos, iki ${MAX_IMAGES} <small>Pirmoji rodoma paieškoje. Palieskite, kad pasuktumėte ar apkirptumėte</small></legend><div class="thumbs" id="pics"></div></fieldset>
   ${field('Pavadinimas', 'title', l.title, 'required minlength="5" maxlength="90" placeholder="Pvz., medinė virtuvės kėdė"')}
   <div class="two"><label>Kategorija<select name="category" id="f-category" required>${opts(CATEGORIES, l.category, 'Pasirinkite')}</select></label>${field('Miestas', 'city', l.city, 'required maxlength="60"')}</div>
   <label>Aprašymas<textarea name="description" id="f-description" required minlength="10" maxlength="4000" placeholder="Būklė, matmenys, trūkumai">${esc(l.description)}</textarea></label>
-  <div id="hint" class="stack" role="status"></div><div class="stack" id="dyn">${dynFields({ ...l, price: l.price ?? (l.priceCents != null ? String(l.priceCents / 100).replace('.', ',') : '') })}</div><p class="err" role="alert"></p><button class="b">${l.id ? 'Išsaugoti' : 'Paskelbti'}</button></form>`;
+  <div id="hint" class="stack" role="status"></div><div class="stack" id="dyn">${dynFields({ ...l, price: l.price ?? (l.priceCents != null ? String(l.priceCents / 100).replace('.', ',') : '') })}</div><p class="err" role="alert"></p><button class="b">${l.id ? 'Išsaugoti' : 'Paskelbti'}</button>${l.id ? '' : '<p class="small mute" id="draft-state"></p>'}</form>`;
 
 export function drawPics() {
   const box = document.getElementById('pics'),
-    n = state.view.images.length + state.view.files.length;
-  const arrow = (old, k, by, no) =>
+    { pics } = state.view,
+    arrow = (k, by) =>
       act(
         'move',
         icon(by < 0 ? 'back' : 'next'),
         'mv',
-        `data-old="${old}" data-k="${k}" data-by="${by}" aria-label="${no} nuotrauką perkelti ${by < 0 ? 'pirmyn' : 'atgal'}"`,
-      ),
-    cells = (list, old, before) =>
-      list
-        .map((x, k) => {
-          const no = before + k + 1;
-          return `<div>${act('edit-photo', `<img src="${esc(x.url)}" alt="">`, 'see', `aria-label="${no} nuotrauką pasukti ar apkirpti" data-old="${old}" data-k="${k}"`)}${no === 1 ? '<span class="tag hot">Pirma</span>' : ''}<span class="mvs">${k ? arrow(old, k, -1, no) : '<i></i>'}${k < list.length - 1 ? arrow(old, k, 1, no) : ''}</span>${act(
-            old ? 'rm-old' : 'rm-new',
-            icon('close'),
-            'x',
-            `aria-label="Pašalinti ${no} nuotrauką" ${old ? `data-id="${x.id}"` : `data-k="${k}"`}`,
-          )}</div>`;
-        })
-        .join('');
+        `data-k="${k}" data-by="${by}" aria-label="${k + 1} nuotrauką perkelti ${by < 0 ? 'pirmyn' : 'atgal'}"`,
+      );
   box.innerHTML =
-    cells(state.view.images, 1, 0) +
-    cells(state.view.files, 0, state.view.images.length) +
-    (n < MAX_IMAGES ? `<label class="addpic">${icon('plus')}Pridėti<input type="file" id="file" accept="image/*" multiple></label>` : '');
+    pics
+      .map(
+        (x, k) =>
+          `<div>${act('edit-photo', `<img src="${esc(x.url)}" alt="">`, 'see', `aria-label="${k + 1} nuotrauką pasukti ar apkirpti" data-k="${k}"`)}${k ? '' : '<span class="tag hot">Pirma</span>'}<span class="mvs">${k ? arrow(k, -1) : '<i></i>'}${k < pics.length - 1 ? arrow(k, 1) : ''}</span>${act('rm-pic', icon('close'), 'x', `aria-label="Pašalinti ${k + 1} nuotrauką" data-k="${k}"`)}</div>`,
+      )
+      .join('') +
+    (pics.length < MAX_IMAGES
+      ? `<label class="addpic">${icon('plus')}Pridėti<input type="file" id="file" accept="image/*" multiple></label>`
+      : '');
 }

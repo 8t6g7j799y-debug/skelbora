@@ -1,14 +1,14 @@
 // Nuotraukų paruošimas prieš įkeliant.
 
 /** Sumažina nuotrauką telefone. Kartu dingsta ir joje įrašyta vietos (GPS) informacija. */
-export async function shrink(file) {
+export async function shrink(file, max = 1600) {
   let bmp;
   try {
     bmp = await createImageBitmap(file);
   } catch {
     throw new Error(`Nepavyko atidaryti „${file.name}“. Tinka JPEG, PNG ir WebP.`);
   }
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)),
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height)),
     c = Object.assign(document.createElement('canvas'), {
       width: Math.max(1, Math.round(bmp.width * k)),
       height: Math.max(1, Math.round(bmp.height * k)),

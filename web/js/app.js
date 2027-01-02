@@ -1,5 +1,6 @@
 // Svetainės pradžia: naršyklės įvykiai nukreipiami į veiksmus (actions/) ir formas (forms/).
-import { saveDraft } from './components/draft.js';
+import { addBulk } from './components/bulk.js';
+import { draftSoon } from './components/draft.js';
 import { startDevice } from './components/device.js';
 import { connect, startLive } from './live.js';
 import { countFilters } from './components/filters.js';
@@ -23,7 +24,7 @@ document.addEventListener('input', e => {
   const f = e.target.form;
   if (f?.id === 'f-search' && e.target.type !== 'checkbox' && e.target.tagName === 'INPUT') countFilters(f);
   if (f?.dataset.form === 'listing') {
-    if (state.view.draft) saveDraft(formState(f));
+    draftSoon(state.view);
     if (e.target.name === 'title') hint(f);
   }
 });
@@ -132,15 +133,21 @@ document.addEventListener('change', async e => {
   } else if (t.form?.id === 'f-search' && !t.hasAttribute('data-auto')) countFilters(t.form);
   if (t.id === 'file') {
     const v = state.view,
-      fs = [...t.files].slice(0, MAX_IMAGES - v.images.length - v.files.length);
+      fs = [...t.files].slice(0, MAX_IMAGES - v.pics.length);
     for (const f of fs)
       try {
         const blob = await shrink(f);
-        v.files.push({ blob, url: URL.createObjectURL(blob) });
+        v.pics.push({ blob, url: URL.createObjectURL(blob) });
       } catch (x) {
         toast(x.message);
       }
     if (v === state.view) drawPics();
+    draftSoon(v, 0);
+  }
+  if (t.id === 'bulk-file' && t.files.length) {
+    const fs = [...t.files];
+    t.value = '';
+    await addBulk(fs);
   }
   if (t.id === 'imp-file' && t.files[0]) {
     const buf = await t.files[0].arrayBuffer(),

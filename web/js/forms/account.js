@@ -1,6 +1,5 @@
 // Prisijungimas, registracija ir profilis.
 import { api, refreshMe } from '../api.js';
-import { loadDraft } from '../components/draft.js';
 import { nav, render } from '../router.js';
 import { state } from '../state.js';
 import { go, toast } from '../ui.js';
@@ -68,7 +67,7 @@ export default {
     await api('POST', '/auth/verify', { token: location.hash.slice(1) });
     toast('El. paštas patvirtintas.');
     await refreshMe();
-    nav(loadDraft() ? 'ikelti' : '', true); // pradėtas skelbimas laukia, kol bus užbaigtas
+    nav((await api('GET', '/drafts').catch(() => ({ items: [] }))).items.length ? 'ikelti' : '', true); // pradėtas skelbimas laukia, kol bus užbaigtas
   },
   async profile(f) {
     await api('PATCH', '/me', { ...f, emailNotify: f.emailNotify === 'on' });

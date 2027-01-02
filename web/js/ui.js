@@ -72,6 +72,10 @@ export function ask(title, body, ok, run) {
 export const area = (label, name, min = 0, max = 1000) =>
   `<label>${label}<textarea name="${name}" maxlength="${max}"${min ? ` minlength="${min}" required` : ''}></textarea></label>`;
 
+const REPLY = { hour: 'per valandą', hours: 'per kelias valandas', day: 'per parą', days: 'per kelias dienas' };
+/** Kaip greitai pardavėjas paprastai atsako (žr. src/reply.js). */
+export const replyText = k => (REPLY[k] ? `Paprastai atsako ${REPLY[k]}` : '');
+
 export const favLabel = (t, n) => `Įsiminti: ${esc(t)}${n ? `, įsiminė ${n}` : ''}`;
 
 export const card =

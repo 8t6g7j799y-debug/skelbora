@@ -1,5 +1,13 @@
 # Pakeitimai
 
+## 1.0.0-beta.18 (2027-01-02)
+
+- **Juodraščiai paskyroje:** pradėtas skelbimas su nuotraukomis išsisaugo pats, jį galima tęsti kitame įrenginyje. Nutrūkus ryšiui tekstas lieka telefone.
+- **Keli daiktai iš karto:** pasirinkus iki 60 nuotraukų, jos suskirstomos į daiktus ir kiekvienam paruošiamas juodraštis. Užbaigti galima iš eilės.
+- **Pardavėjo atsakymo greitis** profilyje ir skelbime, jei per 90 dienų buvo bent 3 pokalbiai.
+- Skelbimas su nuotraukomis paskelbiamas iš karto visas, du kartus paspaudus antras neatsiranda.
+- Redaguojant skelbimą nuotraukų pakeitimai įsigalioja tik paspaudus „Išsaugoti“.
+
 ## 1.0.0-beta.17 (2027-01-02)
 
 - **Nuotraukų redagavimas:** palietus nuotrauką galima ją pasukti, apkirpti ir priartinti. Veikia ir su jau įkeltomis.
