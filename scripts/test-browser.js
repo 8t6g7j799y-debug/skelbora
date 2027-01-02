@@ -58,10 +58,15 @@ async function run(kind) {
     browser = await playwright[kind].launch(opts),
     errors = [],
     step = t => console.log(`  ${kind}: ${t}`);
+  // „Safari“ variklis klaida vadina ir gyvą ryšį, nutrauktą pereinant į kitą puslapį.
+  const watch = g =>
+    g.on('pageerror', e => {
+      if (!/api\/live due to access control checks/.test(e.message)) errors.push(`${g.url()}: ${e.message}`);
+    });
   const open = async (email, width) => {
     const g = await (await browser.newContext({ viewport: { width, height: 844 }, locale: 'lt-LT' })).newPage();
     g.setDefaultTimeout(15e3);
-    g.on('pageerror', e => errors.push(`${g.url()}: ${e.message}`));
+    watch(g);
     await g.goto(B + 'prisijungti');
     await g.fill('[name=email]', email);
     await g.fill('[name=password]', PASS);
@@ -197,7 +202,7 @@ async function run(kind) {
     // Naujas žmogus: registracija ir nuoroda iš laiško.
     const fresh = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'lt-LT' })).newPage();
     fresh.setDefaultTimeout(15e3);
-    fresh.on('pageerror', e => errors.push(`${fresh.url()}: ${e.message}`));
+    watch(fresh);
     await fresh.goto(B + 'registracija');
     await fresh.fill('[name=name]', 'Ona');
     await fresh.fill('[name=email]', 'ona@demo.lt');
