@@ -1151,3 +1151,111 @@ test('keli skelbimai iš karto: netinkami praleidžiami, svetimi nepasiekiami', 
   ])
     assert.equal((await bulk(bad)).status, 400);
 });
+test('pasiūlymas įsiminusiems: gauna tik jie, o kas įsiminė, pardavėjas sužino tik sutikus', async () => {
+  const s = await user(),
+    [a, b, c, d] = [await user(), await user(), await user(), await user()],
+    l = await add(s, { priceCents: 2000, allowOffers: false }),
+    promo = (amountCents, who = s) => who.post(`/listings/${l.id}/promo`, { amountCents });
+  assert.equal((await promo(1500)).status, 409, 'niekas neįsiminė');
+  for (const u of [a, b, c]) await u.req('PUT', '/favorites/' + l.id);
+  await q('INSERT INTO blocks (user_id, blocked_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [c.id, s.id]);
+  assert.equal((await promo(1950)).status, 400, 'per maža nuolaida');
+  assert.equal((await promo(1500, a)).status, 404, 'svetimas skelbimas');
+  const sent = await promo(1500);
+  assert.equal(sent.told, 2, 'užblokavęs negauna');
+  assert.equal((await promo(1400)).status, 429);
+  assert.equal((await d.get('/listings/' + l.id)).listing.offer, null);
+  const of = (await a.get('/listings/' + l.id)).listing.offer;
+  assert.deepEqual([of.status, of.amountCents, of.chat], ['countered', 1500, null]);
+  assert.ok((await s.get('/listings/' + l.id)).listing.promoAt);
+  assert.equal((await a.get('/listings/' + l.id)).listing.promoAt, undefined);
+  // Pardavėjas nemato, kam pasiūlyta, net jei su tuo žmogumi jau kalbasi.
+  const talk = (await b.post('/conversations', { listingId: l.id, text: 'Ar dar yra?' })).id;
+  assert.equal((await s.get('/offers?side=seller')).items.length, 0);
+  assert.equal((await s.get('/conversations/' + talk)).offer, null);
+  assert.equal((await b.get('/conversations/' + talk)).offer.amountCents, 1500);
+  const bOf = (await b.get('/offers')).items[0].id;
+  assert.equal((await s.post(`/offers/${bOf}/actions`, { action: 'withdraw' })).status, 404);
+  const before = (await s.get('/notifications')).items.length;
+  assert.equal((await b.post(`/offers/${bOf}/actions`, { action: 'decline' })).status, 200);
+  assert.equal((await s.get('/notifications')).items.length, before, 'apie atsisakymą pardavėjui nepranešama');
+  assert.equal((await a.post(`/offers/${of.id}/actions`, { action: 'accept' })).status, 200);
+  const now = (await s.get('/offers?side=seller')).items;
+  assert.deepEqual(
+    now.map(x => [x.otherId, x.status]),
+    [[a.id, 'accepted']],
+  );
+  assert.ok((await a.get('/listings/' + l.id)).listing.offer.chat);
+  const bought = await buy(a, l.id, { priceCents: 1500 });
+  assert.equal(bought.status, 201, bought.error);
+});
+test('pokalbių paieška, rūšys ir archyvas', async () => {
+  const s = await user(),
+    b = await user(),
+    o = await user(),
+    l = await add(s, { title: 'Žalia taburetė' }),
+    l2 = await add(b, { title: 'Senas radijas' }),
+    k = (await b.post('/conversations', { listingId: l.id, text: 'Ar galite atvežti į Kėdainius?' })).id,
+    k2 = (await s.post('/conversations', { listingId: l2.id, text: 'Ar veikia?' })).id,
+    list = async (who, qs = '') => (await who.get('/conversations' + qs)).items;
+  await s.post(`/conversations/${k}/messages`, { text: 'Taip, šeštadienį.' });
+  const find = async (w, who = b) => (await list(who, '?q=' + encodeURIComponent(w))).map(x => x.id);
+  assert.deepEqual(await find('kedainiu'), [k]);
+  assert.match((await list(b, '?q=kedainiu'))[0].last, /Kėdainius/);
+  assert.deepEqual(await find('TABURETE'), [k]);
+  assert.deepEqual(await find('100%'), []);
+  assert.deepEqual(await find('kedainiu', o), [], 'svetimi pokalbiai nerandami');
+  assert.deepEqual(
+    (await list(b, '?kind=perku')).map(x => x.id),
+    [k],
+  );
+  assert.deepEqual(
+    (await list(b, '?kind=parduodu')).map(x => x.id),
+    [k2],
+  );
+  // Archyvas galioja tik tam, kas archyvavo, ir baigiasi gavus naują žinutę.
+  assert.equal((await b.post(`/conversations/${k}/archive`, { on: true })).status, 200);
+  assert.equal((await o.post(`/conversations/${k}/archive`, { on: true })).status, 404);
+  assert.equal((await b.post(`/conversations/${k}/archive`, {})).status, 400);
+  assert.deepEqual(
+    (await list(b)).map(x => x.id),
+    [k2],
+  );
+  assert.deepEqual(
+    (await list(b, '?kind=archyvas')).map(x => x.id),
+    [k],
+  );
+  assert.deepEqual(await find('kedainiu'), [k], 'paieška randa ir archyve');
+  assert.equal((await list(s)).length, 2);
+  assert.equal((await b.get('/conversations/' + k)).archived, true);
+  await s.post(`/conversations/${k}/messages`, { text: 'Ar dar domina?' });
+  assert.equal((await list(b)).length, 2);
+  assert.equal((await list(b, '?kind=archyvas')).length, 0);
+  await b.post(`/conversations/${k}/archive`, { on: true });
+  await b.post(`/conversations/${k}/archive`, { on: false });
+  assert.equal((await list(b)).length, 2);
+});
+test('statistikos patarimai', async () => {
+  const { tipFor } = await import('../web/js/tips.js'),
+    ok = { views: 5, favs: 0, chats: 0, orders: 0, waiting: 0, photos: 4, words: 30, days: 4, left: 50, priceCents: 2000, promoAt: null },
+    tip = x => tipFor({ ...ok, ...x })?.text ?? null;
+  assert.equal(tip({}), null);
+  assert.match(tip({ waiting: 2, left: 1 }), /Neatsakyta pirkėjų: 2/);
+  assert.match(tip({ left: 1 }), /šiandien/);
+  assert.match(tip({ photos: 0, days: 0 }), /Nėra nuotraukų/);
+  assert.match(tip({ views: 40, favs: 3 }), /Įsiminė 3/);
+  assert.equal(tip({ views: 40, favs: 3, promoAt: new Date() }), null);
+  assert.match(tip({ views: 40 }), /per didelė kaina/);
+  assert.equal(tip({ views: 40, priceCents: 0 }), null);
+  assert.match(tip({ views: 40, photos: 2 }), /tik 2/);
+  assert.equal(tip({ views: 40, orders: 1, favs: 2 }), null);
+  assert.match(tip({ words: 3 }), /labai trumpas/);
+  assert.match(tip({ days: 10 }), /Mažai kas randa/);
+  const s = await user(),
+    b = await user(),
+    l = await add(s, { description: 'Trumpas  aprašymas\nčia yra' });
+  await b.req('PUT', '/favorites/' + l.id);
+  await b.post('/conversations', { listingId: l.id, text: 'Ar dar yra?' });
+  const [x] = (await s.get('/stats')).items;
+  assert.deepEqual([x.id, x.favs, x.chats, x.waiting, x.photos, x.words, x.days, x.left, x.orders], [l.id, 1, 1, 1, 0, 4, 0, 60, 0]);
+});

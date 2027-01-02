@@ -35,7 +35,7 @@ export const agreed = async (c, listingId, buyerId) =>
 export const openOffer = async (listingId, buyerId) =>
   (
     await q(
-      `SELECT id, amount_cents AS "amountCents", status, expires_at AS "expiresAt", (SELECT id FROM conversations k WHERE k.listing_id=offers.listing_id AND k.buyer_id=offers.buyer_id) AS chat FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at > now()`,
+      `SELECT id, amount_cents AS "amountCents", status, expires_at AS "expiresAt", promo, (SELECT id FROM conversations k WHERE k.listing_id=offers.listing_id AND k.buyer_id=offers.buyer_id) AS chat FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND status IN ('pending','countered','accepted') AND expires_at > now()`,
       [listingId, buyerId],
     )
   ).rows[0] ?? null;
@@ -45,7 +45,7 @@ r.get('/offers', auth, async (req, res) => {
   const { rows } = await q(
     `SELECT o.id, o.listing_id AS "listingId", (SELECT id FROM conversations k WHERE k.listing_id=o.listing_id AND k.buyer_id=o.buyer_id) AS chat, o.amount_cents AS "amountCents", CASE WHEN o.status IN ('pending','countered','accepted') AND o.expires_at < now() THEN 'expired' ELSE o.status END AS status, o.expires_at AS "expiresAt",
     l.title, l.category, l.price_cents AS "priceCents", p.name AS "otherName", p.id AS "otherId", (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
-    FROM offers o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id=o.${side === 'seller' ? 'buyer' : 'seller'}_id WHERE o.${side}_id=$1 ORDER BY o.updated_at DESC LIMIT 100`,
+    FROM offers o JOIN listings l ON l.id=o.listing_id JOIN users p ON p.id=o.${side === 'seller' ? 'buyer' : 'seller'}_id WHERE o.${side}_id=$1${side === 'seller' ? ` AND (NOT o.promo OR o.status IN ('accepted','used'))` : ''} ORDER BY o.updated_at DESC LIMIT 100`,
     [req.user.id],
   );
   res.json({ items: rows.map(o => ({ ...o, actions: offerActions(o.status, side) })) });
@@ -68,7 +68,7 @@ r.post('/listings/:id/offers', verified, limit(40, 60), async (req, res) => {
     if (
       (
         await c.query(
-          `SELECT count(*)::int AS n FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND created_at > now() - interval '7 days'`,
+          `SELECT count(*)::int AS n FROM offers WHERE listing_id=$1 AND buyer_id=$2 AND NOT promo AND created_at > now() - interval '7 days'`,
           [l.id, req.user.id],
         )
       ).rows[0].n >= 3
@@ -87,6 +87,39 @@ r.post('/listings/:id/offers', verified, limit(40, 60), async (req, res) => {
   });
   res.status(201).json(r2);
 });
+/** Mažesnė kaina visiems, kas įsiminė prekę. Pardavėjas sužino tik kiek žmonių gavo pasiūlymą, o kas jie – tik jiems sutikus. */
+r.post('/listings/:id/promo', verified, limit(40, 60), async (req, res) => {
+  const amount = req.body.amountCents;
+  if (!Number.isInteger(amount) || amount < 1) bad('Įveskite siūlomą sumą.');
+  const told = await tx(async c => {
+    const {
+      rows: [l],
+    } = await c.query('SELECT * FROM listings WHERE id=$1 AND seller_id=$2 FOR UPDATE', [req.params.id, req.user.id]);
+    if (!l) notFound('Skelbimas nerastas.');
+    if (l.status !== 'active') throw new HttpError(409, 'Skelbimas nebeaktyvus.');
+    if (isContact(l.category, l.sub)) throw new HttpError(409, 'Šios kategorijos prekės svetainėje neperkamos.');
+    if (amount > l.price_cents * 0.95) bad(`Siūlykite bent 5 % mažiau nei ${money(l.price_cents)}.`);
+    if (l.promo_at > Date.now() - 7 * 864e5) throw new HttpError(429, 'Įsiminusiems jau siūlėte. Kartoti galima po 7 dienų.');
+    await c.query(
+      `UPDATE offers SET status='expired', updated_at=now() WHERE listing_id=$1 AND status IN ('pending','countered','accepted') AND expires_at < now()`,
+      [l.id],
+    );
+    const { rows } = await c.query(
+      `INSERT INTO offers (listing_id, buyer_id, seller_id, amount_cents, status, promo, expires_at)
+      SELECT f.listing_id, f.user_id, $2, $3, 'countered', true, now() + interval '48 hours' FROM favorites f JOIN users u ON u.id=f.user_id
+      WHERE f.listing_id=$1 AND u.status='active' AND f.user_id<>$2
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id=$2 AND b.blocked_id=f.user_id) OR (b.user_id=f.user_id AND b.blocked_id=$2))
+      ORDER BY f.created_at DESC LIMIT 500 ON CONFLICT DO NOTHING RETURNING buyer_id`,
+      [l.id, req.user.id, amount],
+    );
+    if (!rows.length) throw new HttpError(409, 'Šiuo metu nėra kam siūlyti: visi įsiminusieji jau derasi arba jų nebėra.');
+    await c.query('UPDATE listings SET promo_at=now() WHERE id=$1', [l.id]);
+    for (const x of rows)
+      await notify(c, x.buyer_id, `Pardavėjas jums siūlo ${money(amount)} vietoj ${money(l.price_cents)}: ${l.title}`, `skelbimas/${l.id}`);
+    return rows.length;
+  });
+  res.status(201).json({ told });
+});
 r.post('/offers/:id/actions', auth, async (req, res) => {
   const { action } = req.body;
   await tx(async c => {
@@ -101,6 +134,7 @@ r.post('/offers/:id/actions', auth, async (req, res) => {
         rows: [o],
       } = await c.query('SELECT *, expires_at < now() AS old FROM offers WHERE id=$1 FOR UPDATE', [req.params.id]);
     const side = o.buyer_id === req.user.id ? 'buyer' : 'seller';
+    if (o.promo && side === 'seller') notFound('Pasiūlymas nerastas.'); // kas įsiminė, pardavėjui neatskleidžiame
     if (o.old || !offerActions(o.status, side).includes(action))
       throw new HttpError(409, `Šio pasiūlymo keisti nebegalima (${o.old ? 'baigėsi laikas' : OFFER_STATUS[o.status].toLowerCase()}).`);
     let amount = o.amount_cents,
@@ -115,6 +149,7 @@ r.post('/offers/:id/actions', auth, async (req, res) => {
       `UPDATE offers SET status=$2, amount_cents=$3, updated_at=now(), expires_at=CASE WHEN $2 IN ('accepted','countered') THEN now() + interval '48 hours' ELSE expires_at END WHERE id=$1`,
       [o.id, status, amount],
     );
+    if (o.promo && action === 'decline') return; // pokalbio nebuvo, todėl pardavėjui nieko nerašome
     const chat = await say(
       c,
       o,

@@ -9,6 +9,12 @@ import { root, state } from '../state.js';
 import { area, ask, toast } from '../ui.js';
 
 export default {
+  async archive(b) {
+    const on = !!b.dataset.on;
+    await api('POST', `/conversations/${b.dataset.id}/archive`, { on });
+    toast(on ? 'Pokalbis archyve. Gavus naują žinutę, jis grįš į sąrašą.' : 'Pokalbis grąžintas į sąrašą.');
+    on ? nav('zinutes', true) : render(true);
+  },
   retry: () => render(),
   async fav(b) {
     if (needLogin()) return;

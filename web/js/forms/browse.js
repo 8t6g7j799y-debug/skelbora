@@ -39,6 +39,7 @@ export default {
     if (sp.get('q')) rememberWords(sp.get('q'));
     nav('paieska' + (sp.size ? '?' + sp : ''));
   },
+  chats: f => nav('zinutes' + (f.q.trim() ? '?q=' + encodeURIComponent(f.q.trim()) : '')),
   async message(f, el) {
     await api('POST', `/conversations/${state.view.id}/messages`, f);
     chatDraft(state.view.id, '');

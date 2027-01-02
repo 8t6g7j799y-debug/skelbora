@@ -1,6 +1,6 @@
 {
   "name": "skelbora",
-  "version": "1.0.0-beta.19",
+  "version": "1.0.0-beta.20",
   "private": true,
   "type": "module",
   "description": "SKELBORA – lietuviška skelbimų ir prekybos platforma",
@@ -33,7 +33,7 @@
     "@eslint/js": "^10.0.1",
     "@fontsource-variable/onest": "^6.0.1",
     "acorn": "^8.19.2",
-    "embedded-postgres": "^17.12.0-beta.19",
+    "embedded-postgres": "^17.12.0-beta.20",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",

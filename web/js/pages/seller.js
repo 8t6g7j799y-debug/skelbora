@@ -3,6 +3,7 @@ import { api, features } from '../api.js';
 import { icon } from '../art.js';
 import { day, esc, eur, opts, when } from '../format.js';
 import { CONFIRM, IMPORT_MAX, LISTING_STATUS, PAYMENT_STATUS } from '../shared.js';
+import { tipFor } from '../tips.js';
 import { DEMO, H, state } from '../state.js';
 import { TEST, act, bundleText, empty, go, moreBtn, page, pic } from '../ui.js';
 
@@ -17,6 +18,18 @@ const mineRow = l => {
       : go('redaguoti/' + l.id, 'Redaguoti', 'b alt sm') +
         (l.status === 'hidden' ? st('active', 'Aktyvinti') : left <= 7 ? st('active', 'Pratęsti') : st('hidden', 'Paslėpti'))
   }${l.status === 'sold' ? go('ikelti?kaip=' + l.id, 'Įdėti panašų', 'b alt sm') : ''}</div></div></div>`;
+};
+
+/** Skelbimai, kuriuos verta pataisyti, svarbiausi viršuje. */
+const advice = items => {
+  const list = items
+    .map(l => ({ l, tip: tipFor(l) }))
+    .filter(x => x.tip)
+    .sort((a, b) => b.tip.level - a.tip.level || b.l.views - a.l.views);
+  if (!items.length) return '';
+  const row = ({ l, tip }) =>
+    `<div class="li plain advice"><div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div>${tip.text}</div><div class="small mute">Peržiūros: ${l.views}, įsiminė: ${l.favs}, pokalbiai: ${l.chats}</div></div>${go(tip.to === 'chat' ? 'zinutes?kuris=parduodu' : (tip.to === 'edit' ? 'redaguoti/' : 'skelbimas/') + l.id, tip.label, 'b alt sm')}</div>`;
+  return `<h2>Ką verta pataisyti</h2>${list.length ? `<div class="list">${list.slice(0, 5).map(row).join('')}</div>${list.length > 5 ? `<details><summary>Dar ${list.length - 5}</summary><div class="list">${list.slice(5, 60).map(row).join('')}</div></details>` : ''}` : '<p class="mute">Kol kas nieko: skelbimai tvarkingi arba dar per nauji.</p>'}`;
 };
 
 const PAYOUT = { new: 'Ruošiama', sent: 'Išsiųsta į banką', paid: 'Išmokėta', failed: 'Bankas nepriėmė, pinigai grįžo į balansą' };
@@ -157,6 +170,7 @@ export default {
       ]
         .map(([n, x]) => `<div><b>${n}</b>${x}</div>`)
         .join('')}</div>
+      ${advice(d.items)}
       <h2>Peržiūros per dieną</h2><div class="chart" role="img" aria-label="Peržiūros per dieną. Iš viso ${t.views}. Tikslūs skaičiai lentelėje žemiau."><div class="ax"><span>${top}</span><span>${top / 2}</span><span>0</span></div><div class="bars">${d.days.map(x => `<i data-tip="${dd(x.day)}: ${x.views}"><b style="height:${(x.views / top) * 100}%"></b></i>`).join('')}</div><div class="xs"><span>${dd(d.days[0].day)}</span><span>${dd(d.days.at(-1).day)}</span></div><output class="tip" hidden></output></div>
       <details><summary>Rodyti lentelę</summary><table><thead><tr><th>Diena</th><th>Peržiūros</th></tr></thead><tbody>${d.days.map(x => `<tr><td>${dd(x.day)}</td><td>${x.views}</td></tr>`).join('')}</tbody></table></details>
       <h2>Labiausiai žiūrimi</h2><div class="list">${d.top.map(l => `<div class="li plain">${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<span class="mute small">Peržiūros: ${l.views}, įsiminė: ${l.favs}, užklausos: ${l.orders}</span></div>`).join('') || '<p class="mute">Peržiūrų dar nėra.</p>'}</div>`);

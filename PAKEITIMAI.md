@@ -1,5 +1,11 @@
 # Pakeitimai
 
+## 1.0.0-beta.20 (2027-01-02)
+
+- **Patarimai pardavėjui** statistikos puslapyje: kuriuos skelbimus verta pataisyti ir ką tiksliai keisti.
+- **Pasiūlymas įsiminusiems:** mažesnė kaina 48 valandoms visiems, kas įsiminė prekę, kartą per 7 dienas. Pardavėjas mato tik kiek žmonių gavo, o kas jie – tik jiems sutikus.
+- **Žinutės:** paieška pagal vardą, prekę ar žodį, skirtukai „Perku“ ir „Parduodu“, archyvas. Gavus naują žinutę pokalbis iš archyvo grįžta pats.
+
 ## 1.0.0-beta.19 (2027-01-02)
 
 - **Keli skelbimai iš karto:** „Mano skelbimai“ pažymėtus galima atpiginti, paslėpti, rodyti ir pratęsti arba pašalinti. Netinkami praleidžiami ir parodoma kodėl.

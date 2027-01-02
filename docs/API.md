@@ -151,6 +151,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | Metodas | Adresas | Prieiga | Paskirtis |
 |---|---|---|---|
 | GET | `/conversations` | prisijungęs | Pokalbių sąrašas |
+| POST | `/conversations/:id/archive` | prisijungęs | Archyvuoti (`on: true`) arba grąžinti pokalbį; nauja žinutė grąžina pati |
 | POST | `/conversations` | patvirtintas | Pradėti pokalbį iš skelbimo |
 | GET | `/conversations/:id` | prisijungęs | Pokalbio žinutės |
 | POST | `/conversations/:id/messages` | prisijungęs | Siųsti žinutę |
@@ -163,6 +164,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 |---|---|---|---|
 | GET | `/offers` | prisijungęs | Kainos pasiūlymai |
 | POST | `/listings/:id/offers` | patvirtintas | Pasiūlyti kainą |
+| POST | `/listings/:id/promo` | patvirtintas | Pasiūlyti mažesnę kainą (`amountCents`) visiems, kas įsiminė prekę |
 | POST | `/offers/:id/actions` | prisijungęs | Priimti, atmesti, atsiimti arba siūlyti kitą kainą |
 
 ## orders (`src/routes/orders.js`)

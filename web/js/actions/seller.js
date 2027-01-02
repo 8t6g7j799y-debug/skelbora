@@ -12,6 +12,25 @@ import { IMPORT_COLS } from '../shared.js';
 import { DEMO, state } from '../state.js';
 import { area, ask, toast } from '../ui.js';
 
+/** Klausia sumos ir pasiūlo tris patogias: 10, 15 ir 20 % mažesnes. */
+function askSum(title, text, label, ok, run) {
+  const { priceCents } = state.view.l,
+    step = priceCents >= 2000 ? 100 : 10,
+    quick = [...new Set([10, 15, 20].map(p => Math.round((priceCents * (100 - p)) / 100 / step) * step))].filter(
+      x => x > 0 && x < priceCents,
+    );
+  ask(
+    title,
+    `<p>${text}</p>${quick.length ? `<div class="row even" role="group" aria-label="Siūlomos kainos">${quick.map(x => `<button type="button" class="b alt" data-sum="${x}">${eur(x)}</button>`).join('')}</div>` : ''}<label>${label}<input name="amount" id="pr-sum" inputmode="decimal" required></label>`,
+    ok,
+    v => run(euros(v.amount)),
+  );
+  const box = document.getElementById('pr-sum');
+  box.form.addEventListener('click', e => {
+    if (e.target.dataset.sum) box.value = (e.target.dataset.sum / 100).toFixed(2).replace('.', ',').replace(',00', '');
+  });
+}
+
 export default {
   async 'payout-account'() {
     location.assign((await api('POST', '/me/payout-account', {})).url);
@@ -236,25 +255,32 @@ export default {
     draftSoon(v, 0);
   },
   price() {
-    const { l } = state.view,
-      step = l.priceCents >= 2000 ? 100 : 10,
-      quick = [...new Set([10, 15, 20].map(p => Math.round((l.priceCents * (100 - p)) / 100 / step) * step))].filter(
-        x => x > 0 && x < l.priceCents,
-      );
-    ask(
+    const { l } = state.view;
+    askSum(
       'Sumažinti kainą',
-      `<p>Dabar ${eur(l.priceCents)}. ${l.favs ? `Skelbimą įsiminė ${l.favs}: sumažinus bent 5 %, jiems pranešime.` : 'Mažesnė kaina rodoma su žyme „Kaina sumažinta“.'}</p>${quick.length ? `<div class="row even" role="group" aria-label="Siūlomos kainos">${quick.map(x => `<button type="button" class="b alt" data-sum="${x}">${eur(x)}</button>`).join('')}</div>` : ''}<label>Nauja kaina, €<input name="amount" id="pr-sum" inputmode="decimal" required></label>`,
+      `Dabar ${eur(l.priceCents)}. ${l.favs ? `Skelbimą įsiminė ${l.favs}: sumažinus bent 5 %, jiems pranešime.` : 'Mažesnė kaina rodoma su žyme „Kaina sumažinta“.'}`,
+      'Nauja kaina, €',
       'Sumažinti',
-      async v => {
-        const { told } = await api('POST', `/listings/${l.id}/price`, { priceCents: euros(v.amount) });
+      async cents => {
+        const { told } = await api('POST', `/listings/${l.id}/price`, { priceCents: cents });
         toast(told ? `Kaina sumažinta. Pranešta žmonių: ${told}.` : 'Kaina sumažinta.');
         render(true);
       },
     );
-    const box = document.getElementById('pr-sum');
-    box.form.addEventListener('click', e => {
-      if (e.target.dataset.sum) box.value = (e.target.dataset.sum / 100).toFixed(2).replace('.', ',').replace(',00', '');
-    });
+  },
+  promo() {
+    const { l } = state.view;
+    askSum(
+      'Pasiūlyti įsiminusiems',
+      `Skelbimo kaina ${eur(l.priceCents)} nesikeis. Mažesnę matys tik tie, kas prekę įsiminė (${l.favs}), ir galės sutikti per 48 valandas. Kas jie, sužinosite tik jiems sutikus.`,
+      'Kaina jiems, €',
+      'Pasiūlyti',
+      async cents => {
+        const { told } = await api('POST', `/listings/${l.id}/promo`, { amountCents: cents });
+        toast(`Pasiūlymas išsiųstas. Gavo žmonių: ${told}.`);
+        render(true);
+      },
+    );
   },
   async 'rm-avatar'() {
     await api('DELETE', '/me/avatar');

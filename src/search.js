@@ -1,7 +1,7 @@
 // Viena paieškos taisyklė sąrašui ir išsaugotoms paieškoms.
 import { RADII, placeOf, placesNear } from '../web/js/cities.js';
 import { hasSizes, fold, CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../web/js/shared.js';
-const like = s => s.replace(/[\\%_]/g, '\\$&');
+export const like = s => s.replace(/[\\%_]/g, '\\$&');
 /** Prideda filtrus į where; reikšmės visada keliauja kaip parametrai per add(). */
 export function filters(p, where, add) {
   const str = k => (typeof p[k] === 'string' ? p[k].replaceAll('\0', '').trim().slice(0, 100) : ''),

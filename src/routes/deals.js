@@ -209,7 +209,20 @@ r.get('/stats', auth, async (req, res) => {
     FROM listings l JOIN listing_views v ON v.listing_id=l.id WHERE l.seller_id=$1 AND l.status<>'removed' AND v.day > current_date - 30 GROUP BY l.id ORDER BY views DESC, l.title LIMIT 10`,
     me,
   );
-  res.json({ totals: t, days, top });
+  const { rows: items } = await q(
+    `SELECT l.id, l.title, l.category, l.price_cents AS "priceCents", l.promo_at AS "promoAt", x.*, cardinality(regexp_split_to_array(btrim(l.description), '\\s+')) AS words,
+      extract(day FROM now() - l.created_at)::int AS days, ceil(extract(epoch FROM l.expires_at - now()) / 86400)::int AS left
+    FROM (SELECT * FROM listings WHERE seller_id=$1 AND status='active' ORDER BY created_at DESC LIMIT 300) l CROSS JOIN LATERAL (SELECT
+      (SELECT coalesce(sum(views),0)::int FROM listing_views v WHERE v.listing_id=l.id AND v.day > current_date - 30) AS views,
+      (SELECT count(*)::int FROM favorites f WHERE f.listing_id=l.id) AS favs,
+      (SELECT count(*)::int FROM order_items i WHERE i.listing_id=l.id) AS orders,
+      (SELECT count(*)::int FROM listing_images i WHERE i.listing_id=l.id) AS photos,
+      (SELECT count(*)::int FROM conversations k WHERE k.listing_id=l.id) AS chats,
+      (SELECT count(*)::int FROM conversations k JOIN LATERAL (SELECT sender_id, kind FROM messages m WHERE m.conversation_id=k.id ORDER BY created_at DESC LIMIT 1) m ON true
+        WHERE k.listing_id=l.id AND m.sender_id=k.buyer_id AND m.kind='text' AND k.last_at > now() - interval '14 days' AND (k.seller_archived_at IS NULL OR k.seller_archived_at < k.last_at)) AS waiting) x`,
+    me,
+  );
+  res.json({ totals: t, days, top, items });
 });
 export default r;
 export { processPayments };

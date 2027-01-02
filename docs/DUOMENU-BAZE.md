@@ -75,6 +75,8 @@ Pokalbiai: vienas pirkėjas ir vienas skelbimas.
 | seller_read_at | timestamp with time zone | ne |  |
 | last_at | timestamp with time zone | ne |  |
 | reminded_at | timestamp with time zone | taip |  |
+| buyer_archived_at | timestamp with time zone | taip |  |
+| seller_archived_at | timestamp with time zone | taip |  |
 
 ## courier_claims
 
@@ -283,6 +285,7 @@ Skelbimai.
 | queued_at | timestamp with time zone | taip |  |
 | parcel | text | taip |  |
 | place | text | taip |  |
+| promo_at | timestamp with time zone | taip |  |
 
 ## messages
 
@@ -326,6 +329,7 @@ Derybos dėl kainos.
 | expires_at | timestamp with time zone | ne |  |
 | created_at | timestamp with time zone | ne |  |
 | updated_at | timestamp with time zone | ne |  |
+| promo | boolean | ne |  |
 
 ## order_events
 

@@ -236,6 +236,22 @@ async function run(kind) {
     step('keli skelbimai iš karto, atstumas');
 
     await buyer.goto(item);
+    await buyer.click('main [data-act=fav] >> nth=0');
+    await buyer.waitForTimeout(400);
+    await seller.goto(item);
+    await seller.click('[data-act=promo]');
+    await seller.click('dialog[open] [data-sum] >> nth=2');
+    await seller.click('dialog[open] .go .b');
+    await seller.waitForSelector('main :text("Įsiminusiems kainą siūlėte")');
+    await buyer.goto(item);
+    await buyer.waitForSelector('main :text("Pardavėjas siūlo")');
+    await buyer.click('main [data-act=of][data-action=decline]');
+    await buyer.waitForSelector('main [data-act=of]', { state: 'detached' });
+    await seller.goto(B + 'statistika');
+    await seller.waitForSelector('h2:has-text("Ką verta pataisyti")');
+    step('pasiūlymas įsiminusiems, patarimai');
+
+    await buyer.goto(item);
     await buyer.click('main [data-act=write]');
     await buyer.fill('dialog textarea', 'Ar dar turite?');
     await buyer.locator('dialog[open] .go .b').first().click();
@@ -247,6 +263,26 @@ async function run(kind) {
     await seller.click('.send button.b:not([type=button])');
     await buyer.waitForSelector('.msg:has-text("Taip, dar turiu")');
     step('gyvas pokalbis');
+
+    const talk = seller.url();
+    await seller.goto(B + 'zinutes');
+    await seller.waitForSelector('main .list .li');
+    const chats = await seller.locator('main .list .li').count();
+    await seller.goto(talk);
+    await seller.click('[data-act=archive]');
+    await until(seller, () => document.location.pathname === '/zinutes' && !!document.querySelector('.chatfind'));
+    await seller.click('.chips a:has-text("Archyvas")');
+    await until(seller, () => document.querySelectorAll('main .list .li').length === 1);
+    await seller.click('main .list .li');
+    await seller.click('[data-act=archive]:has-text("Grąžinti")');
+    await seller.waitForSelector('[data-act=archive]:has-text("Archyvuoti")');
+    await seller.goto(B + 'zinutes');
+    await seller.waitForSelector('.chatfind');
+    assert.equal(await seller.locator('main .list .li').count(), chats);
+    await seller.fill('.chatfind input', 'nėratokiožodžio');
+    await seller.press('.chatfind input', 'Enter');
+    await seller.waitForSelector('main :text("rasta pokalbių: 0")');
+    step('pokalbių archyvas ir paieška');
 
     await buyer.goto(item);
     await buyer.click('.who');

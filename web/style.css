@@ -2452,3 +2452,12 @@ dialog.peek {
 .picking .li.mine > :nth-child(3) {
   grid-column: 3;
 }
+
+.chatfind input {
+  flex: 1;
+  min-width: 0;
+}
+.li.advice > div {
+  display: grid;
+  gap: 2px;
+}

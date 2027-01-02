@@ -346,6 +346,7 @@ globalThis.SKELBORA_DEMO = (() => {
   };
   // Pradinė būsena: keli jau vykstantys procesai, kad būtų ką pamatyti.
   const by = t => listings.find(l => l.title.startsWith(t)).id;
+  Li(by('Miesto dviratis')).favs.add('ruta');
   say(by('Miesto dviratis'), 'ruta', 'ruta', 'Labas! Ar dviratis dar parduodamas?', 5);
   say(by('Miesto dviratis'), 'ruta', 'jonas', 'Taip, galite atvažiuoti apžiūrėti šeštadienį.', 4);
   {
@@ -839,7 +840,7 @@ globalThis.SKELBORA_DEMO = (() => {
         const side = p.get('side');
         return {
           items: offers
-            .filter(o => o[side + 'Id'] === cur)
+            .filter(o => o[side + 'Id'] === cur && !(o.promo && side === 'seller' && o.status !== 'accepted'))
             .map(o => {
               const l = Li(o.listingId),
                 u = U(side === 'buyer' ? o.sellerId : o.buyerId);
@@ -879,6 +880,32 @@ globalThis.SKELBORA_DEMO = (() => {
     ],
     [
       'POST',
+      /^\/listings\/(\w+)\/promo$/,
+      (id, b) => {
+        const l = Li(id),
+          open = ['pending', 'countered', 'accepted'],
+          to = [...l.favs].filter(u => u !== cur && !offers.some(o => o.listingId === id && o.buyerId === u && open.includes(o.status)));
+        if (b.amountCents > l.priceCents * 0.95) err(`Siūlykite bent 5 % mažiau nei ${money(l.priceCents)}.`);
+        if (!to.length) err('Šiuo metu nėra kam siūlyti: visi įsiminusieji jau derasi arba jų nebėra.');
+        for (const buyerId of to) {
+          offers.unshift({
+            id: uid(),
+            listingId: id,
+            buyerId,
+            sellerId: cur,
+            amountCents: b.amountCents,
+            status: 'countered',
+            promo: true,
+            expiresAt: ago(-48),
+          });
+          note(buyerId, `Pardavėjas jums siūlo ${money(b.amountCents)} vietoj ${money(l.priceCents)}: ${l.title}`, 'skelbimas/' + id);
+        }
+        l.promoAt = now();
+        return { told: to.length };
+      },
+    ],
+    [
+      'POST',
       /^\/offers\/(\w+)\/actions$/,
       (id, b) => {
         const o = offers.find(x => x.id === id),
@@ -892,6 +919,7 @@ globalThis.SKELBORA_DEMO = (() => {
         }
         o.status = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn', counter: 'countered' }[b.action];
         o.expiresAt = ago(-48);
+        if (o.promo && b.action === 'decline') return {};
         const m = money(o.amountCents),
           chat = say(
             o.listingId,
@@ -1324,26 +1352,46 @@ globalThis.SKELBORA_DEMO = (() => {
     [
       'GET',
       /^\/conversations$/,
-      () => ({
-        items: convs
-          .filter(c => c.messages.length && [c.buyerId, c.sellerId].includes(cur))
-          .sort((a, b) => b.lastAt.localeCompare(a.lastAt))
-          .map(c => {
-            const l = Li(c.listingId),
-              m = c.messages.at(-1);
-            return {
-              id: c.id,
-              title: l.title,
-              category: l.category,
-              image: l.images[0]?.url,
-              lastAt: c.lastAt,
-              otherName: U(c.buyerId === cur ? c.sellerId : c.buyerId).name,
-              last: m.body,
-              lastMine: m.from === cur,
-              unread: m.from !== cur && c.messages.length > (c.read[cur] ?? 0),
-            };
-          }),
-      }),
+      (_, b, p) => {
+        const w = fold(p.get('q') ?? '').trim(),
+          k = p.get('kind'),
+          mine = convs.filter(c => c.messages.length && [c.buyerId, c.sellerId].includes(cur)),
+          old = c => !!c.arch?.[cur] && c.arch[cur] >= c.lastAt,
+          other = c => U(c.buyerId === cur ? c.sellerId : c.buyerId).name;
+        return {
+          counts: {
+            perku: mine.filter(c => c.buyerId === cur).length,
+            parduodu: mine.filter(c => c.sellerId === cur).length,
+            archyvas: mine.filter(old).length,
+          },
+          items: mine
+            .filter(c =>
+              k === 'archyvas'
+                ? old(c)
+                : (w || !old(c)) && (k === 'perku' ? c.buyerId === cur : k === 'parduodu' ? c.sellerId === cur : true),
+            )
+            .map(c => ({ c, hit: w && c.messages.findLast(m => fold(m.body).includes(w)) }))
+            .filter(({ c, hit }) => !w || hit || fold(Li(c.listingId).title).includes(w) || fold(other(c)).includes(w))
+            .sort((a, z) => z.c.lastAt.localeCompare(a.c.lastAt))
+            .map(({ c, hit }) => {
+              const l = Li(c.listingId),
+                m = c.messages.at(-1),
+                see = hit || m;
+              return {
+                id: c.id,
+                title: l.title,
+                category: l.category,
+                image: l.images[0]?.url,
+                lastAt: c.lastAt,
+                otherName: other(c),
+                last: see.body,
+                lastMine: see.from === cur,
+                archived: old(c),
+                unread: m.from !== cur && c.messages.length > (c.read[cur] ?? 0),
+              };
+            }),
+        };
+      },
     ],
     [
       'POST',
@@ -1384,11 +1432,25 @@ globalThis.SKELBORA_DEMO = (() => {
           order: o
             ? { id: o.id, status: o.status, needs: needs(o), open: live(o), paid: o.status === 'accepted' && o.payRequired && !unpaid(o) }
             : null,
-          offer: of && l.status === 'active' ? { ...of, actions: offerActions(of.status, side) } : null,
+          archived: !!c.arch?.[cur] && c.arch[cur] >= c.lastAt,
+          offer:
+            of && l.status === 'active' && !(of.promo && side === 'seller' && of.status === 'countered')
+              ? { ...of, actions: offerActions(of.status, side) }
+              : null,
           canBuy: can,
           canOffer: can && !of && l.allowOffers && l.priceCents > 1,
           messages: c.messages.map(m => ({ ...m, image: !!m.url, mine: m.from === cur })),
         };
+      },
+    ],
+    [
+      'POST',
+      /^\/conversations\/(\w+)\/archive$/,
+      (id, b) => {
+        const c = convs.find(x => x.id === id);
+        c.arch = { ...c.arch, [cur]: b.on ? now() : null };
+        c.read[cur] = c.messages.length;
+        return {};
       },
     ],
     [
@@ -1527,6 +1589,27 @@ globalThis.SKELBORA_DEMO = (() => {
             soldCents: done.reduce((a, o) => a + o.priceCents, 0),
           },
           days,
+          items: ls
+            .filter(l => l.status === 'active')
+            .map(l => {
+              const ks = convs.filter(c => c.listingId === l.id && c.messages.length);
+              return {
+                id: l.id,
+                title: l.title,
+                category: l.category,
+                priceCents: l.priceCents,
+                promoAt: l.promoAt ?? null,
+                views: l.views,
+                favs: l.favs.size,
+                orders: os.filter(o => o.items.some(i => i.listingId === l.id)).length,
+                photos: l.images.length,
+                chats: ks.length,
+                waiting: ks.filter(c => c.messages.at(-1).from === c.buyerId && c.messages.at(-1).kind === 'text').length,
+                words: l.description.trim().split(/\s+/).length,
+                days: Math.floor((Date.now() - new Date(l.createdAt)) / 864e5),
+                left: l.expiresAt ? Math.ceil((new Date(l.expiresAt) - Date.now()) / 864e5) : 60,
+              };
+            }),
           top: ls
             .sort((a, b) => b.views - a.views)
             .slice(0, 10)

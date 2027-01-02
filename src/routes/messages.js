@@ -4,7 +4,8 @@ import { cleanImage } from '../thumbs.js';
 import { ping } from '../live.js';
 import { queuePush } from '../push.js';
 import { q, tx } from '../db.js';
-import { text, noCard, offerActions, isContact } from '../../web/js/shared.js';
+import { like } from '../search.js';
+import { fold, text, noCard, offerActions, isContact } from '../../web/js/shared.js';
 import { NEEDS, OPEN, UNPAID } from '../needs.js';
 import { openOffer } from './offers.js';
 import { HttpError, bad, notFound, auth, limit, uuidParam, isUuid, verified, mailUser, checkBlock } from '../lib.js';
@@ -28,19 +29,51 @@ async function add(c, id, sender, body, image = null) {
   if (!rowCount) await mailUser(c, other, `Nauja žinutė apie „${k.title}“`, `pokalbis/${id}`);
 }
 
+/** Pokalbis archyve, jei po archyvavimo jame nieko naujo neįvyko. */
+const ARCHIVED = `coalesce(CASE WHEN c.buyer_id=$1 THEN c.buyer_archived_at ELSE c.seller_archived_at END >= c.last_at, false)`;
+const KINDS = {
+  perku: `c.buyer_id=$1 AND NOT ${ARCHIVED}`,
+  parduodu: `c.seller_id=$1 AND NOT ${ARCHIVED}`,
+  archyvas: `$1 IN (c.buyer_id, c.seller_id) AND ${ARCHIVED}`,
+};
 r.get('/conversations', auth, async (req, res) => {
+  const word = typeof req.query.q === 'string' ? fold(req.query.q.replaceAll('\0', '')).trim().slice(0, 60) : '',
+    kind = Object.hasOwn(KINDS, req.query.kind ?? '')
+      ? KINDS[req.query.kind]
+      : `$1 IN (c.buyer_id, c.seller_id)${word ? '' : ` AND NOT ${ARCHIVED}`}`,
+    args = word ? [req.user.id, `%${like(word)}%`] : [req.user.id];
   const { rows } = await q(
-    `SELECT c.id, l.title, l.category, c.last_at AS "lastAt", o.name AS "otherName", '/uploads/'||o.avatar AS "otherAvatar",
+    `SELECT c.id, l.title, l.category, c.last_at AS "lastAt", o.name AS "otherName", '/uploads/'||o.avatar AS "otherAvatar", ${ARCHIVED} AS archived,
     (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
-    m.body AS last, m.sender_id=$1 AS "lastMine",
+    ${word ? 'coalesce(h.body, m.body) AS last, coalesce(h.sender_id, m.sender_id)=$1' : 'm.body AS last, m.sender_id=$1'} AS "lastMine",
     m.sender_id<>$1 AND m.created_at > CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END AS unread
     FROM conversations c JOIN listings l ON l.id=c.listing_id
     JOIN users o ON o.id = CASE WHEN c.buyer_id=$1 THEN c.seller_id ELSE c.buyer_id END
     JOIN LATERAL (SELECT body, sender_id, created_at FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) m ON true
-    WHERE $1 IN (c.buyer_id, c.seller_id) ORDER BY c.last_at DESC LIMIT 100`,
+    ${word ? 'LEFT JOIN LATERAL (SELECT body, sender_id FROM messages WHERE conversation_id=c.id AND fold_lt(body) LIKE $2 ORDER BY created_at DESC LIMIT 1) h ON true' : ''}
+    WHERE ${kind}${word ? ' AND (h.body IS NOT NULL OR fold_lt(l.title) LIKE $2 OR fold_lt(o.name) LIKE $2)' : ''} ORDER BY c.last_at DESC LIMIT 100`,
+    args,
+  );
+  const {
+    rows: [n],
+  } = await q(
+    `SELECT count(*) FILTER (WHERE c.buyer_id=$1)::int AS perku, count(*) FILTER (WHERE c.seller_id=$1)::int AS parduodu, count(*) FILTER (WHERE ${ARCHIVED})::int AS archyvas
+    FROM conversations c WHERE $1 IN (c.buyer_id, c.seller_id) AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id)`,
     [req.user.id],
   );
-  res.json({ items: rows });
+  res.json({ items: rows, counts: n });
+});
+/** Archyvuoti arba grąžinti. Archyvuotas pokalbis laikomas perskaitytu. */
+r.post('/conversations/:id/archive', auth, async (req, res) => {
+  const on = req.body.on;
+  if (typeof on !== 'boolean') bad('Neteisingas veiksmas.');
+  const k = await mine({ query: q }, req.params.id, req.user.id),
+    side = k.buyer_id === req.user.id ? 'buyer' : 'seller';
+  await q(
+    `UPDATE conversations SET ${side}_archived_at=CASE WHEN $2 THEN clock_timestamp() END, ${side}_read_at=CASE WHEN $2 THEN clock_timestamp() ELSE ${side}_read_at END WHERE id=$1`,
+    [k.id, on],
+  );
+  res.json({});
 });
 r.post('/conversations', verified, slow, async (req, res) => {
   const body = noCard(text(req.body.text, 'žinutė', 1, 2000));
@@ -123,7 +156,12 @@ r.get('/conversations/:id', auth, async (req, res) => {
     },
     other: { id: l.otherId, name: l.otherName, avatar: l.otherAvatar },
     order: order ?? null,
-    offer: offer && active ? { ...offer, actions: offerActions(offer.status, side) } : null,
+    archived: !!k[side + '_archived_at'] && k[side + '_archived_at'] >= k.last_at,
+    // Įsiminusiajam siūlytos kainos pardavėjui nerodome: kitaip jis sužinotų, kas įsiminė.
+    offer:
+      offer && active && !(offer.promo && side === 'seller' && offer.status === 'countered')
+        ? { ...offer, actions: offerActions(offer.status, side) }
+        : null,
     canBuy: buyer && active && !order?.open && !isContact(l.category, l.sub),
     canOffer: buyer && active && !order?.open && !offer && l.allowOffers && l.priceCents > 1 && !isContact(l.category, l.sub),
     messages: rows,

@@ -2,7 +2,7 @@
 import { api, refreshMe } from '../api.js';
 import { icon } from '../art.js';
 import { esc, eur, when } from '../format.js';
-import { LISTING_STATUS, ORDER_NEEDS, ORDER_STATUS, riskOf } from '../shared.js';
+import { LISTING_STATUS, ORDER_NEEDS, ORDER_STATUS, fold, riskOf } from '../shared.js';
 import { DEMO, H, state } from '../state.js';
 import { act, avatar, empty, go, page, pic, safePrice } from '../ui.js';
 
@@ -108,12 +108,28 @@ export async function reloadChat() {
   if (state.view.id === id && document.getElementById('chat')) drawChat(d);
 }
 
+/** Ilgoje žinutėje parodo vietą, kurioje rastas žodis. */
+const around = (text, q) => {
+  const at = q ? fold(text).indexOf(fold(q)) : -1;
+  return at > 25 ? '…' + text.slice(text.indexOf(' ', at - 20) + 1) : text;
+};
+
 export default {
-  async zinutes() {
-    const d = await api('GET', '/conversations');
+  async zinutes(_, sp) {
+    const q = (sp.get('q') ?? '').trim(),
+      kind = ['perku', 'parduodu', 'archyvas'].includes(sp.get('kuris')) ? sp.get('kuris') : '',
+      d = await api('GET', `/conversations?${new URLSearchParams({ ...(kind && { kind }), ...(q && { q }) })}`),
+      n = d.counts,
+      chip = (k, t) =>
+        `<a class="chip" href="${H}zinutes${k && '?kuris=' + k}" data-go="zinutes${k && '?kuris=' + k}"${k === kind && !q ? ' aria-current="page"' : ''}>${t}</a>`,
+      any = n.perku + n.parduodu > 0;
     return () =>
       page(
-        `<h1>Žinutės</h1>${d.items.length ? `<div class="list">${d.items.map(c => `<a class="li${c.unread ? ' new' : ''}" href="${H}pokalbis/${c.id}" data-go="pokalbis/${c.id}">${pic(c)}<div><b>${esc(c.otherName)}</b><div class="ell mute small">${esc(c.title)}</div><div class="ell last">${c.lastMine ? 'Jūs: ' : ''}${esc(c.last)}</div></div><span class="small ${c.unread ? 'tag hot' : 'mute'}">${c.unread ? 'Nauja' : when(c.lastAt)}</span></a>`).join('')}</div>` : empty('Pokalbių dar nėra. Parašykite pardavėjui iš skelbimo puslapio.', '', 'telefonai')}`,
+        `<h1>Žinutės</h1>${
+          any
+            ? `<form class="row chatfind" data-form="chats" role="search"><input type="search" name="q" value="${esc(q)}" maxlength="60" placeholder="Vardas, prekė ar žodis" aria-label="Ieškoti žinutėse"><button class="b alt">Ieškoti</button></form>${n.archyvas || (n.perku && n.parduodu) ? `<nav class="chips subs" aria-label="Pokalbių rūšis">${chip('', 'Visi')}${n.perku ? chip('perku', 'Perku') : ''}${n.parduodu ? chip('parduodu', 'Parduodu') : ''}${n.archyvas ? chip('archyvas', `Archyvas <span>${n.archyvas}</span>`) : ''}</nav>` : ''}`
+            : ''
+        }${q ? `<p class="small mute">Ieškota „${esc(q)}“, rasta pokalbių: ${d.items.length}. ${go('zinutes', 'Rodyti visus')}</p>` : ''}${d.items.length ? `<div class="list">${d.items.map(c => `<a class="li${c.unread ? ' new' : ''}" href="${H}pokalbis/${c.id}" data-go="pokalbis/${c.id}">${pic(c)}<div><b>${esc(c.otherName)}</b>${c.archived && kind !== 'archyvas' ? ' <span class="tag">Archyve</span>' : ''}<div class="ell mute small">${esc(c.title)}</div><div class="ell last">${c.lastMine ? 'Jūs: ' : ''}${esc(around(c.last, q))}</div></div><span class="small ${c.unread ? 'tag hot' : 'mute'}">${c.unread ? 'Nauja' : when(c.lastAt)}</span></a>`).join('')}</div>` : q ? '' : empty(any ? 'Čia pokalbių nėra.' : 'Pokalbių dar nėra. Parašykite pardavėjui iš skelbimo puslapio.', '', 'telefonai')}`,
         'narrow',
       );
   },
@@ -123,7 +139,7 @@ export default {
     return () => {
       state.view = { id, last: '', chat: true, listingId: d.listing.id };
       page(
-        `<div class="talk"><h1>${go('pardavejas/' + d.other.id, avatar(d.other) + esc(d.other.name))}</h1><a id="talk-item" href="${H}skelbimas/${d.listing.id}" data-go="skelbimas/${d.listing.id}"></a></div><div class="chat" id="chat" aria-live="polite"></div><div class="say"><div id="deal" role="group" aria-label="Sandoris"></div><div id="quick" class="chips" role="group" aria-label="Greiti atsakymai" hidden></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form></div>`,
+        `<div class="talk"><div class="row sp"><h1>${go('pardavejas/' + d.other.id, avatar(d.other) + esc(d.other.name))}</h1>${act('archive', d.archived ? 'Grąžinti iš archyvo' : 'Archyvuoti', 'b alt sm', `data-id="${id}" data-on="${d.archived ? '' : 1}"`)}</div><a id="talk-item" href="${H}skelbimas/${d.listing.id}" data-go="skelbimas/${d.listing.id}"></a></div><div class="chat" id="chat" aria-live="polite"></div><div class="say"><div id="deal" role="group" aria-label="Sandoris"></div><div id="quick" class="chips" role="group" aria-label="Greiti atsakymai" hidden></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form></div>`,
         'narrow',
       );
       const box = document.querySelector('.send textarea');
