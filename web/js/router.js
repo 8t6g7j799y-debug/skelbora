@@ -54,6 +54,8 @@ export const PRIVATE = [
   'krepselis',
   'pasiulymai',
   'mano-parduotuve',
+  'sekami',
+  'dydziai',
   'importas',
   'balansas',
 ];

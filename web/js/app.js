@@ -128,6 +128,7 @@ document.addEventListener('change', async e => {
       });
     state.filters = innerWidth <= 760; // telefone filtrų langas lieka atidarytas
     t.form.requestSubmit();
+    t.form.inert = true; // kol kraunasi nauji laukai, įrašytas tekstas dingtų
   } else if (t.form?.id === 'f-search' && !t.hasAttribute('data-auto')) countFilters(t.form);
   if (t.id === 'file') {
     const v = state.view,

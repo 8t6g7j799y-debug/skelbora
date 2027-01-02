@@ -99,7 +99,7 @@ async function run(kind) {
     await seller.click('.fbox > summary');
     await seller.selectOption('#f-category', 'drabuziai');
     await seller.waitForURL(/category=drabuziai/);
-    await seller.waitForSelector('.fbox[open] .fhead'); // pakeitus kategoriją langas lieka atidarytas
+    await seller.waitForSelector('.fbox[open] #f-sub'); // pakeitus kategoriją langas lieka atidarytas
     await seller.fill('[name=max]', '1');
     await seller.waitForSelector('#f-search button.b:has-text("Rodyti (0)")');
     await seller.fill('[name=max]', '');

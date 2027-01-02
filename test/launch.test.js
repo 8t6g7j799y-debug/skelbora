@@ -349,3 +349,12 @@ test('kiekvieną puslapį galima atidaryti tiesiai iš nuorodos', async () => {
   assert.ok(names.size > 20);
   for (const n of names) assert.equal((await fetch(base.replace('/api', '') + '/' + n)).status, 200, n);
 });
+
+test('kiekvienas paskyros meniu puslapis svečią nukreipia prisijungti', async () => {
+  const { readFile } = await import('node:fs/promises'),
+    read = f => readFile(new URL('../web/js/' + f, import.meta.url), 'utf8'),
+    list = (await read('router.js')).match(/PRIVATE = \[([^\]]+)/)[1],
+    menu = [...(await read('pages/account.js')).matchAll(/\['([a-z-]+)', '[A-ZĄ-Ž]/g)].map(m => m[1]);
+  assert.ok(menu.length > 10, String(menu));
+  for (const p of menu) assert.ok(list.includes(`'${p}'`), p);
+});
