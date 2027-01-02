@@ -129,6 +129,22 @@ async function run(kind) {
     const firstPic = await seller.getAttribute('#pics > div:nth-of-type(1) img', 'src');
     await seller.click('#pics [data-act=move][data-k="0"][data-by="1"]');
     assert.equal(await seller.getAttribute('#pics > div:nth-of-type(2) img', 'src'), firstPic, 'nuotraukų tvarka');
+    await seller.click('#pics [data-act=edit-photo]');
+    await seller.waitForSelector('.editor canvas');
+    const shape = () =>
+        seller.evaluate(() => document.querySelector('.editor canvas').width / document.querySelector('.editor canvas').height),
+      before = await shape();
+    await seller.click('.editor [data-turn]');
+    assert.ok(Math.abs((await shape()) * before - 1) < 0.02, 'pasukus kraštinės susikeičia');
+    await seller.click('.editor .picks label:has-text("Kvadratas")');
+    assert.ok(Math.abs((await shape()) - 1) < 0.01);
+    await seller.click('.editor .go .b');
+    await seller.waitForSelector('.editor', { state: 'detached' });
+    await until(seller, () => {
+      const i = document.querySelector('#pics img');
+      return i.naturalWidth > 0 && i.naturalWidth === i.naturalHeight;
+    });
+    step('nuotrauka pasukta ir apkirpta');
     await seller.fill('[name=title]', 'Naršyklės bandymo lentyna');
     await seller.selectOption('#f-category', 'namai');
     await seller.selectOption('select[name=sub]', { index: 1 });
@@ -139,11 +155,9 @@ async function run(kind) {
     await seller.waitForURL(/skelbimas\//);
     const item = seller.url();
     await until(seller, () => document.querySelector('.gal img')?.naturalWidth > 0);
-    const size = await seller.evaluate(() => [
-      document.querySelector('.gal img').naturalWidth,
-      document.querySelector('.gal img').naturalHeight,
-    ]);
-    assert.ok(size[1] > size[0], 'pasukta nuotrauka turi likti stačia: ' + size);
+    const sizes = await seller.evaluate(() => [...document.querySelectorAll('.gal img')].map(i => [i.naturalWidth, i.naturalHeight]));
+    assert.equal(sizes[0][0], sizes[0][1], 'pirma apkirpta kvadratu: ' + sizes);
+    assert.ok(sizes[1][1] > sizes[1][0], 'nekeista nuotrauka turi likti stačia: ' + sizes);
     step('skelbimas su nuotrauka');
 
     await buyer.goto(item);

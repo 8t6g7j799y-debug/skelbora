@@ -6,7 +6,7 @@ import { processPayments, checkPayoutAccounts, trackShipments, pullCourier, tell
 import { lockOrder, autoFinish, takeBack, event } from './routes/orders.js';
 import { filters } from './search.js';
 import { checkTax } from './tax.js';
-import { checkHealth, reconcile } from './checks.js';
+import { checkHealth, reconcile, tellAdmins } from './checks.js';
 import { checkPayouts, payOld } from './wallet.js';
 import { cleanOld } from './retention.js';
 import { issueInvoices } from './invoices.js';
@@ -95,6 +95,24 @@ export async function checkFollows() {
   );
 }
 /** Terminai: neapmokėta per valandą ir neišsiųsta laiku – atšaukiama, po pristatymo nieko nepranešta – pinigai pardavėjui. */
+/** Pirkėjas parašė, o pardavėjas per parą nė karto neatsakė. Primename vieną kartą, ne naktį. */
+export async function remindUnanswered(
+  hour = Number(new Intl.DateTimeFormat('lt-LT', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Vilnius' }).format()),
+) {
+  if (hour < 9 || hour >= 21) return 0;
+  return tx(async c => {
+    const { rows } = await c.query(
+      `UPDATE conversations k SET reminded_at=now() FROM (
+        SELECT c.id, l.title FROM conversations c JOIN listings l ON l.id=c.listing_id AND l.status='active' JOIN users b ON b.id=c.buyer_id AND b.status='active'
+        WHERE c.reminded_at IS NULL AND c.last_at BETWEEN now() - interval '7 days' AND now() - interval '1 day'
+          AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND (m.sender_id=c.seller_id OR m.kind='offer'))
+          AND NOT EXISTS (SELECT 1 FROM blocks x WHERE (x.user_id=c.seller_id AND x.blocked_id=c.buyer_id) OR (x.user_id=c.buyer_id AND x.blocked_id=c.seller_id))
+        ORDER BY c.last_at LIMIT 200 FOR UPDATE OF c SKIP LOCKED) w WHERE k.id=w.id RETURNING k.id, k.seller_id, w.title`,
+    );
+    for (const k of rows) await notify(c, k.seller_id, `Pirkėjas laukia jūsų atsakymo: ${k.title}`, `pokalbis/${k.id}`);
+    return rows.length;
+  });
+}
 export async function checkDeadlines() {
   const { rows } =
     await q(`SELECT id FROM orders o WHERE NOT EXISTS (SELECT 1 FROM payments y WHERE y.order_id=o.id AND (y.chargeback='open' OR (y.chargeback='lost' AND o.status='shipped'))) AND ((status='accepted' AND least(ship_by, CASE WHEN ship_by IS NULL THEN pay_by END) < now())
@@ -159,6 +177,8 @@ export function startJobs(minutes = 5) {
     },
     checkSearches,
     checkFollows,
+    () => remindUnanswered(),
+    tellAdmins,
     () => q(`DELETE FROM webhook_events WHERE received_at < now() - interval '90 days'`),
     () => q('DELETE FROM sessions WHERE expires_at < now()'),
     () => q(`DELETE FROM push_outbox WHERE created_at < now() - interval '1 day'`),

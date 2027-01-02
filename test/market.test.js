@@ -365,6 +365,53 @@ test('atsiliepimo nuotraukos: tik autorius, iki 3, paslėpus ištrinamos', async
   assert.equal((await admin.post(`/admin/reviews/${r.id}/hide`, { reason: 'Netinkamos nuotraukos' })).status, 200);
   assert.equal((await fetch(site + url)).status, 404);
 });
+test('priminimas apie neatsakytą klausimą: kartą, dieną ir tik jei pardavėjas tyli', async () => {
+  const s = await user(),
+    b = await user(),
+    b2 = await user(),
+    { id } = await add(s),
+    k = await b.post('/conversations', { listingId: id, text: 'Ar dar turite?' }),
+    k2 = await b2.post('/conversations', { listingId: id, text: 'Kokie matmenys?' });
+  await s.post(`/conversations/${k2.id}/messages`, { text: 'Metras ant metro.' });
+  await q(`UPDATE conversations SET last_at=now() - interval '5 hours'`);
+  await jobs.remindUnanswered(12);
+  const count = async () => (await s.get('/notifications')).items.filter(x => x.body.startsWith('Pirkėjas laukia')).length;
+  assert.equal(await count(), 0, 'dar nepraėjo para');
+  await q(`UPDATE conversations SET last_at=now() - interval '30 hours' WHERE id=ANY($1)`, [[k.id, k2.id]]);
+  await jobs.remindUnanswered(23);
+  assert.equal(await count(), 0, 'naktį netrukdome');
+  await jobs.remindUnanswered(12);
+  await jobs.remindUnanswered(12);
+  assert.equal(await count(), 1);
+  assert.equal((await s.get('/notifications')).items.find(x => x.body.startsWith('Pirkėjas laukia')).link, 'pokalbis/' + k.id);
+});
+test('administratoriui pranešama apie naujus darbus, bet neperdedama', async () => {
+  const { tellAdmins } = await import('../src/checks.js'),
+    a = await user('Admin'),
+    b = await user(),
+    s = await user(),
+    n = async () => (await a.get('/notifications')).items.filter(x => x.body.startsWith('Laukia jūsų sprendimo')).length,
+    later = () =>
+      q(
+        `UPDATE app_settings SET value=jsonb_set(value::jsonb, '{at}', to_jsonb((now() - interval '1 hour')::text))::text WHERE key='todo'`,
+      );
+  await q(`UPDATE users SET role='admin' WHERE id=$1`, [a.id]);
+  await tellAdmins();
+  await later();
+  const start = await n();
+  assert.equal(await tellAdmins(), false, 'nieko naujo');
+  const { id } = await add(s);
+  await b.post('/reports', { listingId: id, reason: 'Kita', detail: '' });
+  assert.equal(await tellAdmins(), true);
+  assert.equal(await tellAdmins(), false);
+  assert.equal(await n(), start + 1);
+  assert.match((await a.get('/notifications')).items[0].body, /pranešimai apie pažeidimus/);
+  await q('DELETE FROM reports WHERE listing_id=$1', [id]);
+  await tellAdmins();
+  await later();
+  await b.post('/reports', { listingId: (await add(s)).id, reason: 'Kita', detail: '' });
+  assert.equal(await tellAdmins(), true, 'išspręsti darbai nebetrukdo pastebėti naujų');
+});
 test('nuotraukų tvarka ir greitas kainos sumažinimas', async () => {
   const s = await user(),
     b = await user(),
@@ -384,6 +431,15 @@ test('nuotraukų tvarka ir greitas kainos sumažinimas', async () => {
         )
       ).id,
     );
+  const fresh = await sharp({ create: { width: 90, height: 60, channels: 3, background: '#aa0' } })
+      .png()
+      .toBuffer(),
+    was = (await b.get('/listings/' + id)).listing.images[1].url,
+    swapped = await s.req('POST', `/listings/${id}/images?replace=${ids[1]}`, fresh, 'image/png');
+  assert.equal(swapped.id, ids[1], 'pakeista nuotrauka lieka savo vietoje');
+  assert.equal((await fetch(base.replace('/api', '') + was)).status, 404);
+  assert.equal((await s.req('POST', `/listings/${id}/images?replace=${id}`, fresh, 'image/png')).status, 404);
+  assert.equal((await b.req('POST', `/listings/${id}/images?replace=${ids[1]}`, fresh, 'image/png')).status, 404);
   const order = [ids[2], ids[0], ids[1]];
   assert.equal((await b.put(`/listings/${id}/images/order`, { ids: order })).status, 404);
   assert.equal((await s.put(`/listings/${id}/images/order`, { ids: order.slice(1) })).status, 409);

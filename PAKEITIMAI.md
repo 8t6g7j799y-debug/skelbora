@@ -1,5 +1,12 @@
 # Pakeitimai
 
+## 1.0.0-beta.17 (2027-01-02)
+
+- **Nuotraukų redagavimas:** palietus nuotrauką galima ją pasukti, apkirpti ir priartinti. Veikia ir su jau įkeltomis.
+- **Priminimas pardavėjui**, jei pirkėjo klausimas parą lieka neatsakytas. Primenama kartą ir tik dieną.
+- **Pranešimai administratoriui** apie naujus darbus: ginčus, pranešimus, apeliacijas ir klausimus pagalbai. Ne dažniau kaip kas 30 minučių.
+- Greičio bandymas papildytas naujomis funkcijomis (100 000 skelbimų).
+
 ## 1.0.0-beta.16 (2027-01-02)
 
 - **Mano dydžiai:** nurodžius savo ar vaikų dydžius, pradžioje rodomi tinkami drabužiai ir batai, o paieškoje galima įjungti „Mano dydis“.

@@ -7,6 +7,7 @@ import { payments } from './providers/index.js';
 import { UPLOAD_DIR } from './files.js';
 import { cell, money } from './csv.js';
 import { MAX_TRIES } from './mail.js';
+import { ADMIN_TODO } from './needs.js';
 
 const get = async key => JSON.parse((await q('SELECT value FROM app_settings WHERE key=$1', [key])).rows[0]?.value ?? 'null');
 const set = (key, value) =>
@@ -58,6 +59,46 @@ async function backupAge() {
     ),
     sent = Date.parse((await readFile(path.join(dir, 'offsite-ok'), 'utf8').catch(() => '')).trim());
   return { local: hours(Math.max(since, ...times)), away: process.env.BACKUP_REMOTE ? hours(Math.max(since, sent || 0)) : 0 };
+}
+const TODO_TEXT = {
+  reports: 'pranešimai apie pažeidimus',
+  disputes: 'ginčai',
+  appeals: 'apeliacijos',
+  support: 'klausimai pagalbai',
+  mismatch: 'nesutampančios sumos',
+  queue: 'įtartini skelbimai',
+};
+/** Praneša administratoriams apie naujus darbus: tik kai jų padaugėja ir ne dažniau kaip kas 30 min. Laiškas – ne dažniau kaip kartą per parą. */
+export async function tellAdmins() {
+  const {
+      rows: [n],
+    } = await q(
+      `SELECT ${Object.entries(ADMIN_TODO)
+        .map(([k, sql]) => `${sql} AS ${k}`)
+        .join(', ')}`,
+    ),
+    was = (await get('todo')) ?? {},
+    // Sumažėjus skaičiui, atskaitos taškas irgi mažėja: kitą naują darbą vėl pastebėsime.
+    base = Object.fromEntries(Object.keys(n).map(k => [k, Math.min(was[k] ?? 0, n[k])])),
+    fresh = Object.keys(n).filter(k => n[k] > base[k]),
+    at = Date.parse(was.at ?? '') || 0,
+    mailed = Date.parse(was.mailed ?? '') || 0;
+  if (!fresh.length || Date.now() - at < 30 * 60e3) {
+    if (Object.keys(n).some(k => base[k] !== (was[k] ?? 0))) await set('todo', { ...was, ...base });
+    return false;
+  }
+  const mail = Date.now() - mailed > 864e5,
+    text = `Laukia jūsų sprendimo: ${Object.keys(n)
+      .filter(k => n[k])
+      .map(k => `${TODO_TEXT[k]} (${n[k]})`)
+      .join(', ')}`;
+  await tx(async c => {
+    for (const a of (await c.query(`SELECT id FROM users WHERE role='admin' AND status='active'`)).rows)
+      await notify(c, a.id, text, 'admin', mail);
+  });
+  const now = new Date().toISOString();
+  await set('todo', { ...n, at: now, mailed: mail ? now : was.mailed });
+  return true;
 }
 let failures = 0;
 export const countFailure = () => failures++;

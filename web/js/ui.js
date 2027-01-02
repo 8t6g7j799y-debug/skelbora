@@ -114,6 +114,8 @@ export function shell(html, cls = '') {
     const l = a.querySelector('.txt');
     if (l) a.setAttribute('aria-label', [l.textContent, a.querySelector('.dot')?.textContent].filter(Boolean).join(' '));
   }
+  const on = root.querySelector('.seg [aria-current]');
+  if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 40;
   document.querySelectorAll('main img').forEach(i => i.addEventListener('error', () => i.remove(), { once: true }));
 }
 

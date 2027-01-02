@@ -2,6 +2,7 @@
 import { dropDraft } from '../components/draft.js';
 import { api, refreshMe } from '../api.js';
 import { drawPics } from '../components/listing-form.js';
+import { editPhoto } from '../components/photo-editor.js';
 import { nav, render } from '../router.js';
 import { esc, eur, euros } from '../format.js';
 import { IMPORT_COLS } from '../shared.js';
@@ -132,6 +133,20 @@ export default {
     list.splice(0, list.length, ...next);
     drawPics();
     document.querySelector(`#pics [data-act=move][data-old="${old ? 1 : 0}"][data-k="${to}"][data-by="${b.dataset.by}"]`)?.focus();
+  },
+  async 'edit-photo'(b) {
+    const old = b.dataset.old === '1',
+      list = old ? state.view.images : state.view.files,
+      x = list[b.dataset.k],
+      v = state.view,
+      blob = await editPhoto(x.blob ?? x.url);
+    if (!blob || v !== state.view) return;
+    if (old) Object.assign(x, await api('POST', `/listings/${v.id}/images?replace=${x.id}`, blob, true));
+    else {
+      URL.revokeObjectURL(x.url);
+      Object.assign(x, { blob, url: URL.createObjectURL(blob) });
+    }
+    drawPics();
   },
   price() {
     const { l } = state.view,

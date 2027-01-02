@@ -63,7 +63,7 @@ export const formState = el => {
 };
 
 export const listingForm =
-  l => `<h1>${l.id ? 'Redaguokite skelbimą' : 'Naujas skelbimas'}</h1><form class="stack" data-form="listing"><fieldset><legend>Nuotraukos, iki ${MAX_IMAGES} <small>Pirmoji rodoma paieškoje</small></legend><div class="thumbs" id="pics"></div></fieldset>
+  l => `<h1>${l.id ? 'Redaguokite skelbimą' : 'Naujas skelbimas'}</h1><form class="stack" data-form="listing"><fieldset><legend>Nuotraukos, iki ${MAX_IMAGES} <small>Pirmoji rodoma paieškoje. Palieskite, kad pasuktumėte ar apkirptumėte</small></legend><div class="thumbs" id="pics"></div></fieldset>
   ${field('Pavadinimas', 'title', l.title, 'required minlength="5" maxlength="90" placeholder="Pvz., medinė virtuvės kėdė"')}
   <div class="two"><label>Kategorija<select name="category" id="f-category" required>${opts(CATEGORIES, l.category, 'Pasirinkite')}</select></label>${field('Miestas', 'city', l.city, 'required maxlength="60"')}</div>
   <label>Aprašymas<textarea name="description" id="f-description" required minlength="10" maxlength="4000" placeholder="Būklė, matmenys, trūkumai">${esc(l.description)}</textarea></label>
@@ -83,7 +83,7 @@ export function drawPics() {
       list
         .map((x, k) => {
           const no = before + k + 1;
-          return `<div><img src="${esc(x.url)}" alt="">${no === 1 ? '<span class="tag hot">Pirma</span>' : ''}<span class="mvs">${k ? arrow(old, k, -1, no) : '<i></i>'}${k < list.length - 1 ? arrow(old, k, 1, no) : ''}</span>${act(
+          return `<div>${act('edit-photo', `<img src="${esc(x.url)}" alt="">`, 'see', `aria-label="${no} nuotrauką pasukti ar apkirpti" data-old="${old}" data-k="${k}"`)}${no === 1 ? '<span class="tag hot">Pirma</span>' : ''}<span class="mvs">${k ? arrow(old, k, -1, no) : '<i></i>'}${k < list.length - 1 ? arrow(old, k, 1, no) : ''}</span>${act(
             old ? 'rm-old' : 'rm-new',
             icon('close'),
             'x',

@@ -374,8 +374,12 @@ export async function closePending(c, listing, actorId, detail, exceptId = null)
 r.post('/listings/:id/images', auth, limit(120, 60), express.raw({ type: 'image/*', limit: '6mb' }), async (req, res) => {
   const ext = sniff(req.body);
   if (!ext) bad('Tinka tik JPEG, PNG arba WebP nuotraukos.');
+  // ?replace=ID: pasukta ar apkirpta nuotrauka stoja į senosios vietą.
+  const old = req.query.replace;
+  if (old !== undefined && !isUuid(old)) notFound('Nuotrauka nerasta.');
   const pic = await cleanImage(req.body, ext),
     file = await saveImage(pic.buf, pic.ext);
+  let gone = [];
   let thumb = null,
     phash = null;
   try {
@@ -383,6 +387,18 @@ r.post('/listings/:id/images', auth, limit(120, 60), express.raw({ type: 'image/
     const out = await tx(async c => {
       const l = await own(c, req.params.id, req.user.id);
       if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Šio skelbimo keisti negalima.');
+      if (old) {
+        const {
+          rows: [x],
+        } = await c.query(
+          `WITH o AS (SELECT id, file, thumb FROM listing_images WHERE id=$1 AND listing_id=$2 FOR UPDATE)
+          UPDATE listing_images i SET file=$3, thumb=$4, phash=$5, seen=false FROM o WHERE i.id=o.id RETURNING i.id, '/uploads/'||i.file AS url, o.file AS "oldFile", o.thumb AS "oldThumb"`,
+          [old, l.id, file, thumb, phash],
+        );
+        if (!x) notFound('Nuotrauka nerasta.');
+        gone = [x.oldFile, x.oldThumb].filter(Boolean);
+        return { id: x.id, url: x.url };
+      }
       const {
         rows: [n],
       } = await c.query('SELECT count(*)::int AS n FROM listing_images WHERE listing_id=$1', [l.id]);
@@ -394,6 +410,7 @@ r.post('/listings/:id/images', auth, limit(120, 60), express.raw({ type: 'image/
         )
       ).rows[0];
     });
+    await removeFiles(gone);
     await review(req.params.id);
     res.status(201).json(out);
   } catch (e) {

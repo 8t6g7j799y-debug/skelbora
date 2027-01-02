@@ -729,7 +729,9 @@ globalThis.SKELBORA_DEMO = (() => {
     [
       'POST',
       /^\/listings\/(\w+)\/images$/,
-      (id, blob) => {
+      (id, blob, p) => {
+        const old = Li(id).images.find(x => x.id === p.get('replace'));
+        if (old) return Object.assign(old, { url: URL.createObjectURL(blob) });
         const i = { id: uid(), url: URL.createObjectURL(blob) };
         Li(id).images.push(i);
         return i;
