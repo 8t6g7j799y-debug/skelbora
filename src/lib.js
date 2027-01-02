@@ -55,6 +55,8 @@ export async function loadUser(req, res, next) {
       [sha(m[1])],
     );
     req.user = rows[0];
+    // Paskutinis apsilankymas: įrašomas ne dažniau kaip kas 15 min., viešai rodomas tik apytiksliai.
+    if (req.user && !(req.user.seen_at > Date.now() - 9e5)) await q('UPDATE users SET seen_at=now() WHERE id=$1', [req.user.id]);
   }
   next();
 }

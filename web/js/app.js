@@ -4,7 +4,7 @@ import { startDevice } from './components/device.js';
 import { connect, startLive } from './live.js';
 import { hint } from './components/hint.js';
 import A from './actions/index.js';
-import { api } from './api.js';
+import { api, refreshMe } from './api.js';
 import { drawPics, dynFields, formState } from './components/listing-form.js';
 import { shrink } from './components/photos.js';
 import { closeSuggest, suggest, suggestKey } from './components/suggest.js';
@@ -161,6 +161,16 @@ document.addEventListener('change', async e => {
     try {
       await api('POST', '/me/shop/logo', await shrink(t.files[0]), true);
       toast('Logotipas pakeistas.');
+      render(true);
+    } catch (x) {
+      toast(x.message);
+    }
+  }
+  if (t.id === 'avatar-file' && t.files[0]) {
+    try {
+      await api('POST', '/me/avatar', await shrink(t.files[0]), true);
+      await refreshMe();
+      toast('Nuotrauka pakeista.');
       render(true);
     } catch (x) {
       toast(x.message);

@@ -160,6 +160,7 @@ export function terms(f) {
         'Kam naudojame duomenis',
         ul(
           '<b>Paskyrai ir prisijungimui:</b> el. paštas, slaptažodžio santrauka, vardas, miestas, telefonas, jei jį nurodote.',
+          '<b>Profiliui:</b> nuotrauka ir prisistatymas, jei juos įkeliate, ir paskutinio apsilankymo laikas. Kitiems rodoma tik apytiksliai, pavyzdžiui, „buvo šią savaitę“.',
           '<b>Skelbimams:</b> tekstas, nuotraukos, verslininko adresas ir kontaktai.',
           `<b>Užsakymams:</b> prekės, sumos, adresas arba paštomatas, telefonas, siuntos kodas.${fee ? ' Kortelės duomenų negauname.' : ''}`,
           '<b>Žinutėms ir pagalbai:</b> tekstas ir nuotraukos.',
@@ -209,7 +210,7 @@ export function terms(f) {
         'Jūsų teisės',
         p(
           'Galite susipažinti su savo duomenimis, juos ištaisyti, ištrinti, apriboti jų tvarkymą, nesutikti su tvarkymu ir gauti juos perkeliamu formatu. Duomenis atsisiųsite ir paskyrą uždarysite puslapyje „Mano duomenys“. Į prašymą atsakome per vieną mėnesį.',
-          'Uždarius paskyrą, ištrinami vardas, el. paštas, telefonas, adresai, parduotuvė ir nuotraukos. Užsakymų ir žinučių įrašai lieka be jūsų vardo, nes jų reikia kitai sandorio pusei.',
+          'Uždarius paskyrą, ištrinami vardas, el. paštas, telefonas, adresai, profilis, parduotuvė ir nuotraukos. Užsakymų ir žinučių įrašai lieka be jūsų vardo, nes jų reikia kitai sandorio pusei.',
           'Jei manote, kad duomenis tvarkome netinkamai, galite skųstis Valstybinei duomenų apsaugos inspekcijai.',
         ),
       ],

@@ -269,6 +269,88 @@ test('parduotuvės: adresas, katalogas, sekimas, logotipas, saugi nuoroda', asyn
   assert.equal((await fetch(site + '/parduotuve/nera')).status, 404);
   assert.equal((await fetch(site + '/imones')).status, 200);
 });
+test('profilis: nuotrauka, prisistatymas, sekimas be parduotuvės, administratorius išvalo', async () => {
+  const s = await user('Ona'),
+    b = await user('Petras'),
+    sharp = (await import('sharp')).default,
+    png = await sharp({ create: { width: 900, height: 300, channels: 3, background: '#c86' } })
+      .png()
+      .toBuffer(),
+    me = { name: 'Ona', city: 'Šiauliai', phone: '' };
+  assert.equal((await s.req('POST', '/me/avatar', Buffer.from('ne nuotrauka'), 'image/png')).status, 400);
+  const one = (await s.req('POST', '/me/avatar', png, 'image/png')).avatar,
+    two = (await s.req('POST', '/me/avatar', png, 'image/png')).avatar,
+    site = base.replace('/api', '');
+  assert.equal((await fetch(site + one)).status, 404, 'sena nuotrauka ištrinta');
+  const m = await sharp(Buffer.from(await (await fetch(site + two)).arrayBuffer())).metadata();
+  assert.deepEqual([m.width, m.height], [320, 320]);
+  assert.equal((await s.req('PATCH', '/me', { ...me, about: 'x'.repeat(501) })).status, 400);
+  assert.equal((await s.req('PATCH', '/me', { ...me, about: 'Parduodu vaikų drabužėlius.' })).user.about, 'Parduodu vaikų drabužėlius.');
+  assert.equal((await s.req('PATCH', '/me', me)).user.about, 'Parduodu vaikų drabužėlius.', 'nepaminėtas aprašymas lieka');
+  await b.put('/follows/' + s.id);
+  const u = (await b.get('/users/' + s.id)).user;
+  assert.deepEqual([u.avatar, u.followers, u.following, u.seen, u.sold], [two, 1, true, 'day', 0]);
+  assert.ok(!('seen_at' in u) && !('seenAt' in u), 'tikslus laikas neviešinamas');
+  const { id } = await add(s);
+  assert.equal((await b.get('/follows')).items[0].name, 'Ona');
+  assert.deepEqual(
+    (await b.get('/listings?followed=1')).items.map(x => x.id),
+    [id],
+  );
+  assert.equal((await s.get('/listings?followed=1')).items.length, 0);
+  await q(`UPDATE follows SET checked_at=now()-interval '2 hours'`);
+  await jobs.checkFollows();
+  const note = (await b.get('/notifications')).items[0];
+  assert.deepEqual([note.body, note.link], ['Ona įdėjo naujų skelbimų: 1', 'pardavejas/' + s.id]);
+  await s.put('/blocks/' + b.id);
+  await b.req('DELETE', '/follows/' + s.id);
+  assert.equal((await b.put('/follows/' + s.id)).status, 403, 'užblokuotas sekti negali');
+  const admin = await user('Admin');
+  await q(`UPDATE users SET role='admin' WHERE id=$1`, [admin.id]);
+  assert.equal((await b.post(`/admin/users/${s.id}/profile`, { reason: 'Netinkama nuotrauka' })).status, 403);
+  const r = await admin.post(`/admin/users/${s.id}/profile`, { reason: 'Netinkama nuotrauka' });
+  if (r.status === 200) {
+    assert.equal((await fetch(site + two)).status, 404);
+    assert.equal((await b.get('/users/' + s.id)).user.about, '');
+  } else assert.fail(JSON.stringify(r));
+});
+test('nuotraukų tvarka ir greitas kainos sumažinimas', async () => {
+  const s = await user(),
+    b = await user(),
+    sharp = (await import('sharp')).default,
+    { id } = await add(s),
+    ids = [];
+  for (const background of ['#a00', '#0a0', '#00a'])
+    ids.push(
+      (
+        await s.req(
+          'POST',
+          `/listings/${id}/images`,
+          await sharp({ create: { width: 60, height: 60, channels: 3, background } })
+            .png()
+            .toBuffer(),
+          'image/png',
+        )
+      ).id,
+    );
+  const order = [ids[2], ids[0], ids[1]];
+  assert.equal((await b.put(`/listings/${id}/images/order`, { ids: order })).status, 404);
+  assert.equal((await s.put(`/listings/${id}/images/order`, { ids: order.slice(1) })).status, 409);
+  assert.equal((await s.put(`/listings/${id}/images/order`, { ids: [ids[0], ids[0], ids[1]] })).status, 400);
+  assert.equal((await s.put(`/listings/${id}/images/order`, { ids: order })).status, 200);
+  assert.deepEqual(
+    (await b.get('/listings/' + id)).listing.images.map(i => i.id),
+    order,
+  );
+  await b.put('/favorites/' + id);
+  assert.equal((await s.post(`/listings/${id}/price`, { priceCents: 10000 })).status, 400);
+  assert.equal((await b.post(`/listings/${id}/price`, { priceCents: 100 })).status, 404);
+  assert.equal((await s.post(`/listings/${id}/price`, { priceCents: 9000 })).told, 1);
+  assert.equal((await s.post(`/listings/${id}/price`, { priceCents: 8000 })).told, 0, 'ne dažniau kaip kartą per parą');
+  const l = (await b.get('/listings/' + id)).listing;
+  assert.equal(l.priceCents, 8000);
+  assert.ok(l.lowestBefore);
+});
 test('recenzija: eksportas nerodo adreso iki priėmimo; paskyros uždarymas nesikerta su užsakymu', async () => {
   const s = await user(),
     b = await user(),

@@ -153,7 +153,7 @@ Sekamos parduotuvės.
 | Stulpelis | Tipas | Gali būti tuščias | Rodo į |
 |---|---|---|---|
 | user_id | uuid | ne | users |
-| shop_id | uuid | ne | shops |
+| shop_id | uuid | ne | users |
 | checked_at | timestamp with time zone | ne |  |
 
 ## invoice_counters
@@ -720,6 +720,9 @@ Naudotojai.
 | bundle_more | integer | ne |  |
 | terms_version | text | taip |  |
 | email_bad_at | timestamp with time zone | taip |  |
+| avatar | text | taip |  |
+| about | text | ne |  |
+| seen_at | timestamp with time zone | taip |  |
 
 ## webhook_events
 

@@ -30,7 +30,7 @@ async function add(c, id, sender, body, image = null) {
 
 r.get('/conversations', auth, async (req, res) => {
   const { rows } = await q(
-    `SELECT c.id, l.title, l.category, c.last_at AS "lastAt", o.name AS "otherName",
+    `SELECT c.id, l.title, l.category, c.last_at AS "lastAt", o.name AS "otherName", '/uploads/'||o.avatar AS "otherAvatar",
     (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image,
     m.body AS last, m.sender_id=$1 AS "lastMine",
     m.sender_id<>$1 AND m.created_at > CASE WHEN c.buyer_id=$1 THEN c.buyer_read_at ELSE c.seller_read_at END AS unread
@@ -93,7 +93,7 @@ r.get('/conversations/:id', auth, async (req, res) => {
     offer,
   ] = await Promise.all([
     q(
-      `SELECT l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, l.delivery, l.status, l.allow_offers AS "allowOffers", u.id AS "otherId", u.name AS "otherName", u.status AS "otherStatus",
+      `SELECT l.id, l.title, l.price_cents AS "priceCents", l.category, l.sub, l.delivery, l.status, l.allow_offers AS "allowOffers", u.id AS "otherId", u.name AS "otherName", '/uploads/'||u.avatar AS "otherAvatar", u.status AS "otherStatus",
       (SELECT '/uploads/'||coalesce(nullif(thumb,''),file) FROM listing_images i WHERE i.listing_id=l.id ORDER BY position, created_at LIMIT 1) AS image
       FROM listings l, users u WHERE l.id=$1 AND u.id=$2`,
       [k.listing_id, buyer ? k.seller_id : k.buyer_id],
@@ -121,7 +121,7 @@ r.get('/conversations/:id', auth, async (req, res) => {
       status: l.status,
       image: l.image,
     },
-    other: { id: l.otherId, name: l.otherName },
+    other: { id: l.otherId, name: l.otherName, avatar: l.otherAvatar },
     order: order ?? null,
     offer: offer && active ? { ...offer, actions: offerActions(offer.status, side) } : null,
     canBuy: buyer && active && !order?.open && !isContact(l.category, l.sub),

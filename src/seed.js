@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { pool, tx } from './db.js';
 import { hashPassword } from './lib.js';
-import { USERS, LISTINGS, SHOPS } from '../scripts/demo-data.js';
+import { ABOUT, USERS, LISTINGS, SHOPS } from '../scripts/demo-data.js';
 export async function seed(password) {
   if (process.env.NODE_ENV === 'production') throw new Error('Pavyzdinių duomenų į produkciją kelti negalima.');
   const hash = await hashPassword(password);
@@ -28,6 +28,7 @@ export async function seed(password) {
           ],
         )
       ).rows[0].id;
+    for (const [k, v] of Object.entries(ABOUT)) await c.query('UPDATE users SET about=$2, seen_at=now() WHERE id=$1', [ids[k], v]);
     for (const [i, l] of LISTINGS.entries())
       await c.query(
         `INSERT INTO listings (seller_id,title,description,price_cents,category,condition,city,delivery,attrs,sub,stock,multi,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, $10, $11, $12, $13, now() - $9 * interval '7 hours')`,

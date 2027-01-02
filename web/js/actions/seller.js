@@ -1,9 +1,9 @@
 // Skelbimų valdymas, atostogos, įkėlimas iš lentelės.
 import { dropDraft } from '../components/draft.js';
-import { api } from '../api.js';
+import { api, refreshMe } from '../api.js';
 import { drawPics } from '../components/listing-form.js';
 import { nav, render } from '../router.js';
-import { esc } from '../format.js';
+import { esc, eur, euros } from '../format.js';
 import { IMPORT_COLS } from '../shared.js';
 import { DEMO, state } from '../state.js';
 import { area, ask, toast } from '../ui.js';
@@ -119,6 +119,46 @@ export default {
     dropDraft();
     render();
   },
+  /** Perkelia nuotrauką per vieną vietą. Jau įkeltos ir naujos rikiuojamos atskirai. */
+  async move(b) {
+    const old = b.dataset.old === '1',
+      list = old ? state.view.images : state.view.files,
+      from = Number(b.dataset.k),
+      to = from + Number(b.dataset.by);
+    if (!list[to]) return;
+    const next = [...list];
+    [next[from], next[to]] = [next[to], next[from]];
+    if (old) await api('PUT', `/listings/${state.view.id}/images/order`, { ids: next.map(i => i.id) });
+    list.splice(0, list.length, ...next);
+    drawPics();
+    document.querySelector(`#pics [data-act=move][data-old="${old ? 1 : 0}"][data-k="${to}"][data-by="${b.dataset.by}"]`)?.focus();
+  },
+  price() {
+    const { l } = state.view,
+      step = l.priceCents >= 2000 ? 100 : 10,
+      quick = [...new Set([10, 15, 20].map(p => Math.round((l.priceCents * (100 - p)) / 100 / step) * step))].filter(
+        x => x > 0 && x < l.priceCents,
+      );
+    ask(
+      'Sumažinti kainą',
+      `<p>Dabar ${eur(l.priceCents)}. ${l.favs ? `Skelbimą įsiminė ${l.favs}: sumažinus bent 5 %, jiems pranešime.` : 'Mažesnė kaina rodoma su žyme „Kaina sumažinta“.'}</p>${quick.length ? `<div class="row even" role="group" aria-label="Siūlomos kainos">${quick.map(x => `<button type="button" class="b alt" data-sum="${x}">${eur(x)}</button>`).join('')}</div>` : ''}<label>Nauja kaina, €<input name="amount" id="pr-sum" inputmode="decimal" required></label>`,
+      'Sumažinti',
+      async v => {
+        const { told } = await api('POST', `/listings/${l.id}/price`, { priceCents: euros(v.amount) });
+        toast(told ? `Kaina sumažinta. Pranešta žmonių: ${told}.` : 'Kaina sumažinta.');
+        render(true);
+      },
+    );
+    const box = document.getElementById('pr-sum');
+    box.form.addEventListener('click', e => {
+      if (e.target.dataset.sum) box.value = (e.target.dataset.sum / 100).toFixed(2).replace('.', ',').replace(',00', '');
+    });
+  },
+  async 'rm-avatar'() {
+    await api('DELETE', '/me/avatar');
+    await refreshMe();
+    render(true);
+  },
   'rm-new'(b) {
     URL.revokeObjectURL(state.view.files[b.dataset.k].url);
     state.view.files.splice(b.dataset.k, 1);
@@ -135,15 +175,5 @@ export default {
       toast('Apeliacija pateikta.');
       render(true);
     });
-  },
-  async 'main-old'(b) {
-    await api('PUT', `/listings/${state.view.id}/images/${b.dataset.id}/main`);
-    const i = state.view.images.findIndex(x => x.id === b.dataset.id);
-    state.view.images.unshift(...state.view.images.splice(i, 1));
-    drawPics();
-  },
-  'main-new'(b) {
-    state.view.files.unshift(...state.view.files.splice(b.dataset.k, 1));
-    drawPics();
   },
 };

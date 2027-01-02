@@ -1,7 +1,7 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { q, tx } from '../db.js';
 import { ADMIN_TODO, NEEDS, OPEN } from '../needs.js';
-import { text, oneOf, SELLER_TYPES, TERMS_VERSION } from '../../web/js/shared.js';
+import { text, oneOf, noCard, SELLER_TYPES, TERMS_VERSION } from '../../web/js/shared.js';
 import {
   HttpError,
   bad,
@@ -12,6 +12,7 @@ import {
   startSession,
   endSession,
   auth,
+  verified,
   limit,
   uuidParam,
   sha,
@@ -25,7 +26,8 @@ import { MIN_PAYOUT, hasWallet, wallet } from '../wallet.js';
 import { payments } from '../providers/index.js';
 import { checkCode } from '../totp.js';
 import { sendLink, useToken } from '../mail.js';
-import { removeFiles, PRIVATE_DIR } from '../files.js';
+import { removeFiles, saveImage, sniff, PRIVATE_DIR } from '../files.js';
+import { squareImage } from '../thumbs.js';
 const r = Router();
 r.param('id', uuidParam);
 
@@ -50,10 +52,20 @@ const mine = u => ({
   needTerms: oldTerms(u),
   termsVersion: u.terms_version,
   emailBad: !!u.email_bad_at,
+  avatar: u.avatar && '/uploads/' + u.avatar,
+  about: u.about,
   bundle: { two: u.bundle_two, more: u.bundle_more },
   createdAt: u.created_at,
 });
 const password = p => (typeof p === 'string' && p.length >= 10 && p.length <= 200 ? p : bad('Slaptažodis: nuo 10 iki 200 simbolių.'));
+/** Pakeičia profilio nuotrauką ir grąžina seno failo vardą, kad jį būtų galima ištrinti. */
+export const swapAvatar = async (id, file) =>
+  (
+    await q(
+      'WITH o AS (SELECT id, avatar FROM users WHERE id=$1 FOR UPDATE) UPDATE users u SET avatar=$2 FROM o WHERE u.id=o.id RETURNING o.avatar AS old',
+      [id, file],
+    )
+  ).rows[0]?.old;
 function profile(b) {
   const sellerType = oneOf(b.sellerType ?? 'private', SELLER_TYPES, 'pardavėjo tipas'),
     company = sellerType === 'company';
@@ -197,11 +209,28 @@ r.get('/me', async (req, res) => {
 });
 r.patch('/me', auth, async (req, res) => {
   const { rows } = await q(
-    `UPDATE users SET name=$2, city=$3, phone=$4, seller_type=$5, company_name=$6, company_code=$7, business_address=$8, email_notify=$9
+    `UPDATE users SET name=$2, city=$3, phone=$4, seller_type=$5, company_name=$6, company_code=$7, business_address=$8, email_notify=$9, about=coalesce($10, about)
     WHERE id=$1 RETURNING *`,
-    [req.user.id, ...profile(req.body), req.body.emailNotify !== false],
+    [
+      req.user.id,
+      ...profile(req.body),
+      req.body.emailNotify !== false,
+      req.body.about === undefined ? null : noCard(text(req.body.about, 'Apie mane', 0, 500)),
+    ],
   );
   res.json({ user: mine(rows[0]) });
+});
+r.post('/me/avatar', verified, limit(20, 60), express.raw({ type: 'image/*', limit: '6mb' }), async (req, res) => {
+  const ext = sniff(req.body);
+  if (!ext) bad('Tinka tik JPEG, PNG arba WebP nuotraukos.');
+  const pic = await squareImage(req.body, ext),
+    file = await saveImage(pic.buf, pic.ext);
+  await removeFiles([await swapAvatar(req.user.id, file)].filter(Boolean));
+  res.status(201).json({ avatar: '/uploads/' + file });
+});
+r.delete('/me/avatar', auth, async (req, res) => {
+  await removeFiles([await swapAvatar(req.user.id, null)].filter(Boolean));
+  res.json({});
 });
 r.post('/me/password', auth, sharedLimit('password', 10, 10), async (req, res) => {
   if (!(await checkPassword(String(req.body.current ?? '').slice(0, 200), req.user.password_hash)))
@@ -303,7 +332,8 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
     const {
       rows: [shop],
     } = await c.query('DELETE FROM shops WHERE user_id=$1 RETURNING logo', [id]);
-    if (shop?.logo) logo = [shop.logo];
+    logo = [shop?.logo, req.user.avatar].filter(Boolean);
+    await c.query('DELETE FROM follows WHERE shop_id=$1', [id]);
     shots = (
       await c.query(
         'WITH o AS (SELECT id, image FROM messages WHERE sender_id=$1 AND image IS NOT NULL) UPDATE messages m SET image=NULL FROM o WHERE m.id=o.id RETURNING o.image',
@@ -316,7 +346,7 @@ r.delete('/me', auth, sharedLimit('close', 10, 10), async (req, res) => {
     await c.query('DELETE FROM notifications WHERE user_id=$1', [id]);
     await c.query(`UPDATE orders SET address='', note='', phone='' WHERE buyer_id=$1`, [id]);
     await c.query(
-      `UPDATE users SET email='closed-'||id||'@invalid', password_hash='closed', name='Uždaryta paskyra', city='', phone='',
+      `UPDATE users SET email='closed-'||id||'@invalid', password_hash='closed', name='Uždaryta paskyra', city='', phone='', avatar=NULL, about='', seen_at=NULL,
       company_name='', company_code='', business_address='', role='user', status='closed' WHERE id=$1`,
       [id],
     );
@@ -333,12 +363,15 @@ r.get('/users/:id', async (req, res) => {
     rows: [u],
   } = await q(
     `SELECT id, name, city, seller_type AS "sellerType", company_name AS "companyName", company_code AS "companyCode",
-    created_at AS "createdAt", away_since IS NOT NULL AS away FROM users WHERE id=$1 AND status='active'`,
+    created_at AS "createdAt", away_since IS NOT NULL AS away, '/uploads/'||avatar AS avatar, about,
+    CASE WHEN seen_at > now() - interval '1 day' THEN 'day' WHEN seen_at > now() - interval '7 days' THEN 'week' WHEN seen_at > now() - interval '30 days' THEN 'month' WHEN seen_at IS NOT NULL THEN 'old' END AS seen,
+    (SELECT count(*)::int FROM follows WHERE shop_id=users.id) AS followers, (SELECT slug FROM shops WHERE user_id=users.id) AS "shopSlug",
+    (SELECT count(*)::int FROM orders WHERE seller_id=users.id AND status='completed') AS sold FROM users WHERE id=$1 AND status='active'`,
     [req.params.id],
   );
   if (!u) notFound('Naudotojas nerastas.');
   const { rows: reviews } = await q(
-    `SELECT r.id, r.about, r.rating, r.body, r.reply, r.created_at AS "createdAt", a.name AS author
+    `SELECT r.id, r.about, r.rating, r.body, r.reply, r.created_at AS "createdAt", a.name AS author, '/uploads/'||a.avatar AS avatar
     FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.subject_id=$1 AND r.status='visible' ORDER BY r.created_at DESC LIMIT 50`,
     [u.id],
   );
@@ -349,7 +382,8 @@ r.get('/users/:id', async (req, res) => {
     [u.id],
   );
   const blocked = !!req.user && (await q('SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2', [req.user.id, u.id])).rowCount > 0;
-  res.json({ user: { ...u, ...s, blocked }, reviews });
+  const following = !!req.user && (await q('SELECT 1 FROM follows WHERE user_id=$1 AND shop_id=$2', [req.user.id, u.id])).rowCount > 0;
+  res.json({ user: { ...u, ...s, blocked, following }, reviews });
 });
 
 r.get('/notifications', auth, async (req, res) => {

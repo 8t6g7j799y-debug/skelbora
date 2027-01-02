@@ -1,5 +1,14 @@
 # Pakeitimai
 
+## 1.0.0-beta.15 (2027-01-02)
+
+- **Žmogaus profilis:** nuotrauka, prisistatymas, kiek parduota, kiek sekėjų ir apytiksliai kada lankėsi.
+- **Sekti galima bet kurį pardavėją**, ne tik parduotuvę. Naujas puslapis „Sekami pardavėjai“ su jų skelbimais.
+- **„Sumažinti kainą“** vienu paspaudimu iš savo skelbimo, įsiminusiems pranešama.
+- Nuotraukas galima rikiuoti rodyklėmis.
+- Administratorius gali pašalinti netinkamą profilio nuotrauką ir aprašymą.
+- **Pataisyta:** telefone slenkant skelbimą pirkimo blokas užeidavo ant aprašymo ir slėpė apatinę pirkimo juostą.
+
 ## 1.0.0-beta.14 (2027-01-02)
 
 - Telefono numerį užsakyme ir skelbime galima paspausti ir iškart skambinti.

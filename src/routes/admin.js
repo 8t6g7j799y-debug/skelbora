@@ -170,6 +170,24 @@ r.post('/admin/users/:id/status', async (req, res) => {
   await tx(c => setUserStatus(c, req, req.params.id, to, reason));
   res.json({});
 });
+/** Pašalina netinkamą profilio nuotrauką ir prisistatymą, paskyros nestabdydama. */
+r.post('/admin/users/:id/profile', async (req, res) => {
+  const reason = why(req),
+    file = await tx(async c => {
+      const {
+        rows: [u],
+      } = await c.query(
+        `WITH o AS (SELECT id, name, avatar FROM users WHERE id=$1 AND status<>'closed' FOR UPDATE) UPDATE users u SET avatar=NULL, about='' FROM o WHERE u.id=o.id RETURNING o.name, o.avatar`,
+        [req.params.id],
+      );
+      if (!u) notFound('Naudotojas nerastas.');
+      await notify(c, req.params.id, `Pašalinta jūsų profilio nuotrauka ir aprašymas. Motyvas: ${reason}`, 'duomenys');
+      await audit(c, req, 'Profilis išvalytas', u.name, reason);
+      return u.avatar;
+    });
+  await removeFiles([file].filter(Boolean));
+  res.json({});
+});
 async function removeListing(c, req, id, reason) {
   const {
     rows: [l],

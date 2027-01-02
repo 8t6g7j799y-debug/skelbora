@@ -1,4 +1,10 @@
 // Išgalvoti pavyzdiniai duomenys: naudojami ir „npm run seed“, ir demo puslapyje.
+/** Prisistatymai profiliuose. */
+export const ABOUT = {
+  ruta: 'Parduodu, ko nebereikia namuose. Atsiimti galima vakarais Vilniuje, kitur išsiunčiu kitą dieną.',
+  jonas: 'Muzika, dviračiai ir technika. Viską prieš parduodamas išbandau.',
+  ukis: 'Auginame patys ir patys atvežame. Užsakymus renkame antradieniais ir penktadieniais.',
+};
 export const USERS = [
   { key: 'ruta', name: 'Rūta', email: 'ruta@demo.lt', city: 'Vilnius', phone: '+370 600 00001', sellerType: 'private' },
   { key: 'jonas', name: 'Jonas', email: 'jonas@demo.lt', city: 'Kaunas', phone: '+370 600 00002', sellerType: 'private' },

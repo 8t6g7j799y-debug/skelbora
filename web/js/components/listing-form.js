@@ -63,7 +63,7 @@ export const formState = el => {
 };
 
 export const listingForm =
-  l => `<h1>${l.id ? 'Redaguokite skelbimą' : 'Naujas skelbimas'}</h1><form class="stack" data-form="listing"><fieldset><legend>Nuotraukos, iki ${MAX_IMAGES}</legend><div class="thumbs" id="pics"></div></fieldset>
+  l => `<h1>${l.id ? 'Redaguokite skelbimą' : 'Naujas skelbimas'}</h1><form class="stack" data-form="listing"><fieldset><legend>Nuotraukos, iki ${MAX_IMAGES} <small>Pirmoji rodoma paieškoje</small></legend><div class="thumbs" id="pics"></div></fieldset>
   ${field('Pavadinimas', 'title', l.title, 'required minlength="5" maxlength="90" placeholder="Pvz., medinė virtuvės kėdė"')}
   <div class="two"><label>Kategorija<select name="category" id="f-category" required>${opts(CATEGORIES, l.category, 'Pasirinkite')}</select></label>${field('Miestas', 'city', l.city, 'required maxlength="60"')}</div>
   <label>Aprašymas<textarea name="description" id="f-description" required minlength="10" maxlength="4000" placeholder="Būklė, matmenys, trūkumai">${esc(l.description)}</textarea></label>
@@ -72,30 +72,27 @@ export const listingForm =
 export function drawPics() {
   const box = document.getElementById('pics'),
     n = state.view.images.length + state.view.files.length;
-  const cell = (url, first, main, rm) =>
-    `<div><img src="${esc(url)}" alt="">${first ? '<span class="tag hot">Pagrindinė</span>' : main}${rm}</div>`;
+  const arrow = (old, k, by, no) =>
+      act(
+        'move',
+        icon(by < 0 ? 'back' : 'next'),
+        'mv',
+        `data-old="${old}" data-k="${k}" data-by="${by}" aria-label="${no} nuotrauką perkelti ${by < 0 ? 'pirmyn' : 'atgal'}"`,
+      ),
+    cells = (list, old, before) =>
+      list
+        .map((x, k) => {
+          const no = before + k + 1;
+          return `<div><img src="${esc(x.url)}" alt="">${no === 1 ? '<span class="tag hot">Pirma</span>' : ''}<span class="mvs">${k ? arrow(old, k, -1, no) : '<i></i>'}${k < list.length - 1 ? arrow(old, k, 1, no) : ''}</span>${act(
+            old ? 'rm-old' : 'rm-new',
+            icon('close'),
+            'x',
+            `aria-label="Pašalinti ${no} nuotrauką" ${old ? `data-id="${x.id}"` : `data-k="${k}"`}`,
+          )}</div>`;
+        })
+        .join('');
   box.innerHTML =
-    state.view.images
-      .map((i, k) =>
-        cell(
-          i.url,
-          k === 0,
-          act('main-old', 'Į pradžią', 'up', `aria-label="${k + 1} nuotrauką padaryti pagrindine" data-id="${i.id}"`),
-          act('rm-old', icon('close'), 'x', `aria-label="Pašalinti ${k + 1} nuotrauką" data-id="${i.id}"`),
-        ),
-      )
-      .join('') +
-    state.view.files
-      .map((f, k) =>
-        cell(
-          f.url,
-          k === 0 && !state.view.images.length,
-          state.view.images.length
-            ? ''
-            : act('main-new', 'Į pradžią', 'up', `aria-label="${k + 1} nuotrauką padaryti pagrindine" data-k="${k}"`),
-          act('rm-new', icon('close'), 'x', `aria-label="Pašalinti ${state.view.images.length + k + 1} nuotrauką" data-k="${k}"`),
-        ),
-      )
-      .join('') +
+    cells(state.view.images, 1, 0) +
+    cells(state.view.files, 0, state.view.images.length) +
     (n < MAX_IMAGES ? `<label class="addpic">${icon('plus')}Pridėti<input type="file" id="file" accept="image/*" multiple></label>` : '');
 }

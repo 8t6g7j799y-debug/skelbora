@@ -22,6 +22,8 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/auth/logout` | visi | Atsijungti |
 | GET | `/me` | visi | Prisijungęs naudotojas ir neperskaitytų skaičiai |
 | PATCH | `/me` | prisijungęs | Pakeisti profilį |
+| POST | `/me/avatar` | patvirtintas | Profilio nuotrauka |
+| DELETE | `/me/avatar` | prisijungęs | Pašalinti profilio nuotrauką |
 | POST | `/me/password` | prisijungęs | Pakeisti slaptažodį |
 | GET | `/me/export` | prisijungęs | Atsisiųsti savo duomenis (JSON) |
 | DELETE | `/me` | prisijungęs | Uždaryti paskyrą |
@@ -37,6 +39,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | GET | `/admin/growth` | administratorius | Savaitės augimas, nerastos paieškos ir tuštokos kategorijos |
 | GET | `/admin/users` | administratorius | Naudotojų paieška |
 | POST | `/admin/users/:id/status` | administratorius | Apriboti arba atkurti paskyrą |
+| POST | `/admin/users/:id/profile` | administratorius | Pašalinti netinkamą profilio nuotrauką ir aprašymą |
 | POST | `/admin/listings/:id/remove` | administratorius | Pašalinti skelbimą |
 | POST | `/admin/reports/:id` | administratorius | Išnagrinėti pranešimą |
 | POST | `/admin/orders/:id/resolve` | administratorius | Išspręsti ginčą |
@@ -108,10 +111,12 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | GET | `/listings/:id/phone` | patvirtintas | Pardavėjo telefonas |
 | POST | `/listings` | patvirtintas | Įdėti skelbimą |
 | POST | `/listings/import` | patvirtintas | Įkelti iki 200 skelbimų iš lentelės |
+| POST | `/listings/:id/price` | prisijungęs | Greitai sumažinti kainą ir pranešti įsiminusiems |
 | PATCH | `/listings/:id` | prisijungęs | Redaguoti skelbimą |
 | POST | `/listings/:id/status` | prisijungęs | Aktyvinti, paslėpti, pažymėti parduotu, pašalinti |
 | POST | `/listings/:id/stock` | prisijungęs | Pakeisti kiekį |
 | POST | `/listings/:id/images` | prisijungęs | Įkelti nuotrauką (turinys – pats vaizdo failas) |
+| PUT | `/listings/:id/images/order` | prisijungęs | Visų nuotraukų tvarka |
 | PUT | `/listings/:id/images/:imageId/main` | prisijungęs | Padaryti nuotrauką pagrindine |
 | DELETE | `/listings/:id/images/:imageId` | prisijungęs | Ištrinti nuotrauką |
 | PUT | `/favorites/:id` | prisijungęs | Įsiminti skelbimą |
@@ -195,6 +200,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | GET | `/me/shop` | prisijungęs | Mano parduotuvė |
 | PUT | `/me/shop` | patvirtintas | Sukurti arba pakeisti parduotuvę |
 | POST | `/me/shop/logo` | patvirtintas | Įkelti logotipą |
+| GET | `/follows` | prisijungęs | Sekami pardavėjai |
 | PUT | `/follows/:id` | prisijungęs | Sekti parduotuvę |
 | DELETE | `/follows/:id` | prisijungęs | Nebesekti |
 | GET | `/cart` | prisijungęs | Krepšelis |

@@ -66,7 +66,7 @@ export async function checkSearches() {
     if (!more) return sent;
   }
 }
-/** Sekamų parduotuvių naujienos, ne dažniau kaip kartą per valandą. */
+/** Sekamų pardavėjų naujienos, ne dažniau kaip kartą per valandą. */
 export async function checkFollows() {
   while (
     await tx(async c => {
@@ -79,10 +79,16 @@ export async function checkFollows() {
       const {
         rows: [n],
       } = await c.query(
-        `SELECT s.name, s.slug, (SELECT count(*)::int FROM listings l WHERE l.seller_id=s.user_id AND l.status='active' AND l.created_at > (SELECT checked_at FROM follows WHERE user_id=$1 AND shop_id=$2)) AS n FROM shops s JOIN users u ON u.id=s.user_id AND u.status='active' WHERE s.user_id=$2`,
+        `SELECT coalesce(s.name, u.name) AS name, s.slug, (SELECT count(*)::int FROM listings l WHERE l.seller_id=u.id AND l.status='active' AND l.created_at > (SELECT checked_at FROM follows WHERE user_id=$1 AND shop_id=$2)) AS n FROM users u LEFT JOIN shops s ON s.user_id=u.id WHERE u.id=$2 AND u.status='active'`,
         [f.user_id, f.shop_id],
       );
-      if (n?.n) await notify(c, f.user_id, `Naujos prekės parduotuvėje „${n.name}“: ${n.n}`, `parduotuve/${n.slug}`);
+      if (n?.n)
+        await notify(
+          c,
+          f.user_id,
+          n.slug ? `Naujos prekės parduotuvėje „${n.name}“: ${n.n}` : `${n.name} įdėjo naujų skelbimų: ${n.n}`,
+          n.slug ? `parduotuve/${n.slug}` : `pardavejas/${f.shop_id}`,
+        );
       await c.query('UPDATE follows SET checked_at=now() WHERE user_id=$1 AND shop_id=$2', [f.user_id, f.shop_id]);
       return true;
     })

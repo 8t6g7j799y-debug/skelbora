@@ -4,7 +4,7 @@ import { icon } from '../art.js';
 import { esc, eur, when } from '../format.js';
 import { LISTING_STATUS, ORDER_NEEDS, ORDER_STATUS, riskOf } from '../shared.js';
 import { DEMO, H, state } from '../state.js';
-import { act, empty, go, page, pic, safePrice } from '../ui.js';
+import { act, avatar, empty, go, page, pic, safePrice } from '../ui.js';
 
 const stateOf = o => (o.paid ? 'apmokėtas' : ORDER_STATUS[o.status].toLowerCase());
 /** Kas toliau: užsakymas, atsakymas į pasiūlymą arba pirkimas. */
@@ -97,7 +97,7 @@ export default {
     return () => {
       state.view = { id, last: '', chat: true, listingId: d.listing.id };
       page(
-        `<div class="talk"><h1>${go('pardavejas/' + d.other.id, esc(d.other.name))}</h1><a id="talk-item" href="${H}skelbimas/${d.listing.id}" data-go="skelbimas/${d.listing.id}"></a></div><div class="chat" id="chat" aria-live="polite"></div><div class="say"><div id="deal" role="group" aria-label="Sandoris"></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form></div>`,
+        `<div class="talk"><h1>${go('pardavejas/' + d.other.id, avatar(d.other) + esc(d.other.name))}</h1><a id="talk-item" href="${H}skelbimas/${d.listing.id}" data-go="skelbimas/${d.listing.id}"></a></div><div class="chat" id="chat" aria-live="polite"></div><div class="say"><div id="deal" role="group" aria-label="Sandoris"></div><form class="send" data-form="message"><label class="b alt pick" title="Siųsti nuotrauką">${icon('photo')}<span class="sr">Siųsti nuotrauką</span><input type="file" id="chat-file" accept="image/*"></label><textarea name="text" aria-label="Žinutė" placeholder="Rašykite žinutę" required maxlength="2000"></textarea><button class="b">Siųsti</button></form></div>`,
         'narrow',
       );
       const box = document.querySelector('.send textarea');

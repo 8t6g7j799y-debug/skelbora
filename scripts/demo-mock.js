@@ -1,5 +1,5 @@
 // Demo puslapio „serveris“ naršyklės atmintyje. Tikroje svetainėje nenaudojamas.
-import { USERS, LISTINGS, SHOPS } from './demo-data.js';
+import { ABOUT, USERS, LISTINGS, SHOPS } from './demo-data.js';
 import {
   CATEGORIES,
   OFFER_STATUS,
@@ -31,6 +31,7 @@ globalThis.SKELBORA_DEMO = (() => {
     now = () => new Date().toISOString(),
     ago = h => new Date(Date.now() - h * 36e5).toISOString();
   const users = USERS.map(u => ({
+    about: ABOUT[u.key] ?? '',
     id: u.key,
     status: 'active',
     role: 'user',
@@ -87,6 +88,8 @@ globalThis.SKELBORA_DEMO = (() => {
     notes = [],
     log = [];
   let cur = 'ruta';
+  /** Sekėjai: ir parduotuvių, ir paprastų žmonių. */
+  const fans = id => (U(id).fans ??= shops.find(s => s.id === id)?.followers ?? new Set());
   const U = id => users.find(u => u.id === id),
     Li = id => listings.find(l => l.id === id) ?? err('Skelbimas nerastas.'),
     Or = id => orders.find(o => o.id === id) ?? err('Užsakymas nerastas.');
@@ -445,7 +448,7 @@ globalThis.SKELBORA_DEMO = (() => {
       'PATCH',
       /^\/me$/,
       (_, b) => {
-        const { name, city, phone, sellerType, companyName, companyCode, businessAddress, emailNotify } = b;
+        const { name, city, phone, sellerType, companyName, companyCode, businessAddress, emailNotify, about } = b;
         if (sellerType !== 'private') text(businessAddress, 'Veiklos adresas', 5, 200);
         Object.assign(U(cur), {
           name: text(name, 'Vardas', 2, 60),
@@ -456,6 +459,7 @@ globalThis.SKELBORA_DEMO = (() => {
           companyCode,
           businessAddress,
           emailNotify,
+          ...(about !== undefined && { about: text(about, 'Apie mane', 0, 500) }),
         });
         return {};
       },
@@ -562,6 +566,7 @@ globalThis.SKELBORA_DEMO = (() => {
           .filter(Boolean);
         x = x.filter(l => words.every(w => fold(l.title + ' ' + l.description).includes(w)));
         for (const k of ['category', 'sub', 'condition']) if (p.get(k)) x = x.filter(l => l[k] === p.get(k));
+        if (p.get('followed')) x = x.filter(l => l.status === 'active' && fans(l.sellerId).has(cur));
         if (p.get('seller')) x = x.filter(l => l.sellerId === p.get('seller'));
         if (p.get('city')) x = x.filter(l => fold(l.city).startsWith(fold(p.get('city'))));
         if (p.get('delivery')) x = x.filter(l => l.delivery.includes(p.get('delivery')));
@@ -1048,7 +1053,7 @@ globalThis.SKELBORA_DEMO = (() => {
       'PUT',
       /^\/follows\/(\w+)$/,
       id => {
-        shops.find(s => s.id === id).followers.add(cur);
+        fans(id).add(cur);
         return {};
       },
     ],
@@ -1056,7 +1061,70 @@ globalThis.SKELBORA_DEMO = (() => {
       'DELETE',
       /^\/follows\/(\w+)$/,
       id => {
-        shops.find(s => s.id === id).followers.delete(cur);
+        fans(id).delete(cur);
+        return {};
+      },
+    ],
+    [
+      'GET',
+      /^\/follows$/,
+      () => ({
+        items: users
+          .filter(u => fans(u.id).has(cur))
+          .map(u => {
+            const s = shops.find(x => x.id === u.id);
+            return {
+              id: u.id,
+              name: s?.name ?? u.name,
+              slug: s?.slug,
+              avatar: s?.logo ?? u.avatar,
+              listings: listings.filter(l => l.sellerId === u.id && l.status === 'active').length,
+            };
+          }),
+      }),
+    ],
+    [
+      'POST',
+      /^\/me\/avatar$/,
+      (_, blob) => {
+        U(cur).avatar = URL.createObjectURL(blob);
+        return {};
+      },
+    ],
+    [
+      'DELETE',
+      /^\/me\/avatar$/,
+      () => {
+        U(cur).avatar = null;
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/admin\/users\/(\w+)\/profile$/,
+      (id, b) => {
+        audit('Profilis išvalytas', U(id).name, b.reason);
+        Object.assign(U(id), { avatar: null, about: '' });
+        return {};
+      },
+    ],
+    [
+      'POST',
+      /^\/listings\/(\w+)\/price$/,
+      (id, b) => {
+        const l = Li(id);
+        if (!(b.priceCents >= 1 && b.priceCents < l.priceCents)) err('Nauja kaina turi būti mažesnė už dabartinę.');
+        l.lowestBefore = l.priceCents;
+        l.priceCents = b.priceCents;
+        for (const u of l.favs) note(u, `Sumažėjo kaina: ${l.title}`, 'skelbimas/' + l.id);
+        return { told: l.favs.size };
+      },
+    ],
+    [
+      'PUT',
+      /^\/listings\/(\w+)\/images\/order$/,
+      (id, b) => {
+        Li(id).images.sort((x, y) => b.ids.indexOf(x.id) - b.ids.indexOf(y.id));
         return {};
       },
     ],
@@ -1110,7 +1178,18 @@ globalThis.SKELBORA_DEMO = (() => {
       'GET',
       /^\/users\/(\w+)$/,
       id => ({
-        user: { ...U(id), away: !!U(id).awaySince, ...rate(id), blocked: blocks.some(b => b[0] === cur && b[1] === id) },
+        user: {
+          ...U(id),
+          away: !!U(id).awaySince,
+          ...rate(id),
+          blocked: blocks.some(b => b[0] === cur && b[1] === id),
+          fans: undefined,
+          seen: id === cur ? 'day' : 'week',
+          followers: fans(id).size,
+          following: fans(id).has(cur),
+          shopSlug: shops.find(s => s.id === id)?.slug,
+          sold: orders.filter(o => o.sellerId === id && o.status === 'completed').length,
+        },
         reviews: reviews.filter(r => r.subjectId === id && !r.hidden).map(r => ({ ...r, author: U(r.by).name })),
       }),
     ],

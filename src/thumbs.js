@@ -32,6 +32,15 @@ export async function cleanImage(buf, ext) {
     throw new HttpError(400, 'Nuotraukos perskaityti nepavyko. Pabandykite kitą.');
   }
 }
+/** Profilio nuotrauka: kvadratas aplink ryškiausią vietą, dažniausiai veidą. */
+export async function squareImage(buf, ext) {
+  const pic = await cleanImage(buf, ext);
+  if (!sharp) return pic;
+  return {
+    buf: await sharp(pic.buf).resize(320, 320, { fit: 'cover', position: 'attention' }).jpeg({ quality: 85 }).toBuffer(),
+    ext: 'jpg',
+  };
+}
 /** thumb: failo vardas, '' jei nuotraukos perskaityti nepavyko, arba null, jei mažinti nėra kuo. */
 export async function makeThumb(buf) {
   if (!sharp) return { thumb: null, phash: null };

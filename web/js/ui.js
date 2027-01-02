@@ -146,6 +146,9 @@ export function moreBtn(d, url, draw) {
 
 export const page = (html, cls = '') => shell(`<div class="w stack ${cls}">${html}</div>`);
 
+/** Žmogaus nuotrauka arba pirma vardo raidė. */
+export const avatar = (u, big = '') =>
+  `<span class="ava ${big}" aria-hidden="true">${u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : esc([...String(u.name ?? '?').trim()][0]?.toUpperCase() ?? '?')}</span>`;
 export const logo = s => `<span class="logoimg">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : art(s.field)}</span>`;
 
 /** Siuntimo kaina pagal bendrą prekių dydį. null – taip išsiųsti negalima. */

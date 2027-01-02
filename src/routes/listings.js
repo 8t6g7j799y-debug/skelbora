@@ -97,6 +97,7 @@ r.get('/listings', async (req, res) => {
       );
     else where.push(`l.status='active'`);
     if (typeof p.ids === 'string') where.push(`l.id=ANY(${add(p.ids.split(',').filter(isUuid).slice(0, 24))}::uuid[])`);
+    if (p.followed) where.push('EXISTS (SELECT 1 FROM follows w WHERE w.shop_id=l.seller_id AND w.user_id=$1)');
     if (p.seller) {
       if (!isUuid(p.seller)) bad('Neteisingas pardavėjas.');
       where.push(`l.seller_id=${add(p.seller)}`);
@@ -147,7 +148,7 @@ r.get('/listings/:id', async (req, res) => {
   const {
     rows: [l],
   } = await q(
-    `SELECT ${COLS}, l.description, l.attrs, l.multi, l.parcel, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", u.seller_type AS "sellerType",
+    `SELECT ${COLS}, l.description, l.attrs, l.multi, l.parcel, l.allow_offers AS "allowOffers", (SELECT slug FROM shops WHERE user_id=l.seller_id) AS "shopSlug", l.views, l.expires_at AS "expiresAt", l.removal_reason AS "removalReason", l.seller_id AS "sellerId", u.name AS "sellerName", '/uploads/'||u.avatar AS "sellerAvatar", u.seller_type AS "sellerType",
     u.company_name AS "companyName", u.company_code AS "companyCode", u.business_address AS "businessAddress", CASE WHEN u.seller_type<>'private' THEN u.email END AS "businessEmail", u.created_at AS "sellerSince", u.phone<>'' AS "hasPhone", json_build_object('two', u.bundle_two, 'more', u.bundle_more) AS bundle, u.status AS "userStatus",
     (SELECT round(avg(rating),1)::float FROM reviews WHERE subject_id=u.id AND about='seller' AND status='visible') AS rating,
     (SELECT count(*)::int FROM reviews WHERE subject_id=u.id AND about='seller' AND status='visible') AS "reviewCount"
@@ -281,6 +282,35 @@ async function own(c, id, userId) {
   if (!l || l.status === 'removed') notFound('Skelbimas nerastas.');
   return l;
 }
+/** Kainai pasikeitus: derybos, kurios nebetenka prasmės, baigiamos, o įsiminusiems pranešama. */
+async function priceDropped(c, l, cents, title = l.title) {
+  // Atpigus iki sutartos ar siūlytos kainos, perkama už skelbimo kainą.
+  await c.query(
+    `UPDATE offers SET status='expired', updated_at=now() WHERE listing_id=$1 AND status IN ('pending','countered','accepted') AND amount_cents >= $2`,
+    [l.id, cents],
+  );
+  // Apie bent 5 % kritusią kainą įsiminusiems pranešama ne dažniau kaip kartą per parą.
+  if (l.status !== 'active' || cents > l.price_cents * 0.95 || l.price_notified_at > Date.now() - 864e5) return 0;
+  await c.query('UPDATE listings SET price_notified_at=now() WHERE id=$1', [l.id]);
+  const { rows } = await c.query('SELECT user_id FROM favorites WHERE listing_id=$1 LIMIT 500', [l.id]);
+  for (const f of rows)
+    await notify(c, f.user_id, `Sumažėjo kaina: ${title}, dabar ${(cents / 100).toFixed(2).replace('.', ',')} €`, `skelbimas/${l.id}`);
+  return rows.length;
+}
+/** Greitas kainos sumažinimas neatidarant viso skelbimo. */
+r.post('/listings/:id/price', auth, limit(60, 60), async (req, res) => {
+  const cents = req.body.priceCents;
+  if (!Number.isInteger(cents) || cents < 1) bad('Įveskite naują kainą.');
+  const told = await tx(async c => {
+    const l = await own(c, req.params.id, req.user.id);
+    if (l.status !== 'active') throw new HttpError(409, 'Skelbimas nebeaktyvus.');
+    if (cents >= l.price_cents) bad('Nauja kaina turi būti mažesnė už dabartinę.');
+    await c.query('UPDATE listings SET price_cents=$2, updated_at=now() WHERE id=$1', [l.id, cents]);
+    return priceDropped(c, l, cents);
+  });
+  await review(req.params.id); // labai maža kaina gali būti apgavystės ženklas
+  res.json({ told });
+});
 r.patch('/listings/:id', auth, async (req, res) => {
   const v = vals(cleanListing(req.body));
   await tx(async c => {
@@ -290,18 +320,7 @@ r.patch('/listings/:id', auth, async (req, res) => {
       `UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, parcel=$14, updated_at=now() WHERE id=$1`,
       [l.id, ...v],
     );
-    // Atpigus iki sutartos ar siūlytos kainos, derybos nebetenka prasmės: perkama už skelbimo kainą.
-    await c.query(
-      `UPDATE offers SET status='expired', updated_at=now() WHERE listing_id=$1 AND status IN ('pending','countered','accepted') AND amount_cents >= $2`,
-      [l.id, v[2]],
-    );
-    // Apie bent 5 % kritusią kainą įsiminusiems pranešama ne dažniau kaip kartą per parą.
-    if (l.status === 'active' && v[2] <= l.price_cents * 0.95 && !(l.price_notified_at > Date.now() - 864e5)) {
-      await c.query('UPDATE listings SET price_notified_at=now() WHERE id=$1', [l.id]);
-      const { rows } = await c.query('SELECT user_id FROM favorites WHERE listing_id=$1 LIMIT 500', [l.id]);
-      for (const f of rows)
-        await notify(c, f.user_id, `Sumažėjo kaina: ${v[0]}, dabar ${(v[2] / 100).toFixed(2).replace('.', ',')} €`, `skelbimas/${l.id}`);
-    }
+    await priceDropped(c, l, v[2], v[0]);
   });
   await review(req.params.id);
   res.json({ id: req.params.id });
@@ -380,6 +399,19 @@ r.post('/listings/:id/images', auth, limit(120, 60), express.raw({ type: 'image/
     await removeFiles([file, thumb].filter(Boolean));
     throw e;
   }
+});
+/** Visų nuotraukų tvarka iš karto. */
+r.put('/listings/:id/images/order', auth, async (req, res) => {
+  const ids = req.body.ids;
+  if (!Array.isArray(ids) || !ids.every(isUuid) || new Set(ids).size !== ids.length) bad('Neteisinga nuotraukų tvarka.');
+  await tx(async c => {
+    const l = await own(c, req.params.id, req.user.id),
+      { rows } = await c.query('SELECT id FROM listing_images WHERE listing_id=$1', [l.id]);
+    if (rows.length !== ids.length || !rows.every(x => ids.includes(x.id)))
+      throw new HttpError(409, 'Nuotraukos pasikeitė. Atnaujinkite puslapį.');
+    await c.query('UPDATE listing_images i SET position=x.n FROM unnest($1::uuid[]) WITH ORDINALITY x(id, n) WHERE i.id=x.id', [ids]);
+  });
+  res.json({});
 });
 r.put('/listings/:id/images/:imageId/main', auth, async (req, res) => {
   await tx(async c => {

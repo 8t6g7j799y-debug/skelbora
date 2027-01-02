@@ -114,14 +114,27 @@ r.post('/me/shop/logo', verified, limit(20, 60), express.raw({ type: 'image/*', 
   if (!s) throw new HttpError(409, 'Pirmiausia sukurkite parduotuvę.');
   res.status(201).json({ logo: '/uploads/' + file });
 });
+r.get('/follows', auth, async (req, res) => {
+  const { rows } = await q(
+    `SELECT u.id, coalesce(s.name, u.name) AS name, s.slug, u.city, '/uploads/'||coalesce(s.logo, u.avatar) AS avatar, (SELECT count(*)::int FROM listings l WHERE l.seller_id=u.id AND l.status='active') AS listings
+    FROM follows f JOIN users u ON u.id=f.shop_id AND u.status='active' LEFT JOIN shops s ON s.user_id=u.id WHERE f.user_id=$1 ORDER BY 2, u.id`,
+    [req.user.id],
+  );
+  res.json({ items: rows });
+});
 r.put('/follows/:id', auth, async (req, res) => {
-  if (req.params.id === req.user.id) bad('Tai jūsų parduotuvė.');
-  try {
-    await q('INSERT INTO follows (user_id, shop_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, req.params.id]);
-  } catch (e) {
-    if (e.code === '23503') notFound('Parduotuvė nerasta.');
-    throw e;
-  }
+  if (req.params.id === req.user.id) bad('Savęs sekti negalima.');
+  const {
+    rows: [u],
+  } = await q(
+    `SELECT EXISTS (SELECT 1 FROM blocks WHERE (user_id=$1 AND blocked_id=$2) OR (user_id=$2 AND blocked_id=$1)) AS blocked, (SELECT count(*)::int FROM follows WHERE user_id=$1) AS n
+    FROM users WHERE id=$2 AND status='active'`,
+    [req.user.id, req.params.id],
+  );
+  if (!u) notFound('Pardavėjas nerastas.');
+  if (u.blocked) throw new HttpError(403, 'Šio naudotojo sekti negalite.');
+  if (u.n >= 500) throw new HttpError(409, 'Sekti galima iki 500 pardavėjų.');
+  await q('INSERT INTO follows (user_id, shop_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, req.params.id]);
   res.json({});
 });
 r.delete('/follows/:id', auth, async (req, res) => {

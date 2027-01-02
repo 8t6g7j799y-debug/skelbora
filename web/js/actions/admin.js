@@ -147,6 +147,10 @@ export default {
   },
   'adm-photo': b =>
     reasonAsk('Pašalinti nuotrauką', 'Pašalinti', 'photo', r => api('POST', `/admin/photos/${b.dataset.id}/remove`, { reason: r })),
+  'adm-profile': b =>
+    reasonAsk('Pašalinti nuotrauką ir aprašymą', 'Pašalinti', 'user', r =>
+      api('POST', `/admin/users/${b.dataset.id}/profile`, { reason: r }),
+    ),
   'adm-review': b =>
     reasonAsk('Paslėpti atsiliepimą', 'Paslėpti', 'review', r => api('POST', `/admin/reviews/${b.dataset.id}/hide`, { reason: r })),
 };

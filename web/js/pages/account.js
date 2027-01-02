@@ -5,7 +5,7 @@ import { canInstall, installed, isIos, pushState } from '../components/device.js
 import { profileFields } from '../components/profile-form.js';
 import { day, esc, when } from '../format.js';
 import { DEMO, H, state } from '../state.js';
-import { act, card, empty, field, go, moreBtn, page } from '../ui.js';
+import { act, avatar, card, empty, field, go, moreBtn, page } from '../ui.js';
 
 /** Meniu eilučių ikonos. */
 const ICONS = {
@@ -19,6 +19,7 @@ const ICONS = {
   'mano-parduotuve': 'shop',
   megstami: 'heart',
   paieskos: 'search',
+  sekami: 'user',
   duomenys: 'doc',
   pardavejas: 'user',
   pranesimai: 'bell',
@@ -32,6 +33,21 @@ export default {
     return () =>
       page(
         `<h1>Įsiminti skelbimai</h1>${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>${moreBtn(d, '/listings?fav=1', card)}` : empty('Paspauskite širdelę prie skelbimo, ir jis atsiras čia.', go('paieska', 'Naršyti skelbimus', 'b'), 'transportas')}`,
+      );
+  },
+  async sekami() {
+    const [f, d] = await Promise.all([api('GET', '/follows'), api('GET', '/listings?followed=1')]);
+    return () =>
+      page(
+        `<h1>Sekami pardavėjai</h1>${
+          f.items.length
+            ? `<div class="people">${f.items.map(u => `<a href="${H}${u.slug ? 'parduotuve/' + u.slug : 'pardavejas/' + u.id}" data-go="${u.slug ? 'parduotuve/' + u.slug : 'pardavejas/' + u.id}">${avatar(u)}<span class="ell">${esc(u.name)}</span><span class="small mute">Skelbimų: ${u.listings}</span></a>`).join('')}</div>${d.items.length ? `<h2>Jų skelbimai</h2><div class="grid" id="results">${d.items.map(card).join('')}</div>${moreBtn(d, '/listings?followed=1', card)}` : '<p class="mute">Šiuo metu jie nieko neparduoda. Pranešime, kai įdės naujų skelbimų.</p>'}`
+            : empty(
+                'Atidarykite pardavėjo profilį ir paspauskite „Sekti“. Pranešime, kai jis įdės naujų skelbimų.',
+                go('paieska', 'Naršyti skelbimus', 'b'),
+                'drabuziai',
+              )
+        }`,
       );
   },
   async pranesimai() {
@@ -82,7 +98,7 @@ export default {
         .join('')}</nav></section>`;
     return () =>
       page(
-        `<div class="row sp"><h1>${esc(state.me.name)}</h1>${DEMO ? '' : act('logout', 'Atsijungti', 'b alt')}</div>
+        `<div class="row sp"><div class="row">${avatar(state.me)}<h1>${esc(state.me.name)}</h1></div>${DEMO ? '' : act('logout', 'Atsijungti', 'b alt')}</div>
         
         <div class="menu">${state.me.role === 'admin' ? sec('SKELBORA', [['admin', 'Administravimas', state.unread.admin]]) : ''}${sec(
           'Pirkimas ir pardavimas',
@@ -97,6 +113,7 @@ export default {
           ],
         )}${sec('Man patinka', [
           ['megstami', 'Įsiminti skelbimai'],
+          ['sekami', 'Sekami pardavėjai'],
           ['paieskos', 'Išsaugotos paieškos'],
         ])}${sec('Nustatymai', [
           ['duomenys', 'Mano duomenys'],
@@ -111,7 +128,7 @@ export default {
   async duomenys() {
     return () =>
       page(
-        `<h1>Mano duomenys</h1><form class="stack" data-form="profile">${profileFields(state.me)}<label class="ck"><input type="checkbox" name="emailNotify"${state.me.emailNotify ? ' checked' : ''}><span>Siųsti man laiškus apie užsakymus ir žinutes</span></label><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form>
+        `<h1>Mano duomenys</h1><div class="row">${avatar(state.me, 'big')}<div class="row"><label class="b alt pick">${state.me.avatar ? 'Keisti nuotrauką' : 'Pridėti nuotrauką'}<input type="file" id="avatar-file" accept="image/*"></label>${state.me.avatar ? act('rm-avatar', 'Pašalinti', 'b alt') : ''}</div></div><p class="small mute">Nuotrauka ir prisistatymas matomi visiems. Pirkėjai labiau pasitiki, kai mato, su kuo bendrauja.</p><form class="stack" data-form="profile">${profileFields(state.me)}<label>Apie mane <small>Nebūtina, iki 500 simbolių</small><textarea name="about" id="f-about" maxlength="500" placeholder="Pvz., parduodu vaikų drabužėlius, atsiimti galima vakarais Kaune">${esc(state.me.about)}</textarea></label><label class="ck"><input type="checkbox" name="emailNotify"${state.me.emailNotify ? ' checked' : ''}><span>Siųsti man laiškus apie užsakymus ir žinutes</span></label><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form>
       ${DEMO ? '' : `${state.me.termsVersion ? `<p class="small mute">Sutikote su taisyklėmis, galiojančiomis nuo ${day(state.me.termsVersion)}</p>` : ''}<h2>Privatumas</h2><div class="row"><a class="b alt" href="/api/me/export" download>Atsisiųsti mano duomenis</a>${act('close', 'Uždaryti paskyrą', 'b red')}</div>`}`,
         'narrow',
       );

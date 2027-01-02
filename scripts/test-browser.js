@@ -95,6 +95,11 @@ async function run(kind) {
     await seller.goto(B + 'ikelti');
     await seller.setInputFiles('#file', { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: photo });
     await seller.waitForSelector('#pics img');
+    await seller.setInputFiles('#file', { name: 'foto2.jpg', mimeType: 'image/jpeg', buffer: photo });
+    await seller.waitForSelector('#pics > div:nth-of-type(2)');
+    const firstPic = await seller.getAttribute('#pics > div:nth-of-type(1) img', 'src');
+    await seller.click('#pics [data-act=move][data-k="0"][data-by="1"]');
+    assert.equal(await seller.getAttribute('#pics > div:nth-of-type(2) img', 'src'), firstPic, 'nuotraukų tvarka');
     await seller.fill('[name=title]', 'Naršyklės bandymo lentyna');
     await seller.selectOption('#f-category', 'namai');
     await seller.selectOption('select[name=sub]', { index: 1 });
@@ -124,6 +129,15 @@ async function run(kind) {
     await seller.click('.send button.b:not([type=button])');
     await buyer.waitForSelector('.msg:has-text("Taip, turiu.")');
     step('gyvas pokalbis');
+
+    await buyer.goto(item);
+    await buyer.click('.who');
+    await buyer.click('[data-act=follow]');
+    await buyer.waitForSelector('[data-act=follow]:has-text("Nebesekti")');
+    await buyer.goto(B + 'sekami');
+    await buyer.waitForSelector('.people a');
+    await buyer.waitForSelector('#results .card');
+    step('pardavėjo profilis ir sekimas');
 
     if (OFF) {
       await buyer.goto(item);
@@ -252,6 +266,20 @@ async function run(kind) {
       await admin.waitForSelector('main h1');
     }
     step('administravimas');
+
+    await seller.goto(item);
+    await seller.waitForSelector('.item .desc');
+    for (const y of [0, 400, 800]) {
+      await seller.evaluate(v => scrollTo(0, v), y);
+      await seller.waitForTimeout(150);
+      const clash = await seller.evaluate(() => {
+        const r = s => document.querySelector(s).getBoundingClientRect(),
+          [a, b, c] = [r('.item .info'), r('.item .desc'), r('.item .seller')];
+        return a.bottom > b.top + 1 || b.bottom > c.top + 1;
+      });
+      assert.ok(!clash, `telefone skelbimo dalys uždengia viena kitą, paslinkus ${y}px`);
+    }
+    step('skelbimo puslapis telefone slenka be persidengimo');
 
     await seller.goto(B + 'paieska');
     await seller.waitForSelector('#results .card');
