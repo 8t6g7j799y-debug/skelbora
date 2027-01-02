@@ -37,7 +37,10 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: "narsykles-${{ hashFiles('package-lock.json') }}", restore-keys: narsykles- }
+      - name: Naršyklės (užstrigus atsisiuntimui, kartojama)
+        run: for i in 1 2 3; do timeout 240 npx playwright install --with-deps chromium firefox webkit && exit 0; done; exit 1
       - run: npm run test:browser -- chromium firefox webkit
         env: { TEST_DATABASE_URL: 'postgres://skelbora:test@localhost:5432/skelbora_test' }
       - run: npm run test:browser -- chromium firefox webkit
