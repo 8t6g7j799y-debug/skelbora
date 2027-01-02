@@ -7,6 +7,7 @@
 - **„Sumažinti kainą“** vienu paspaudimu iš savo skelbimo, įsiminusiems pranešama.
 - Nuotraukas galima rikiuoti rodyklėmis.
 - Administratorius gali pašalinti netinkamą profilio nuotrauką ir aprašymą.
+- **Pataisyta:** telefone apatinis meniu uždengdavo nuorodą „Taisyklės ir privatumas“.
 - **Pataisyta:** telefone slenkant skelbimą pirkimo blokas užeidavo ant aprašymo ir slėpė apatinę pirkimo juostą.
 
 ## 1.0.0-beta.14 (2027-01-02)

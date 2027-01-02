@@ -17,6 +17,7 @@ const PRIVATE = [
   'redaguoti',
   'mano',
   'megstami',
+  'sekami',
   'zinutes',
   'pokalbis',
   'uzsakymai',

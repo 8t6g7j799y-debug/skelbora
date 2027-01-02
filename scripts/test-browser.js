@@ -279,6 +279,8 @@ async function run(kind) {
       });
       assert.ok(!clash, `telefone skelbimo dalys uždengia viena kitą, paslinkus ${y}px`);
     }
+    await seller.locator('footer a', { hasText: 'Taisyklės' }).click(); // apatinis meniu neturi jos uždengti
+    await seller.waitForURL(/taisykles/);
     step('skelbimo puslapis telefone slenka be persidengimo');
 
     await seller.goto(B + 'paieska');

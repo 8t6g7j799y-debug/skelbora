@@ -338,3 +338,14 @@ test('paklausa: rodoma tik nuo 3 žmonių, nerasti žodžiai kaupiami be asmens 
   const admin = await user({ role: 'admin' });
   assert.ok([200, 403].includes((await admin.raw('GET', '/admin/growth')).status));
 });
+
+test('kiekvieną puslapį galima atidaryti tiesiai iš nuorodos', async () => {
+  const { readFile, readdir } = await import('node:fs/promises'),
+    dir = new URL('../web/js/pages/', import.meta.url),
+    names = new Set();
+  for (const f of await readdir(dir))
+    for (const m of (await readFile(new URL(f, dir), 'utf8')).matchAll(/^ {2}async '?([a-z-]+)'?\((\w*)/gm))
+      if (!m[2] || m[2] === '_') names.add(m[1]);
+  assert.ok(names.size > 20);
+  for (const n of names) assert.equal((await fetch(base.replace('/api', '') + '/' + n)).status, 200, n);
+});
