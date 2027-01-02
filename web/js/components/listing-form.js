@@ -67,7 +67,7 @@ export const listingForm =
   ${field('Pavadinimas', 'title', l.title, 'required minlength="5" maxlength="90" placeholder="Pvz., medinė virtuvės kėdė"')}
   <div class="two"><label>Kategorija<select name="category" id="f-category" required>${opts(CATEGORIES, l.category, 'Pasirinkite')}</select></label>${field('Miestas', 'city', l.city, 'required maxlength="60"')}</div>
   <label>Aprašymas<textarea name="description" id="f-description" required minlength="10" maxlength="4000" placeholder="Būklė, matmenys, trūkumai">${esc(l.description)}</textarea></label>
-  <div id="hint" class="stack" role="status"></div><div class="stack" id="dyn">${dynFields({ ...l, price: l.price ?? (l.priceCents != null ? String(l.priceCents / 100).replace('.', ',') : '') })}</div><p class="err" role="alert"></p><button class="b">${l.id ? 'Išsaugoti' : 'Paskelbti'}</button>${l.id ? '' : '<p class="small mute" id="draft-state"></p>'}</form>`;
+  <div id="hint" class="stack" role="status"></div><div class="stack" id="dyn">${dynFields({ ...l, price: l.price ?? (l.priceCents != null ? String(l.priceCents / 100).replace('.', ',') : '') })}</div><p class="err" role="alert"></p><div class="row even">${act('preview', 'Peržiūrėti', 'b alt')}<button class="b">${l.id ? 'Išsaugoti' : 'Paskelbti'}</button></div>${l.id ? '' : '<p class="small mute" id="draft-state"></p>'}</form>`;
 
 export function drawPics() {
   const box = document.getElementById('pics'),

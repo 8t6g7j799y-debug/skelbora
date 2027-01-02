@@ -1,5 +1,7 @@
 // Skelbimų valdymas, atostogos, įkėlimas iš lentelės.
 import { drawBulk, newGroup, readBulk } from '../components/bulk.js';
+import { countPicked } from '../components/pick.js';
+import { openPreview } from '../components/preview.js';
 import { draftSoon, dropLocal } from '../components/draft.js';
 import { api, refreshMe } from '../api.js';
 import { drawPics } from '../components/listing-form.js';
@@ -99,6 +101,58 @@ export default {
         toast('Kiekis pakeistas.');
         render(true);
       },
+    );
+  },
+  preview: b => openPreview(b.form),
+  pick(b) {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', on);
+    b.textContent = on ? 'Baigti' : 'Pasirinkti kelis';
+    document.getElementById('results').classList.toggle('picking', on);
+    document.querySelector('.pickbar').hidden = !on;
+    if (!on) for (const x of document.querySelectorAll('.pick')) x.checked = false;
+    countPicked();
+  },
+  'pick-all'() {
+    const all = [...document.querySelectorAll('.pick')],
+      on = all.some(x => !x.checked);
+    for (const x of all) x.checked = on;
+    countPicked();
+  },
+  'pick-do'(b) {
+    const ids = [...document.querySelectorAll('.pick:checked')].map(x => x.value),
+      action = b.dataset.do,
+      run = async v => {
+        const sum = { done: 0, skipped: [] };
+        for (let i = 0; i < ids.length; i += 100) {
+          const d = await api('POST', '/listings/bulk', { ids: ids.slice(i, i + 100), action, percent: v && Number(v.percent) });
+          sum.done += d.done;
+          sum.skipped.push(...d.skipped);
+        }
+        await render(true);
+        if (!sum.skipped.length) return toast(`Atlikta, skelbimų: ${sum.done}.`);
+        ask(
+          `Atlikta: ${sum.done} iš ${ids.length}`,
+          `<p>Šių pakeisti nepavyko:</p><ul>${sum.skipped.map(x => `<li><b>${esc(x.title || 'Skelbimas')}</b>: ${esc(x.why)}</li>`).join('')}</ul>`,
+          'Supratau',
+          async () => {},
+        );
+      };
+    if (!ids.length) return toast('Pažymėkite bent vieną skelbimą.');
+    const n = `Pasirinkta skelbimų: ${ids.length}.`;
+    if (action === 'active') return run();
+    if (action === 'price')
+      return ask(
+        'Atpiginti pasirinktus',
+        `<p>${n} Įsiminusiems pranešime, jei kaina sumažės bent 5 %.</p><label>Nuolaida, %<input name="percent" type="number" inputmode="numeric" min="1" max="90" step="1" value="10" required></label>`,
+        'Atpiginti',
+        run,
+      );
+    ask(
+      action === 'hidden' ? 'Paslėpti pasirinktus?' : 'Pašalinti pasirinktus?',
+      `<p>${n} Laukiančios pirkimo užklausos bus atšauktos.${action === 'removed' ? ' Pašalintų skelbimų atkurti negalėsite.' : ''}</p>`,
+      action === 'hidden' ? 'Paslėpti' : 'Pašalinti',
+      run,
     );
   },
   st(b) {

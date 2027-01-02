@@ -1,5 +1,7 @@
 // Svetainės pradžia: naršyklės įvykiai nukreipiami į veiksmus (actions/) ir formas (forms/).
 import { addBulk } from './components/bulk.js';
+import { PLACES } from './cities.js';
+import { countPicked } from './components/pick.js';
 import { draftSoon } from './components/draft.js';
 import { startDevice } from './components/device.js';
 import { connect, startLive } from './live.js';
@@ -29,6 +31,16 @@ document.addEventListener('input', e => {
   }
 });
 
+/** Miesto laukui pasiūlomi pavadinimai: taip visi rašo vienodai ir veikia atstumas. */
+document.addEventListener('focusin', e => {
+  if (e.target.name !== 'city' || e.target.list) return;
+  if (!document.getElementById('cities')) {
+    const d = Object.assign(document.createElement('datalist'), { id: 'cities' });
+    for (const p of PLACES.values()) d.append(new Option(p.name, p.name));
+    document.body.append(d);
+  }
+  e.target.setAttribute('list', 'cities');
+});
 let brandsOf = '';
 document.addEventListener('focusin', async e => {
   if (e.target.hasAttribute?.('data-suggest') && !e.target.value) suggest(e.target);
@@ -167,6 +179,7 @@ document.addEventListener('change', async e => {
       area.form.requestSubmit();
     }
   }
+  if (t.classList.contains('pick')) countPicked();
   if (t.hasAttribute('data-auto')) t.form.requestSubmit();
   if (t.hasAttribute('data-cart')) cartSum();
   if (t.id === 'logo-file' && t.files[0]) {

@@ -31,7 +31,7 @@ r.post('/searches', auth, limit(30, 60), async (req, res) => {
       p.q?.trim(),
       Object.hasOwn(CATEGORIES, p.category ?? '') &&
         ((Object.hasOwn(SUBS[p.category] ?? {}, p.sub ?? '') && SUBS[p.category][p.sub]) || CATEGORIES[p.category]),
-      p.city?.trim(),
+      p.city?.trim() && p.city.trim() + (p.km ? ` iki ${p.km} km` : ''),
       p.max && `iki ${p.max} €`,
     ]
       .filter(Boolean)

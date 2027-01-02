@@ -3,6 +3,7 @@ import { BULK_MAX } from '../components/bulk.js';
 import { draftSoon, localDraft } from '../components/draft.js';
 import { picState } from '../components/pics.js';
 import { hint } from '../components/hint.js';
+import { kmBetween, placeOf } from '../cities.js';
 import { api, features } from '../api.js';
 import { art, icon } from '../art.js';
 import { drawPics, listingForm } from '../components/listing-form.js';
@@ -37,24 +38,15 @@ function watchListing() {
     });
 }
 
-export default {
-  async skelbimas(id) {
-    const [fs, { listing: l }, sim] = await Promise.all([
-        features(),
-        api('GET', '/listings/' + id),
-        api('GET', `/listings/${id}/similar`).catch(() => ({ items: [] })),
-      ]),
-      contact = isContact(l.category, l.sub),
-      of = l.offer,
-      more = await api('GET', '/listings?seller=' + l.sellerId).catch(() => ({ items: [] })),
-      others = more.items.filter(x => x.id !== l.id).slice(0, 5),
-      buyText = safePrice(l) || (fs.payments && l.delivery.some(d => d !== 'pickup')) ? 'Pirkti dabar' : 'Siųsti pirkimo užklausą';
-    return () => {
-      state.view = { l };
-      if (!l.own) remember(l.id);
-      page(`<div class="item"><div class="stack"><div class="galbox"><div class="gal" tabindex="0" role="group" aria-label="Nuotraukos">${l.images.length ? l.images.map((i, k) => `<button type="button" class="pic" data-act="zoom" data-k="${k}"><img src="${esc(i.url)}" alt="${esc(l.title)}, ${k + 1} nuotrauka. Padidinti"></button>`).join('') : `<div class="pic">${art(l.category)}</div>`}</div>${l.images.length > 1 ? `<span class="count" aria-hidden="true">1 / ${l.images.length}</span>` : ''}${l.own ? '' : `<button class="fav" data-act="fav" data-id="${l.id}" data-n="${l.favs ?? 0}" aria-pressed="${l.favorite}" aria-label="${favLabel(l.title, l.favs)}">${icon('heart')}<span class="n">${l.favs || ''}</span></button>`}</div>
+/** Skelbimo turinys. preview – peržiūra prieš paskelbiant: be pardavėjo dalies ir kitų skelbimų. */
+export function itemView(l, { fs, others = [], sim = { items: [] }, preview = false }) {
+  const contact = isContact(l.category, l.sub),
+    of = l.offer,
+    km = !l.own && !preview && kmBetween(placeOf(state.me?.city), placeOf(l.city)),
+    buyText = safePrice(l) || (fs.payments && l.delivery.some(d => d !== 'pickup')) ? 'Pirkti dabar' : 'Siųsti pirkimo užklausą';
+  return `<div class="item"><div class="stack"><div class="galbox"><div class="gal" tabindex="0" role="group" aria-label="Nuotraukos">${l.images.length ? l.images.map((i, k) => `<button type="button" class="pic" data-act="zoom" data-k="${k}"><img src="${esc(i.url)}" alt="${esc(l.title)}, ${k + 1} nuotrauka. Padidinti"></button>`).join('') : `<div class="pic">${art(l.category)}</div>`}</div>${l.images.length > 1 ? `<span class="count" aria-hidden="true">1 / ${l.images.length}</span>` : ''}${l.own ? '' : `<button class="fav" data-act="fav" data-id="${l.id}" data-n="${l.favs ?? 0}" aria-pressed="${l.favorite}" aria-label="${favLabel(l.title, l.favs)}">${icon('heart')}<span class="n">${l.favs || ''}</span></button>`}</div>
         ${l.images.length > 1 ? `<div class="row steps-row">${act('prev', 'Ankstesnė', 'b alt')}${act('next', 'Kita nuotrauka', 'b alt')}</div>` : ''}${l.images.length ? '' : '<p class="mute small">Pardavėjas nuotraukų nepridėjo, todėl rodoma kategorijos iliustracija.</p>'}</div>
-        <div class="stack info"><div class="stack" style="gap:6px"><h1>${esc(l.title)}</h1><p class="mute">${esc(l.city)}${CONDITIONS[l.condition] ? ', ' + CONDITIONS[l.condition].toLowerCase() : ''}. Įdėta ${ago(l.createdAt)}</p></div>
+        <div class="stack info"><div class="stack" style="gap:6px"><h1>${esc(l.title)}</h1><p class="mute">${esc(l.city)}${km ? ` (apie ${km} km nuo jūsų)` : ''}${CONDITIONS[l.condition] ? ', ' + CONDITIONS[l.condition].toLowerCase() : ''}. Įdėta ${ago(l.createdAt)}</p></div>
         <div class="buy stack"><div class="row sp"><span class="big">${priceOf(l)}</span>${l.status !== 'active' ? `<span class="tag hot">${LISTING_STATUS[l.status]}</span>` : ''}</div>${safePrice(l) && !l.own ? `<p class="small"><b>${eur(safePrice(l))}</b> su pirkėjo apsauga, be siuntimo</p>` : ''}${l.lowestBefore ? `<p><span class="tag ok">Kaina sumažinta</span> <span class="small">Mažiausia kaina per 30 dienų iki sumažinimo: ${eur(l.lowestBefore)}</span></p>` : ''}
         ${bundleText(l.bundle) && !l.own && !contact && others.length ? `<p><span class="tag ok wrap">${bundleText(l.bundle)}</span> <span class="small">Dėkite jo prekes į krepšelį.</span></p>` : ''}${
           l.own
@@ -76,10 +68,29 @@ export default {
           .map(a => `<dt>${a.label}</dt><dd>${esc(l.attrs[a.k])}</dd>`)
           .join(
             '',
-          )}<dt>Miestas</dt><dd>${esc(l.city)}</dd>${contact ? '' : `<dt>Pristatymas</dt><dd>${l.delivery.map(d => DELIVERY[d]).join(', ')}</dd>`}<dt>Įdėta</dt><dd>${day(l.createdAt)}</dd></dl></div>
+          )}<dt>Miestas</dt><dd>${esc(l.city)}</dd>${contact ? '' : `<dt>Pristatymas</dt><dd>${l.delivery.map(d => DELIVERY[d]).join(', ')}</dd>`}<dt>Įdėta</dt><dd>${day(l.createdAt)}</dd></dl></div>${
+          preview
+            ? ''
+            : `
         <div class="stack seller"><h2>Pardavėjas</h2>${go(l.shopSlug ? 'parduotuve/' + l.shopSlug : 'pardavejas/' + l.sellerId, `${avatar({ name: l.sellerName, avatar: l.sellerAvatar })}<span><b>${esc(l.sellerName)}</b><span class="small mute">${l.rating ? `${stars(l.rating)} ${l.rating} (${l.reviewCount})` : 'Atsiliepimų dar nėra'}</span></span>`, 'who')}${replyText(l.sellerReply) ? `<p class="small">${replyText(l.sellerReply)}</p>` : ''}<p><span class="tag">${SELLER_TYPES[l.sellerType]}</span></p>
         <p class="small mute">${l.sellerType === 'private' ? 'Perkant iš privataus asmens vartotojų teisės, taikomos perkant iš verslo, paprastai negalioja.' : 'Pardavėjas nurodė, kad yra verslininkas, todėl taikomos vartotojų teisių taisyklės ir 14 dienų sutarties atsisakymo teisė.'}</p>${l.sellerType === 'private' ? '' : `<p class="small">${[l.companyName, l.companyCode && 'kodas ' + l.companyCode, l.businessAddress, l.businessEmail].filter(Boolean).map(esc).join(', ')}</p>`}<p class="small mute">Už prekę ir jos pristatymą atsako pardavėjas, SKELBORA yra tarpininkė.</p>
-        ${l.own ? '' : `<div class="row">${DEMO ? '' : act('share', 'Dalytis', 'b alt')}${act('report', 'Pranešti apie skelbimą', 'b alt', `data-listing="${l.id}"`)}${state.me?.role === 'admin' && l.status !== 'removed' ? act('adm-remove', 'Pašalinti skelbimą', 'b red', `data-id="${l.id}"`) : ''}</div>`}</div></div>${others.length ? `<div class="row sp"><div><h2>Kiti šio pardavėjo skelbimai</h2>${bundleText(l.bundle) ? `<span class="tag ok wrap">${bundleText(l.bundle)}</span>` : ''}</div>${go(l.shopSlug ? 'parduotuve/' + l.shopSlug : 'pardavejas/' + l.sellerId, 'Visi')}</div><div class="grid">${others.map(card).join('')}</div>` : ''}${sim.items.length ? `<h2>Panašūs skelbimai</h2><div class="grid">${sim.items.map(card).join('')}</div>` : ''}${!l.own && !l.openOrderId && l.status === 'active' ? `<div class="buybar" hidden><span><b>${priceOf(l)}</b>${safePrice(l) ? `<span class="small mute">${eur(safePrice(l))} su apsauga</span>` : ''}</span>${contact ? act('write', 'Rašyti pardavėjui') : act('buy', buyText)}</div>` : ''}`);
+        ${l.own ? '' : `<div class="row">${DEMO ? '' : act('share', 'Dalytis', 'b alt')}${act('report', 'Pranešti apie skelbimą', 'b alt', `data-listing="${l.id}"`)}${state.me?.role === 'admin' && l.status !== 'removed' ? act('adm-remove', 'Pašalinti skelbimą', 'b red', `data-id="${l.id}"`) : ''}</div>`}</div>`
+        }</div>${preview ? '' : `${others.length ? `<div class="row sp"><div><h2>Kiti šio pardavėjo skelbimai</h2>${bundleText(l.bundle) ? `<span class="tag ok wrap">${bundleText(l.bundle)}</span>` : ''}</div>${go(l.shopSlug ? 'parduotuve/' + l.shopSlug : 'pardavejas/' + l.sellerId, 'Visi')}</div><div class="grid">${others.map(card).join('')}</div>` : ''}${sim.items.length ? `<h2>Panašūs skelbimai</h2><div class="grid">${sim.items.map(card).join('')}</div>` : ''}${!l.own && !l.openOrderId && l.status === 'active' ? `<div class="buybar" hidden><span><b>${priceOf(l)}</b>${safePrice(l) ? `<span class="small mute">${eur(safePrice(l))} su apsauga</span>` : ''}</span>${contact ? act('write', 'Rašyti pardavėjui') : act('buy', buyText)}</div>` : ''}`}`;
+}
+
+export default {
+  async skelbimas(id) {
+    const [fs, { listing: l }, sim] = await Promise.all([
+        features(),
+        api('GET', '/listings/' + id),
+        api('GET', `/listings/${id}/similar`).catch(() => ({ items: [] })),
+      ]),
+      more = await api('GET', '/listings?seller=' + l.sellerId).catch(() => ({ items: [] })),
+      others = more.items.filter(x => x.id !== l.id).slice(0, 5);
+    return () => {
+      state.view = { l };
+      if (!l.own) remember(l.id);
+      page(itemView(l, { fs, others, sim }));
       watchListing();
     };
   },

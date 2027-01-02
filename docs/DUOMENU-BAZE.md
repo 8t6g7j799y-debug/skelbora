@@ -282,6 +282,7 @@ Skelbimai.
 | review_ok | ARRAY | ne |  |
 | queued_at | timestamp with time zone | taip |  |
 | parcel | text | taip |  |
+| place | text | taip |  |
 
 ## messages
 

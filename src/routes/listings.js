@@ -11,6 +11,7 @@ import { similarPrices } from '../hints.js';
 import { review } from '../moderation.js';
 import { publishDraft } from './drafts.js';
 import { replySpeed } from '../reply.js';
+import { placeOf, placesNear } from '../../web/js/cities.js';
 const r = Router();
 r.param('id', uuidParam);
 r.param('imageId', uuidParam);
@@ -82,6 +83,55 @@ async function near(p, userId) {
     return rows;
   });
 }
+/**
+ * Didelių sąrašų kiekis prisimenamas 30 s: suskaičiuoti tūkstančius skelbimų brangiau nei parodyti puslapį.
+ * Maži kiekiai visada skaičiuojami iš naujo, nes ten vieno skelbimo skirtumas matomas.
+ */
+const counted = new Map();
+async function countRows(what, from, args) {
+  const key = JSON.stringify([what(from), /\$1\b/.test(from) ? args : args.slice(1)]),
+    had = counted.get(key);
+  if (had && had.until > Date.now()) return had.rows;
+  const { rows } = await q(what(from), args);
+  counted.delete(key);
+  if (rows.reduce((a, x) => a + x.n, 0) > 500) {
+    if (counted.size >= 500) counted.delete(counted.keys().next().value);
+    counted.set(key, { rows, until: Date.now() + 30e3 });
+  }
+  return rows;
+}
+const countAll = from => `SELECT count(*)::int AS n FROM (SELECT 1 ${from} AND ($1::uuid IS NULL OR true) LIMIT ${MAX_COUNT + 1}) x`,
+  countPlaces = from => `SELECT coalesce(l.place,'') AS place, count(*)::int AS n ${from} AND ($1::uuid IS NULL OR true) GROUP BY 1`;
+/**
+ * Artimiausi pirmi. Suskaičiuojama, kiek skelbimų yra kiekviename mieste, todėl imami tik tie miestai, kurie patenka į puslapį,
+ * ir nereikia rikiuoti visos šalies. Neatpažintos vietovės lieka gale. args papildomas naujais parametrais.
+ */
+async function nearestFirst(key, from, args, page) {
+  const rows = await countRows(countPlaces, from, args),
+    n = Object.fromEntries(rows.map(x => [x.place, x.n])),
+    parts = [];
+  let skip = (page - 1) * PER,
+    left = PER;
+  for (const k of [...placesNear(key), '']) {
+    if (!n[k] || !left) continue;
+    if (skip >= n[k]) {
+      skip -= n[k];
+      continue;
+    }
+    const take = Math.min(left, n[k] - skip);
+    parts.push(
+      `(SELECT l.id, ${parts.length} AS part, l.created_at AS at ${from} AND ${k ? `l.place=$${args.push(k)}` : `coalesce(l.place,'')=''`} ORDER BY l.created_at DESC, l.id LIMIT ${take} OFFSET ${skip})`,
+    );
+    left -= take;
+    skip = 0;
+  }
+  return {
+    total: rows.reduce((a, x) => a + x.n, 0),
+    sql: parts.length
+      ? `SELECT id FROM (${parts.join(' UNION ALL ')}) z ORDER BY part, at DESC, id`
+      : 'SELECT NULL::uuid AS id WHERE false',
+  };
+}
 r.get('/listings', async (req, res) => {
   const p = req.query,
     args = [req.user?.id ?? null],
@@ -107,24 +157,24 @@ r.get('/listings', async (req, res) => {
   }
   filters(p, where, add);
   if (p.mysize && req.user) where.push(sizeFilter(req.user.sizes, add) ?? 'false', 'l.seller_id<>$1');
+  // Artimiausi: nuo ieškomo miesto, o jei jis nenurodytas – nuo paties žmogaus.
+  const from0 = p.sort === 'near' && (placeOf(typeof p.city === 'string' ? p.city : '') || placeOf(req.user?.city));
   const SORT = { cheap: 'l.price_cents, l.id', dear: 'l.price_cents DESC, l.id' },
     order = Object.hasOwn(SORT, String(p.sort)) ? SORT[p.sort] : 'l.created_at DESC, l.id';
   const from = `FROM listings l JOIN users u ON u.id=l.seller_id WHERE ${where.join(' AND ')}`,
-    page = pageOf(p.page);
+    page = pageOf(p.page),
+    some = `LIMIT ${PER} OFFSET ${(page - 1) * PER}`,
+    byPlace = from0 && (await nearestFirst(from0, from, args, page)),
+    ids = byPlace?.sql ?? `SELECT l.id ${from} AND ($1::uuid IS NULL OR true) ORDER BY ${order} ${some}`;
   // Pirma randami tik puslapio ID, tada jiems surenkama visa informacija; skaičiuojama iki MAX_COUNT.
   // $1 nurodomas abiejose užklausose, kad parametrų numeracija sutaptų.
-  const [
-    { rows },
-    {
-      rows: [{ n }],
-    },
-  ] = await Promise.all([
+  const [{ rows }, [{ n }]] = await Promise.all([
     q(
-      `WITH pg AS MATERIALIZED (SELECT l.id, row_number() OVER () AS rn FROM (SELECT l.* ${from} AND ($1::uuid IS NULL OR true) ORDER BY ${order} LIMIT ${PER} OFFSET ${(page - 1) * PER}) l)
+      `WITH pg AS MATERIALIZED (SELECT l.id, row_number() OVER () AS rn FROM (${ids}) l)
       SELECT ${COLS}${p.mine ? `, l.views, l.expires_at AS "expiresAt", l.away` : ''} FROM pg JOIN listings l ON l.id=pg.id ORDER BY pg.rn`,
       args,
     ),
-    q(`SELECT count(*)::int AS n FROM (SELECT 1 ${from} AND ($1::uuid IS NULL OR true) LIMIT ${MAX_COUNT + 1}) x`, args),
+    byPlace ? [{ n: byPlace.total }] : countRows(countAll, from, args),
   ]);
   const total = Math.min(n, MAX_COUNT);
   // Tik paieškos žodžiai be kitų filtrų: kitaip nežinotume, ar trūksta prekės, ar netiko filtras.
@@ -236,6 +286,7 @@ const vals = l => [
   l.stock > 1,
   l.allowOffers,
   l.parcel,
+  placeOf(l.city),
 ];
 r.post('/listings', verified, limit(40, 60), async (req, res) => {
   const v = vals(cleanListing(req.body)),
@@ -243,8 +294,8 @@ r.post('/listings', verified, limit(40, 60), async (req, res) => {
   if (draft != null && !isUuid(draft)) bad('Neteisingas juodraštis.');
   const rows = await tx(async c => {
     const { rows } = await c.query(
-      `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, parcel)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+      `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, parcel, place)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
       [req.user.id, ...v],
     );
     if (draft) await publishDraft(c, draft, req.user.id, rows[0].id);
@@ -274,8 +325,8 @@ r.post('/listings/import', verified, limit(10, 60), async (req, res) => {
   await tx(async c => {
     for (const l of clean) {
       const { rows } = await c.query(
-        `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, parcel, status)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+        `INSERT INTO listings (seller_id, title, description, price_cents, category, condition, city, delivery, attrs, sub, stock, multi, allow_offers, parcel, place, status)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
         [req.user.id, ...vals(l), publish === true ? 'active' : 'hidden'],
       );
       ids.push(rows[0].id);
@@ -307,17 +358,19 @@ async function priceDropped(c, l, cents, title = l.title) {
     await notify(c, f.user_id, `Sumažėjo kaina: ${title}, dabar ${(cents / 100).toFixed(2).replace('.', ',')} €`, `skelbimas/${l.id}`);
   return rows.length;
 }
+/** count – iš dabartinės kainos apskaičiuoja naują. */
+async function cutPrice(c, l, count) {
+  if (l.status !== 'active') throw new HttpError(409, 'Skelbimas nebeaktyvus.');
+  const cents = count(l.price_cents);
+  if (cents < 1 || cents >= l.price_cents) bad('Nauja kaina turi būti mažesnė už dabartinę.');
+  await c.query('UPDATE listings SET price_cents=$2, updated_at=now() WHERE id=$1', [l.id, cents]);
+  return priceDropped(c, l, cents);
+}
 /** Greitas kainos sumažinimas neatidarant viso skelbimo. */
 r.post('/listings/:id/price', auth, limit(60, 60), async (req, res) => {
   const cents = req.body.priceCents;
   if (!Number.isInteger(cents) || cents < 1) bad('Įveskite naują kainą.');
-  const told = await tx(async c => {
-    const l = await own(c, req.params.id, req.user.id);
-    if (l.status !== 'active') throw new HttpError(409, 'Skelbimas nebeaktyvus.');
-    if (cents >= l.price_cents) bad('Nauja kaina turi būti mažesnė už dabartinę.');
-    await c.query('UPDATE listings SET price_cents=$2, updated_at=now() WHERE id=$1', [l.id, cents]);
-    return priceDropped(c, l, cents);
-  });
+  const told = await tx(async c => cutPrice(c, await own(c, req.params.id, req.user.id), () => cents));
   await review(req.params.id); // labai maža kaina gali būti apgavystės ženklas
   res.json({ told });
 });
@@ -327,7 +380,7 @@ r.patch('/listings/:id', auth, async (req, res) => {
     const l = await own(c, req.params.id, req.user.id);
     if (!['active', 'hidden'].includes(l.status)) throw new HttpError(409, 'Rezervuoto ar parduoto skelbimo keisti negalima.');
     await c.query(
-      `UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, parcel=$14, updated_at=now() WHERE id=$1`,
+      `UPDATE listings SET title=$2, description=$3, price_cents=$4, category=$5, condition=$6, city=$7, delivery=$8, attrs=$9, sub=$10, stock=$11, multi=multi OR $12, allow_offers=$13, parcel=$14, place=$15, updated_at=now() WHERE id=$1`,
       [l.id, ...v],
     );
     await priceDropped(c, l, v[2], v[0]);
@@ -338,21 +391,49 @@ r.patch('/listings/:id', auth, async (req, res) => {
 r.post('/listings/:id/status', auth, async (req, res) => {
   const to = req.body.status;
   if (!['active', 'hidden', 'sold', 'removed'].includes(to)) bad('Neteisinga būsena.');
-  await tx(async c => {
-    const l = await own(c, req.params.id, req.user.id);
-    if (l.status === 'reserved') throw new HttpError(409, 'Skelbimas rezervuotas. Pirmiausia užbaikite arba atšaukite užsakymą.');
-    if (to !== 'removed') {
-      // Per SKELBORĄ parduotos ar pirkėjui paliktos prekės likutis visada lygus nuliui.
-      if (l.stock === 0 && l.multi && to === 'active') throw new HttpError(409, 'Prekių nebeliko. Pirmiausia nurodykite naują kiekį.');
-      if (l.stock === 0 && !l.multi) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
-    }
-    await c.query(
-      `UPDATE listings SET status=$2, away=false, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`,
-      [l.id, to],
-    );
-    if (to !== 'active') await closePending(c, l, req.user.id, 'Pardavėjas nebeparduoda šios prekės');
-  });
+  await tx(async c => setStatus(c, await own(c, req.params.id, req.user.id), to, req.user.id));
   res.json({});
+});
+async function setStatus(c, l, to, userId) {
+  if (l.status === 'reserved') throw new HttpError(409, 'Skelbimas rezervuotas. Pirmiausia užbaikite arba atšaukite užsakymą.');
+  if (to !== 'removed') {
+    // Per SKELBORĄ parduotos ar pirkėjui paliktos prekės likutis visada lygus nuliui.
+    if (l.stock === 0 && l.multi && to === 'active') throw new HttpError(409, 'Prekių nebeliko. Pirmiausia nurodykite naują kiekį.');
+    if (l.stock === 0 && !l.multi) throw new HttpError(409, 'Prekė jau parduota per SKELBORĄ.');
+  }
+  await c.query(
+    `UPDATE listings SET status=$2, away=false, updated_at=now(), expires_at = CASE WHEN $2='active' THEN now() + interval '60 days' ELSE expires_at END WHERE id=$1`,
+    [l.id, to],
+  );
+  if (to !== 'active') await closePending(c, l, userId, 'Pardavėjas nebeparduoda šios prekės');
+}
+/** Keli skelbimai iš karto. Kiekvienas keičiamas atskirai: vienas netinkamas kitų nesustabdo. */
+r.post('/listings/bulk', auth, limit(60, 60), async (req, res) => {
+  const { ids, action, percent } = req.body;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(isUuid)) bad('Pasirinkite nuo 1 iki 100 skelbimų.');
+  if (!['active', 'hidden', 'removed', 'price'].includes(action)) bad('Neteisingas veiksmas.');
+  if (action === 'price' && !(Number.isInteger(percent) && percent >= 1 && percent <= 90)) bad('Nuolaida: nuo 1 iki 90 %.');
+  const skipped = [];
+  let done = 0;
+  for (const id of new Set(ids)) {
+    let title = '';
+    try {
+      await tx(async c => {
+        const l = await own(c, id, req.user.id);
+        ({ title } = l);
+        if (action === 'price') await cutPrice(c, l, now => Math.round((now * (100 - percent)) / 100));
+        else if (action !== 'removed' && !['active', 'hidden'].includes(l.status))
+          throw new HttpError(409, 'Rezervuoto ar parduoto skelbimo būsena čia nekeičiama.');
+        else await setStatus(c, l, action, req.user.id);
+      });
+      if (action === 'price') await review(id);
+      done++;
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      skipped.push({ id, title, why: e.message });
+    }
+  }
+  res.json({ done, skipped });
 });
 /** Papildo kiekį prekės, kuri parduodama po kelis vienetus. */
 r.post('/listings/:id/stock', auth, async (req, res) => {

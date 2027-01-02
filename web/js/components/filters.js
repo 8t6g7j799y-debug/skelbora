@@ -4,7 +4,8 @@ import { api } from '../api.js';
 export function filterParams(f) {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(f))
-    if (v.trim() && !(k === 'sort' && v === 'new')) sp.set(k, /^(min|max)$|_(min|max)$/.test(k) ? v.replace(',', '.').trim() : v.trim());
+    if (v.trim() && !(k === 'km' && !f.city?.trim()) && !(k === 'sort' && v === 'new'))
+      sp.set(k, /^(min|max)$|_(min|max)$/.test(k) ? v.replace(',', '.').trim() : v.trim());
   return sp;
 }
 export const showLabel = d => `Rodyti (${d.more ? 'daugiau kaip ' : ''}${d.total})`;

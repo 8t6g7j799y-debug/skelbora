@@ -11,7 +11,7 @@ const mineRow = l => {
   const left = l.status === 'active' && l.expiresAt ? Math.ceil((new Date(l.expiresAt) - Date.now()) / DAY) : 99,
     away = l.away && l.status === 'hidden',
     st = (to, label) => act('st', label, 'b alt sm', `data-id="${l.id}" data-to="${to}"`);
-  return `<div class="li mine">${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div class="row"><span>${eur(l.priceCents)}</span><span class="tag ${l.status === 'active' ? 'ok' : ''}">${away ? 'Atostogos' : LISTING_STATUS[l.status]}</span></div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div>${left <= 7 ? `<div class="small"><b>${left <= 1 ? 'Šiandien baigsis' : `Baigsis po ${left} d.`}</b></div>` : ''}<div class="row acts">${
+  return `<div class="li mine">${away || !['active', 'hidden'].includes(l.status) ? '<i class="nopick"></i>' : `<input type="checkbox" class="pick" value="${l.id}" aria-label="Pasirinkti: ${esc(l.title)}">`}${pic(l)}<div>${go('skelbimas/' + l.id, `<b>${esc(l.title)}</b>`)}<div class="row"><span>${eur(l.priceCents)}</span><span class="tag ${l.status === 'active' ? 'ok' : ''}">${away ? 'Atostogos' : LISTING_STATUS[l.status]}</span></div><div class="small mute">Peržiūros: ${l.views ?? 0}, įsiminė: ${l.favs ?? 0}</div>${left <= 7 ? `<div class="small"><b>${left <= 1 ? 'Šiandien baigsis' : `Baigsis po ${left} d.`}</b></div>` : ''}<div class="row acts">${
     away || !['active', 'hidden'].includes(l.status)
       ? ''
       : go('redaguoti/' + l.id, 'Redaguoti', 'b alt sm') +
@@ -69,7 +69,7 @@ export default {
                 )
                 .join('')}</nav>`
             : ''
-        }${d.items.length ? `<div class="list" id="results">${d.items.map(mineRow).join('')}</div>${moreBtn(d, url, mineRow)}` : empty(now ? 'Tokių skelbimų nėra.' : 'Skelbimų dar neturite.', now ? '' : go('ikelti', 'Įdėti pirmą skelbimą', 'b'), 'hobis')}${
+        }${d.items.length ? `${d.items.filter(l => ['active', 'hidden'].includes(l.status)).length > 1 ? `<div>${act('pick', 'Pasirinkti kelis', 'b alt sm', 'aria-pressed="false"')}</div>` : ''}<div class="list" id="results">${d.items.map(mineRow).join('')}</div>${moreBtn(d, url, mineRow)}<div class="pickbar" hidden><div class="row sp"><b role="status" id="pick-n"></b>${act('pick-all', 'Visi', 'b alt sm')}</div><div class="row">${act('pick-do', 'Atpiginti', 'b alt sm', 'data-do="price"')}${act('pick-do', 'Paslėpti', 'b alt sm', 'data-do="hidden"')}${act('pick-do', 'Rodyti ir pratęsti', 'b alt sm', 'data-do="active"')}${act('pick-do', 'Pašalinti', 'b red sm', 'data-do="removed"')}</div></div>` : empty(now ? 'Tokių skelbimų nėra.' : 'Skelbimų dar neturite.', now ? '' : go('ikelti', 'Įdėti pirmą skelbimą', 'b'), 'hobis')}${
           !c.active || state.feat?.payments === null
             ? ''
             : `<details class="buy"><summary><b>Nuolaida perkant kelias prekes</b> <span class="small mute">${bundleText(state.me.bundle) || 'išjungta'}</span></summary><form class="stack" data-form="bundle"><p>Pirkėjas sutaupo ir siuntimui, o jūs vienu kartu parduodate daugiau. Nuolaida taikoma vienai siuntai, bet ne derybose sutartoms kainoms.</p><div class="duo"><label>2 prekės, %<input name="two" type="number" min="0" max="50" required value="${state.me.bundle?.two ?? 0}"></label><label>3 ir daugiau, %<input name="more" type="number" min="0" max="50" required value="${state.me.bundle?.more ?? 0}"></label></div><p class="err" role="alert"></p><div><button class="b">Išsaugoti</button></div></form></details>`

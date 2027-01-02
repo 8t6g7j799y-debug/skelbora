@@ -1,4 +1,5 @@
 // Viena paieškos taisyklė sąrašui ir išsaugotoms paieškoms.
+import { RADII, placeOf, placesNear } from '../web/js/cities.js';
 import { hasSizes, fold, CATEGORIES, CONDITIONS, DELIVERY, SUBS, attrsFor } from '../web/js/shared.js';
 const like = s => s.replace(/[\\%_]/g, '\\$&');
 /** Prideda filtrus į where; reikšmės visada keliauja kaip parametrai per add(). */
@@ -15,7 +16,10 @@ export function filters(p, where, add) {
   if (sub) where.push(`l.sub=${add(sub)}`);
   if (Object.hasOwn(CONDITIONS, str('condition'))) where.push(`l.condition=${add(str('condition'))}`);
   if (Object.hasOwn(DELIVERY, str('delivery'))) where.push(`${add(str('delivery'))} = ANY(l.delivery)`);
-  if (str('city')) where.push(`fold_lt(l.city) LIKE ${add(like(fold(str('city'))) + '%')}`);
+  // „Kaunas ir 25 km aplink“. Neatpažinus miesto ieškoma tik pagal pavadinimą.
+  const at = RADII.includes(num('km')) && placeOf(str('city'));
+  if (at) where.push(`l.place = ANY(${add(placesNear(at, num('km')))}::text[])`);
+  else if (str('city')) where.push(`fold_lt(l.city) LIKE ${add(like(fold(str('city'))) + '%')}`);
   if (num('min') !== null) where.push(`l.price_cents >= ${add(Math.min(1e9, Math.round(num('min') * 100)))}`);
   if (num('max') !== null) where.push(`l.price_cents <= ${add(Math.min(1e9, Math.round(num('max') * 100)))}`);
   for (const a of attrsFor(cat, sub)) {
@@ -60,6 +64,7 @@ export const FILTER_KEYS = p => [
   'condition',
   'delivery',
   'city',
+  'km',
   'min',
   'max',
   ...attrsFor(p.category, p.sub).flatMap(a => (a.type === 'num' ? [`a_${a.k}_min`, `a_${a.k}_max`] : ['a_' + a.k])),

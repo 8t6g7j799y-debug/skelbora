@@ -1,4 +1,5 @@
 // Reguliarūs darbai: skelbimų galiojimas ir išsaugotų paieškų pranešimai.
+import { fillPlaces } from './places.js';
 import { q, tx } from './db.js';
 import { notify } from './lib.js';
 import { makeMissingThumbs } from './thumbs.js';
@@ -167,6 +168,7 @@ export async function checkDeadlines() {
 export function startJobs(minutes = 5) {
   let busy = false;
   const all = [
+    fillPlaces,
     checkDeadlines,
     checkPayoutAccounts,
     () => checkPayouts(),

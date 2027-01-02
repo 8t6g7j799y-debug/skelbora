@@ -163,6 +163,13 @@ async function run(kind) {
     assert.equal(await seller.inputValue('[name=price]'), '15');
     assert.ok(await seller.inputValue('select[name=sub]'), 'pogrupis');
     step('juodraštis išsaugotas ir tęsiamas');
+    await seller.click('[data-act=preview]');
+    await seller.waitForSelector('dialog.peek h1:has-text("Naršyklės bandymo lentyna")');
+    await seller.click('dialog.peek [data-act=buy]');
+    assert.equal(await seller.locator('dialog[open]').count(), 1, 'peržiūroje mygtukai neveikia');
+    await seller.click('dialog.peek [data-close]');
+    await seller.waitForSelector('dialog.peek', { state: 'detached' });
+    step('peržiūra prieš paskelbiant');
     await seller.click('[data-form=listing] button.b:not([type=button])');
     await seller.waitForURL(/skelbimas\//);
     const item = seller.url();
@@ -207,6 +214,24 @@ async function run(kind) {
     await seller.locator('dialog[open] .go .b').first().click();
     await seller.waitForSelector('main :text("Juodraščių nėra")');
     step('keli daiktai iš karto, juodraščių eilė');
+
+    await seller.goto(B + 'mano');
+    await seller.click('[data-act=pick]');
+    await seller.click('[data-act=pick-all]');
+    await seller.click('[data-act=pick-all]'); // visi ir nė vieno
+    await until(seller, () => document.getElementById('pick-n').textContent === 'Pasirinkta: 0');
+    await seller.locator('.pick').nth(0).check();
+    await seller.locator('.pick').nth(2).check();
+    await until(seller, () => document.getElementById('pick-n').textContent === 'Pasirinkta: 2');
+    await seller.click('[data-do=price]');
+    await seller.fill('dialog[open] [name=percent]', '20');
+    await seller.click('dialog[open] .go .b');
+    await until(seller, () => document.querySelector('#results')?.textContent.includes('7,20'));
+    await seller.goto(B + 'paieska?city=Gargždai&km=25&sort=near');
+    await seller.waitForSelector('main form.filters', { state: 'attached' });
+    await seller.goto(B + 'paieska?city=Garliava&km=25');
+    await seller.waitForSelector('.card :text("Kaunas, 9 km")');
+    step('keli skelbimai iš karto, atstumas');
 
     await buyer.goto(item);
     await buyer.click('main [data-act=write]');

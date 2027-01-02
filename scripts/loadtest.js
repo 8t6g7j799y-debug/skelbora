@@ -17,7 +17,8 @@ await q(
   SELECT u.a[1+(random()*999)::int], w.a[1+(random()*19)::int]||' '||w.a[1+(random()*19)::int]||' '||i, repeat(w.a[1+(random()*19)::int]||' geros būklės prekė ', 8), (random()*100000)::int, w.c[1+(random()*11)::int], 'good', w.m[1+(random()*4)::int], '{pickup}', jsonb_build_object('size', (ARRAY['S','M','L','XL'])[1+(random()*3)::int], 'shoe', 36+(random()*10)::int), now() - random() * interval '50 days' FROM generate_series(1,$1::int) i, u, w`,
   [N],
 );
-await q('ANALYZE');
+await (await import('../src/places.js')).fillPlaces();
+await q('VACUUM ANALYZE');
 await q(
   `INSERT INTO favorites (user_id, listing_id) SELECT u.id, l.id FROM (SELECT id FROM users LIMIT 100) u CROSS JOIN LATERAL (SELECT id FROM listings WHERE u.id IS NOT NULL ORDER BY random() LIMIT 20) l ON CONFLICT DO NOTHING`,
 );
@@ -27,7 +28,7 @@ await q(
 // Prisijungęs žmogus su dydžiais, įsimintais skelbimais ir sekamais pardavėjais.
 const me = (
   await q(
-    `UPDATE users SET sizes='{"who":"","size":["M","L"],"shoe":[40,42],"age":[],"height":null}' WHERE id=(SELECT user_id FROM follows LIMIT 1) RETURNING id`,
+    `UPDATE users SET city='Vilnius', sizes='{"who":"","size":["M","L"],"shoe":[40,42],"age":[],"height":null}' WHERE id=(SELECT user_id FROM follows LIMIT 1) RETURNING id`,
   )
 ).rows[0].id;
 await q(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1,$2,now()+interval '1 day')`, [
@@ -47,6 +48,11 @@ for (const [n, p] of [
   ['Skelbimas', '/api/listings/' + id],
   ['Panašūs', `/api/listings/${id}/similar`],
   ['Jūsų dydžio', '/api/listings?mysize=1'],
+  ['Aplink Kauną 25 km', '/api/listings?city=Kaunas&km=25'],
+  ['Artimiausi', '/api/listings?city=Kaunas&km=100&sort=near'],
+  ['Artimiausi visoje šalyje', '/api/listings?sort=near'],
+  ['Reta vietovė', '/api/listings?city=Nida&km=10'],
+
   ['Jums', '/api/for-me'],
   ['Sekami', '/api/listings?followed=1'],
   ['Profilis', '/api/users/' + me],

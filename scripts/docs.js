@@ -28,6 +28,7 @@ const API = {
   'POST /listings': 'Įdėti skelbimą',
   'POST /listings/import': 'Įkelti iki 200 skelbimų iš lentelės',
   'GET /listings/:id': 'Vienas skelbimas',
+  'POST /listings/bulk': 'Keli savo skelbimai iš karto: `ids`, `action` (`active`, `hidden`, `removed`, `price` su `percent`)',
   'GET /drafts': 'Mano nebaigti skelbimai',
   'GET /drafts/:id': 'Vienas juodraštis su nuotraukomis',
   'POST /drafts': 'Sukurti juodraštį (`form`: bet kiek užpildyti skelbimo laukai)',

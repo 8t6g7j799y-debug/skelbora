@@ -1073,3 +1073,78 @@ test('pardavėjo atsakymo greitis skaičiuojamas iš pokalbių', async () => {
   for (let i = 0; i < 6; i++) await talk(100, null);
   assert.deepEqual(await see(), [null, null], 'dažniausiai neatsako');
 });
+test('atstumas: miestas atpažįstamas iš įvairių užrašų, ieškoma aplink jį', async () => {
+  const { placeOf, kmBetween } = await import('../web/js/cities.js'),
+    { fillPlaces } = await import('../src/places.js');
+  for (const [t, k] of Object.entries({
+    'Kauno r.': 'kaunas',
+    'Vilnius, Žirmūnai': 'vilnius',
+    Šiauliuose: 'siauliai',
+    ' naujoji  akmenė ': 'naujoji akmene',
+    Londonas: '',
+    '': '',
+  }))
+    assert.equal(placeOf(t), k, t);
+  const d = kmBetween('vilnius', 'klaipeda');
+  assert.ok(d > 275 && d < 300, String(d));
+  const s = await user(),
+    o = await user(),
+    put = async city => (await add(s, { title: 'Atstumo lempa', city })).id,
+    kaunas = await put('Kaunas'),
+    garliava = await put('Garliava'),
+    vilnius = await put('Vilnius, Žirmūnai'),
+    far = await put('Klaipėdos r.'),
+    unknown = await put('Mažasis Kaimelis'),
+    find = async (qs, who = o) => (await who.get('/listings?q=atstumo&' + qs)).items.map(x => x.id);
+  assert.deepEqual(await find('city=Kaunas'), [kaunas]);
+  assert.deepEqual((await find('city=Kaunas&km=25')).sort(), [kaunas, garliava].sort());
+  assert.deepEqual((await find('city=Kauno%20r.&km=100')).sort(), [kaunas, garliava, vilnius].sort());
+  assert.deepEqual(await find('city=Kaunas&km=7'), [kaunas], 'netinkamas atstumas nepaisomas');
+  assert.deepEqual(await find('city=Ma%C5%BEasis&km=25'), [unknown], 'nežinomas miestas – ieškoma pagal pavadinimą');
+  assert.deepEqual(await find('city=Kaunas&km=25&sort=near'), [kaunas, garliava]);
+  await q(`UPDATE users SET city='Vilnius' WHERE id=$1`, [o.id]);
+  assert.deepEqual(await find('sort=near'), [vilnius, kaunas, garliava, far, unknown]);
+  assert.equal((await (await fetch(base + '/listings?q=atstumo&sort=near')).json()).items.length, 5);
+  // Pakeitus miestą ir seniems skelbimams atpažinimas atnaujinamas.
+  await q(`UPDATE listings SET place=NULL WHERE seller_id=$1`, [s.id]);
+  assert.deepEqual(await find('city=Kaunas&km=25'), []);
+  await fillPlaces();
+  assert.equal((await find('city=Kaunas&km=25')).length, 2);
+  // Išsaugota paieška su atstumu.
+  assert.equal((await o.post('/searches', { query: 'city=Kaunas&km=25' })).label, 'Kaunas iki 25 km');
+});
+test('keli skelbimai iš karto: netinkami praleidžiami, svetimi nepasiekiami', async () => {
+  const s = await user(),
+    o = await user(),
+    a = await add(s, { priceCents: 1000 }),
+    b = await add(s, { priceCents: 1 }),
+    c = await add(s, { priceCents: 2000 }),
+    x = await add(o),
+    bulk = (body, who = s) => who.post('/listings/bulk', body),
+    st = async id => (await q('SELECT status, price_cents AS p FROM listings WHERE id=$1', [id])).rows[0];
+  await o.req('PUT', '/favorites/' + a.id);
+  await q(`UPDATE listings SET status='sold' WHERE id=$1`, [c.id]);
+  let r = await bulk({ ids: [a.id, a.id, b.id, c.id, x.id], action: 'price', percent: 15 });
+  assert.equal(r.done, 1);
+  assert.deepEqual(
+    r.skipped.map(k => k.id),
+    [b.id, c.id, x.id],
+  );
+  assert.equal((await st(a.id)).p, 850, 'pasikartojęs ID atpiginamas vieną kartą');
+  assert.ok((await o.get('/notifications')).items.some(n => /Sumažėjo kaina/.test(n.text ?? n.title ?? JSON.stringify(n))));
+  r = await bulk({ ids: [a.id, b.id, c.id, x.id], action: 'hidden' });
+  assert.equal(r.done, 2);
+  assert.deepEqual([(await st(a.id)).status, (await st(c.id)).status, (await st(x.id)).status], ['hidden', 'sold', 'active']);
+  await bulk({ ids: [a.id], action: 'active' });
+  assert.equal((await st(a.id)).status, 'active');
+  await bulk({ ids: [a.id, b.id], action: 'removed' });
+  assert.equal((await st(b.id)).status, 'removed');
+  for (const bad of [
+    { ids: [], action: 'active' },
+    { ids: ['x'], action: 'active' },
+    { ids: [a.id], action: 'sold' },
+    { ids: [a.id], action: 'price' },
+    { ids: [a.id], action: 'price', percent: 100 },
+  ])
+    assert.equal((await bulk(bad)).status, 400);
+});

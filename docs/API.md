@@ -128,6 +128,7 @@ Sugeneruota komanda `npm run docs`. Visi adresai prasideda `/api`, turinys – J
 | POST | `/listings/:id/price` | prisijungęs | Greitai sumažinti kainą ir pranešti įsiminusiems |
 | PATCH | `/listings/:id` | prisijungęs | Redaguoti skelbimą |
 | POST | `/listings/:id/status` | prisijungęs | Aktyvinti, paslėpti, pažymėti parduotu, pašalinti |
+| POST | `/listings/bulk` | prisijungęs | Keli savo skelbimai iš karto: `ids`, `action` (`active`, `hidden`, `removed`, `price` su `percent`) |
 | POST | `/listings/:id/stock` | prisijungęs | Pakeisti kiekį |
 | POST | `/listings/:id/images` | prisijungęs | Įkelti nuotrauką (turinys – pats vaizdo failas) |
 | PUT | `/listings/:id/images/order` | prisijungęs | Visų nuotraukų tvarka |

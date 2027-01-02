@@ -1,4 +1,5 @@
 // Pasikartojančios sąsajos dalys: mygtukai, laukai, kortelės, dialogai, puslapio rėmas.
+import { kmBetween, placeOf } from './cities.js';
 import { art, icon } from './art.js';
 import { esc, eur, priceOf } from './format.js';
 import { CATEGORIES, CONDITIONS, LISTING_STATUS, ORDER_STATUS, isContact, protectionFor, parcelOf, keyFacts } from './shared.js';
@@ -78,8 +79,13 @@ export const replyText = k => (REPLY[k] ? `Paprastai atsako ${REPLY[k]}` : '');
 
 export const favLabel = (t, n) => `Įsiminti: ${esc(t)}${n ? `, įsiminė ${n}` : ''}`;
 
+/** Kiek km iki prekės, kai ieškoma pagal atstumą. */
+const away = l => {
+  const km = state.view?.from && kmBetween(state.view.from, placeOf(l.city));
+  return km ? `, ${km} km` : '';
+};
 export const card =
-  l => `<article class="card"><a href="${H}skelbimas/${l.id}" data-go="skelbimas/${l.id}">${pic(l)}<span class="t">${esc(l.title)}</span>${keyFacts(l.facts) ? `<span class="facts mute ell">${esc(keyFacts(l.facts))}</span>` : ''}<span class="mute ell">${[CONDITIONS[l.condition], esc(l.city)].filter(Boolean).join(' · ')}</span><span class="price">${priceOf(l)}</span>${safePrice(l) ? `<span class="shield">${eur(safePrice(l))} su apsauga ${icon('shield')}</span>` : ''}${l.status !== 'active' ? `<span><span class="tag">${LISTING_STATUS[l.status]}</span></span>` : ''}</a>
+  l => `<article class="card"><a href="${H}skelbimas/${l.id}" data-go="skelbimas/${l.id}">${pic(l)}<span class="t">${esc(l.title)}</span>${keyFacts(l.facts) ? `<span class="facts mute ell">${esc(keyFacts(l.facts))}</span>` : ''}<span class="mute ell">${[CONDITIONS[l.condition], esc(l.city) + away(l)].filter(Boolean).join(' · ')}</span><span class="price">${priceOf(l)}</span>${safePrice(l) ? `<span class="shield">${eur(safePrice(l))} su apsauga ${icon('shield')}</span>` : ''}${l.status !== 'active' ? `<span><span class="tag">${LISTING_STATUS[l.status]}</span></span>` : ''}</a>
   <button class="fav" data-act="fav" data-id="${l.id}" data-n="${l.favs ?? 0}" aria-pressed="${l.favorite}" aria-label="${favLabel(l.title, l.favs)}">${icon('heart')}<span class="n">${l.favs || ''}</span></button></article>`;
 
 /** Gamintojo laukui pasiūlomi jau naudojami pavadinimai (užpildoma tik palietus lauką, žr. app.js). */

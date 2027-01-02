@@ -1,4 +1,4 @@
-# SKELBORA 1.0.0-beta.18
+# SKELBORA 1.0.0-beta.19
 
 Lietuviška skelbimų ir prekybos platforma: skelbimai, žinutės, užsakymai, atsiliepimai, pretenzijos ir administravimas.
 Kodas sukurtas iš naujo 2026-12-27 pagal „SKELBORA MASTER INFO PACK“. Tai ne v220 tęsinys: seno kodo jame nėra.
@@ -168,3 +168,5 @@ Diegimas su Docker automatiškai išbandomas po kiekvieno pakeitimo (`scripts/te
 ## Greičio bandymas
 
 `TEST_DATABASE_URL=... node scripts/loadtest.js 50000` (testinė bazė ištrinama). 2026-12-30 dviejų branduolių bandymų aplinkoje su 50 000 skelbimų ir 20 vienalaikių užklausų: pradžia apie 80 ms, paieška apie 80 ms, skelbimas apie 30 ms, keli filtrai kartu apie 115 ms (medianos).
+
+Miestų koordinatės: [GeoNames](https://www.geonames.org), licencija CC BY 4.0.

@@ -1793,10 +1793,10 @@ summary {
 dialog h2:focus {
   outline: 0;
 }
-dialog:not(.viewer) {
+dialog:not(.viewer, .peek) {
   padding-bottom: 0;
 }
-dialog:not(.viewer) .go {
+dialog:not(.viewer, .peek) .go {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -1804,7 +1804,7 @@ dialog:not(.viewer) .go {
   padding: 12px 0 18px;
 }
 @media (max-width: 760px) {
-  dialog:not(.viewer) {
+  dialog:not(.viewer, .peek) {
     width: 100%;
     max-width: none;
     max-height: 92dvh;
@@ -1812,10 +1812,10 @@ dialog:not(.viewer) .go {
     border-radius: 14px 14px 0 0;
     padding-bottom: 0;
   }
-  dialog:not(.viewer) .go {
+  dialog:not(.viewer, .peek) .go {
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
-  dialog:not(.viewer) .go .b:first-child {
+  dialog:not(.viewer, .peek) .go .b:first-child {
     flex: 1;
   }
 }
@@ -2382,4 +2382,73 @@ details[open] > summary {
 }
 .addpic .mute {
   color: #454e5e;
+}
+
+/* Kelių skelbimų valdymas */
+.pick,
+.nopick {
+  display: none;
+}
+.picking .li.mine {
+  grid-template-columns: 24px 64px minmax(0, 1fr);
+}
+.picking .nopick {
+  display: block;
+}
+.picking .pick {
+  display: block;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  align-self: center;
+}
+.picking .acts {
+  display: none;
+}
+.pickbar:not([hidden]) {
+  display: grid;
+  gap: 10px;
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+}
+@media (max-width: 760px) {
+  .pickbar:not([hidden]) {
+    bottom: calc(66px + env(safe-area-inset-bottom));
+  }
+}
+/* Peržiūra prieš paskelbiant */
+dialog.peek {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0 0 40px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: auto;
+}
+.peekbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.picking .li.mine > :nth-child(3) {
+  grid-column: 3;
 }

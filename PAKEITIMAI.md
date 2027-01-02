@@ -1,5 +1,12 @@
 # Pakeitimai
 
+## 1.0.0-beta.19 (2027-01-02)
+
+- **Keli skelbimai iš karto:** „Mano skelbimai“ pažymėtus galima atpiginti, paslėpti, rodyti ir pratęsti arba pašalinti. Netinkami praleidžiami ir parodoma kodėl.
+- **Atstumas:** paieškoje „iki 10, 25, 50 ar 100 km“ aplink miestą, rikiavimas „Artimiausi“, kilometrai skelbime. Skaičiuojama tiesia linija tarp miestų (126 vietovės). Rašant miestą siūlomi pavadinimai.
+- **Peržiūra prieš paskelbiant:** parodoma, kaip skelbimą matys pirkėjas ir ko dar trūksta.
+- Didelių sąrašų kiekis prisimenamas 30 s, todėl pradžia ir kategorijos atsidaro greičiau.
+
 ## 1.0.0-beta.18 (2027-01-02)
 
 - **Juodraščiai paskyroje:** pradėtas skelbimas su nuotraukomis išsisaugo pats, jį galima tęsti kitame įrenginyje. Nutrūkus ryšiui tekstas lieka telefone.

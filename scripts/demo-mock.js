@@ -1,4 +1,5 @@
 // Demo puslapio „serveris“ naršyklės atmintyje. Tikroje svetainėje nenaudojamas.
+import { kmBetween, placeOf } from '../web/js/cities.js';
 import { ABOUT, USERS, LISTINGS, SHOPS } from './demo-data.js';
 import {
   cleanSizes,
@@ -583,7 +584,11 @@ globalThis.SKELBORA_DEMO = (() => {
         }
         if (p.get('followed')) x = x.filter(l => l.status === 'active' && fans(l.sellerId).has(cur));
         if (p.get('seller')) x = x.filter(l => l.sellerId === p.get('seller'));
-        if (p.get('city')) x = x.filter(l => fold(l.city).startsWith(fold(p.get('city'))));
+        const spot = placeOf(p.get('city')),
+          start = spot || placeOf(U(cur)?.city),
+          km = l => kmBetween(start, placeOf(l.city)) ?? 1e9;
+        if (spot && p.get('km')) x = x.filter(l => km(l) <= Number(p.get('km')));
+        else if (p.get('city')) x = x.filter(l => fold(l.city).startsWith(fold(p.get('city'))));
         if (p.get('delivery')) x = x.filter(l => l.delivery.includes(p.get('delivery')));
         for (const a of attrsFor(p.get('category'), p.get('sub'))) {
           const v = p.get('a_' + a.k),
@@ -597,11 +602,13 @@ globalThis.SKELBORA_DEMO = (() => {
         if (p.get('min')) x = x.filter(l => l.priceCents >= p.get('min') * 100);
         if (p.get('max')) x = x.filter(l => l.priceCents <= p.get('max') * 100);
         x.sort((a, c) =>
-          p.get('sort') === 'cheap'
-            ? a.priceCents - c.priceCents
-            : p.get('sort') === 'dear'
-              ? c.priceCents - a.priceCents
-              : c.createdAt.localeCompare(a.createdAt),
+          p.get('sort') === 'near' && km(a) !== km(c)
+            ? km(a) - km(c)
+            : p.get('sort') === 'cheap'
+              ? a.priceCents - c.priceCents
+              : p.get('sort') === 'dear'
+                ? c.priceCents - a.priceCents
+                : c.createdAt.localeCompare(a.createdAt),
         );
         const grams = t => new Set([...`  ${t} `].map((_, i, a) => a.slice(i, i + 3).join('')).filter(g => g.length === 3)),
           want = words.join(' ').length > 2 && !x.length ? [...grams(words.join(' '))] : [],
@@ -1173,6 +1180,33 @@ globalThis.SKELBORA_DEMO = (() => {
           .sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))
           .map(d => ({ id: d.id, form: d.form, updatedAt: d.updatedAt, photos: d.images.length, image: d.images[0]?.url })),
       }),
+    ],
+    [
+      'POST',
+      /^\/listings\/bulk$/,
+      (_, b) => {
+        const skipped = [];
+        let done = 0;
+        for (const id of b.ids) {
+          const l = Li(id);
+          if (b.action === 'price') {
+            const cents = Math.round((l.priceCents * (100 - b.percent)) / 100);
+            if (l.status !== 'active' || cents < 1 || cents >= l.priceCents) {
+              skipped.push({ id, title: l.title, why: l.status === 'active' ? 'Kainos sumažinti nebegalima.' : 'Skelbimas nebeaktyvus.' });
+              continue;
+            }
+            l.lowestBefore = l.priceCents;
+            l.priceCents = cents;
+          } else {
+            l.status = b.action;
+            l.away = false;
+            if (b.action === 'active') l.expiresAt = ago(-1440);
+            else closeP(l, 'Pardavėjas nebeparduoda šios prekės');
+          }
+          done++;
+        }
+        return { done, skipped };
+      },
     ],
     ['GET', /^\/drafts\/(\w+)$/, id => ({ draft: { id, form: Dr(id).form, images: [...Dr(id).images] } })],
     [

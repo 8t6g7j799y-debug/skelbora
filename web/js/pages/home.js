@@ -1,6 +1,7 @@
 // Pradžia ir paieška.
 import { api } from '../api.js';
 import { art, icon } from '../art.js';
+import { RADII, placeOf } from '../cities.js';
 import { showLabel } from '../components/filters.js';
 import { recentIds } from '../components/recent.js';
 import { esc, opts } from '../format.js';
@@ -20,7 +21,7 @@ function chips(sp) {
     if (k === 'sub') return SUBS[g('category')]?.[v];
     if (k === 'condition') return CONDITIONS[v];
     if (k === 'delivery') return DELIVERY[v];
-    if (k === 'city') return v;
+    if (k === 'city') return v + (g('km') && placeOf(v) ? ` iki ${g('km')} km` : '');
     if (k === 'min' || k === 'max') return `${k === 'min' ? 'nuo' : 'iki'} ${v} €`;
     const m = k.match(/^a_(\w+?)(?:_(min|max))?$/),
       a = m && attrs.find(x => x.k === m[1]);
@@ -33,7 +34,11 @@ function chips(sp) {
       const rest = new URLSearchParams(
         [...sp].filter(
           ([x]) =>
-            x !== k && x !== 'page' && !(k === 'category' && (x === 'sub' || x.startsWith('a_'))) && !(k === 'sub' && x.startsWith('a_')),
+            x !== k &&
+            !(k === 'city' && x === 'km') &&
+            x !== 'page' &&
+            !(k === 'category' && (x === 'sub' || x.startsWith('a_'))) &&
+            !(k === 'sub' && x.startsWith('a_')),
         ),
       );
       return go(
@@ -133,13 +138,15 @@ export default {
     const d = await api('GET', '/listings?' + sp),
       g = k => sp.get(k) ?? '';
     return () => {
-      state.view = { sp };
+      const spot = placeOf(g('city')),
+        from = (g('sort') === 'near' || g('km')) && (spot || (g('sort') === 'near' && placeOf(state.me?.city)));
+      state.view = { sp, from };
       const open = innerWidth > 760 || state.filters,
-        on = [...sp.keys()].filter(k => !['q', 'sort', 'page', 'mysize'].includes(k)).length,
+        on = [...sp.keys()].filter(k => !['q', 'sort', 'page', 'mysize', 'km'].includes(k)).length,
         sized = ['drabuziai', 'vaikams'].includes(g('category')) && !g('mysize');
       state.filters = false;
       page(`<h1>${SUBS[g('category')]?.[g('sub')] ?? CATEGORIES[g('category')] ?? 'Skelbimai'}</h1><div class="bar"><details class="fbox"${open ? ' open' : ''}><summary class="b alt">Filtrai${on ? ` (${on})` : ''}</summary><form class="filters" id="f-search" data-form="search"><input type="hidden" name="q" id="f-q" value="${esc(g('q'))}">${g('mysize') ? '<input type="hidden" name="mysize" value="1">' : ''}<div class="fhead"><b>Filtrai</b>${on ? go('paieska' + (g('q') ? '?q=' + encodeURIComponent(g('q')) : ''), 'Išvalyti') : ''}<button type="button" data-act="close-filters" aria-label="Uždaryti filtrus">${icon('close')}</button></div>
-        <label>Kategorija<select name="category" id="f-category">${opts(CATEGORIES, g('category'), 'Visos')}</select></label>${SUBS[g('category')] ? `<label>Pogrupis<select name="sub" id="f-sub">${opts(SUBS[g('category')], g('sub'), 'Visi')}</select></label>` : ''}<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, g('condition'), 'Visos')}</select></label>${field('Miestas', 'city', g('city'), 'maxlength="60"')}
+        <label>Kategorija<select name="category" id="f-category">${opts(CATEGORIES, g('category'), 'Visos')}</select></label>${SUBS[g('category')] ? `<label>Pogrupis<select name="sub" id="f-sub">${opts(SUBS[g('category')], g('sub'), 'Visi')}</select></label>` : ''}<label>Būklė<select name="condition" id="f-condition">${opts(CONDITIONS, g('condition'), 'Visos')}</select></label>${field('Miestas', 'city', g('city'), 'maxlength="60"')}<label>Atstumas<select name="km" id="f-km">${opts(Object.fromEntries(RADII.map(n => [n, `iki ${n} km`])), g('km'), 'Tik šis miestas')}</select></label>
         <label>Pristatymas<select name="delivery" id="f-delivery">${opts(DELIVERY, g('delivery'), 'Visi')}</select></label>${field('Kaina nuo, €', 'min', g('min'), 'inputmode="decimal"')}${field('Kaina iki, €', 'max', g('max'), 'inputmode="decimal"')}${attrsFor(
           g('category'),
           g('sub'),
@@ -157,13 +164,13 @@ export default {
           )
           .join(
             '',
-          )}<button class="b">${showLabel(d)}</button></form></details><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p><label class="sortbox"><span class="sr">Rikiuoti</span><select name="sort" id="f-sort" form="f-search" data-auto>${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi' }, g('sort'))}</select></label></div>
+          )}<button class="b">${showLabel(d)}</button></form></details><p class="mute" role="status">Rasta: ${d.more ? 'daugiau kaip ' : ''}${d.total}</p><label class="sortbox"><span class="sr">Rikiuoti</span><select name="sort" id="f-sort" form="f-search" data-auto>${opts({ new: 'Naujausi', cheap: 'Pigiausi', dear: 'Brangiausi', ...(spot || placeOf(state.me?.city) ? { near: 'Artimiausi' } : {}) }, g('sort'))}</select></label></div>${g('km') && g('city') && !spot ? `<p class="small mute">Miestelio „${esc(g('city'))}“ sąraše neturime, todėl atstumas neįskaičiuotas. Nurodykite artimiausią didesnį miestą.</p>` : ''}
         ${
           quick(sp) || sized
             ? `<nav class="chips subs" aria-label="Pogrupiai">${sized ? go(hasSizes(state.me?.sizes) ? 'paieska?' + new URLSearchParams([...[...sp].filter(([k]) => k !== 'page'), ['mysize', '1']]) : 'dydziai', `${icon('user')}Mano dydis`, 'chip mine-size') : ''}${quick(sp)}</nav>`
             : ''
         }${[...sp.keys()].some(k => !['sort', 'page'].includes(k)) ? `<div class="row sp">${chips(sp)}${d.items.length || d.near?.length ? act('save-search', 'Pranešti apie naujus', 'b alt') : ''}</div>` : ''}${d.items.length ? `<div class="grid" id="results">${d.items.map(card).join('')}</div>` : d.near?.length ? `<p><b>Tiksliai „${esc(g('q'))}“ neradome.</b> Galbūt ieškojote šių:</p><div class="grid">${d.near.map(card).join('')}</div>` : nothing(sp)}
-        ${moreBtn(d, '/listings?' + new URLSearchParams([...sp].filter(([k]) => k !== 'page')), card)}<details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>`);
+        ${moreBtn(d, '/listings?' + new URLSearchParams([...sp].filter(([k]) => k !== 'page')), card)}<details class="small"><summary>Kaip rikiuojami skelbimai?</summary><p>Pagal nutylėjimą pirmi rodomi naujausi. Pasirinkę „Pigiausi“ ar „Brangiausi“, rikiuojate pagal kainą, „Artimiausi“ – pagal atstumą tiesia linija tarp miestų. Paieškos žodžiai ir filtrai tik atrenka skelbimus. Mokamo iškėlimo nėra, pardavėjo įvertinimas eiliškumui įtakos neturi. „Panašūs skelbimai“ parenkami iš tos pačios kategorijos pagal pavadinimą ir kainą.</p></details>`);
     };
   },
 };
