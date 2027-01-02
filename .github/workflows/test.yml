@@ -40,6 +40,8 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser -- chromium firefox webkit
         env: { TEST_DATABASE_URL: 'postgres://skelbora:test@localhost:5432/skelbora_test' }
+      - run: npm run test:browser -- chromium firefox webkit
+        env: { MODE: be-mokejimu, TEST_DATABASE_URL: 'postgres://skelbora:test@localhost:5432/skelbora_test' }
 
   # Ta pati eiga kaip docs „deploy/DIEGIMAS.md“: programa, bazė ir HTTPS paleidžiami tikrame Linux serveryje.
   serveris:

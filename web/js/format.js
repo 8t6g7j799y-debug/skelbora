@@ -46,3 +46,6 @@ export const euros = s => {
   if (!/^\d+(\.\d{1,2})?$/.test(t)) throw new Error('Kainą įveskite skaičiais, pvz., 25 arba 25,50.');
   return Math.round(Number(t) * 100);
 };
+
+/** Numeris, kurį telefone galima paspausti ir iškart skambinti. */
+export const phoneLink = p => `<a href="tel:${esc(String(p).replace(/[^+\d]/g, ''))}">${esc(p)}</a>`;

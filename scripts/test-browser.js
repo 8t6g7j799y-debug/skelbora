@@ -1,5 +1,6 @@
 /* global document, scrollTo, scrollY, innerWidth, getComputedStyle */
 // Tikros naršyklės bandymas: du žmonės vienu metu skelbia, ieško, rašo ir perka.
+// MODE=be-mokejimu tikrina pirmą etapą be mokėjimų.
 // Naudojimas: TEST_DATABASE_URL=… node scripts/test-browser.js [chromium firefox webkit]
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -10,15 +11,16 @@ import sharp from 'sharp';
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.includes('test')) throw new Error('Reikia TEST_DATABASE_URL su „test“ pavadinime.');
 const dir = mkdtempSync(path.join(tmpdir(), 'skelbora-')),
-  PASS = 'Bandymas-2026';
+  PASS = 'Bandymas-2026',
+  OFF = process.env.MODE === 'be-mokejimu'; // pirmas etapas: be mokėjimų ir kurjerio
 Object.assign(process.env, {
   DATABASE_URL: url,
   UPLOAD_DIR: path.join(dir, 'up'),
   RATE_LIMIT: 'off',
   NODE_ENV: 'test',
   PUBLIC_ORIGIN: '',
-  PAYMENTS: 'sandbox',
-  COURIER: 'sandbox',
+  PAYMENTS: OFF ? '' : 'sandbox',
+  COURIER: OFF ? '' : 'sandbox',
   SEED_PASSWORD: PASS,
 });
 const { q, pool } = await import('../src/db.js'),
@@ -123,6 +125,28 @@ async function run(kind) {
     await buyer.waitForSelector('.msg:has-text("Taip, turiu.")');
     step('gyvas pokalbis');
 
+    if (OFF) {
+      await buyer.goto(item);
+      await buyer.locator('main [data-act=buy]:visible', { hasText: 'Siųsti pirkimo užklausą' }).click();
+      await buyer.locator('dialog[open] .go .b').first().click();
+      await buyer.waitForURL(/uzsakymas\//);
+      await seller.goto(buyer.url());
+      await seller.locator('main button', { hasText: 'Priimti' }).click();
+      await buyer.waitForSelector('main a[href^="tel:+370"]');
+      await buyer.locator('main button', { hasText: 'Patvirtinti, kad gavau' }).click();
+      await buyer.locator('dialog[open] .go .b').first().click();
+      await buyer.waitForSelector('main :text("Užbaigta")');
+      step('užklausa, telefonai, gauta – be mokėjimų');
+      for (const p of ['', 'kaip-veikia', 'taisykles', 'kontaktai', 'paskyra', new URL(item).pathname.slice(1)]) {
+        await buyer.goto(B + p);
+        await buyer.waitForSelector('main h1', { state: 'attached' });
+        const text = await buyer.locator('main').innerText();
+        assert.doesNotMatch(text, /Stripe|su apsauga|Mano pinigai|undefined|NaN/, '/' + p);
+      }
+      step('tekstai nežada mokėjimų');
+      assert.deepEqual(errors, []);
+      return;
+    }
     await buyer.goto(item);
     await buyer.locator('[data-act=buy]:visible').first().click();
     await buyer.locator('dialog[open] .go .b').first().click();

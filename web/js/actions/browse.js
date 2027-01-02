@@ -1,7 +1,7 @@
 // Naršymas, žinutė pardavėjui, pranešimas administracijai.
 import { api } from '../api.js';
 import { forgetRecent } from '../components/recent.js';
-import { esc } from '../format.js';
+import { esc, phoneLink } from '../format.js';
 import { nav, needLogin, render } from '../router.js';
 import { REPORT_REASONS } from '../shared.js';
 import { root, state } from '../state.js';
@@ -85,7 +85,7 @@ export default {
   },
   async phone(b) {
     if (needLogin()) return;
-    b.outerHTML = `<p class="big" style="font-size:22px">${esc((await api('GET', `/listings/${state.view.l.id}/phone`)).phone)}</p>`;
+    b.outerHTML = `<p class="big" style="font-size:22px">${phoneLink((await api('GET', `/listings/${state.view.l.id}/phone`)).phone)}</p>`;
   },
   report(b) {
     if (needLogin()) return;

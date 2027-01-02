@@ -2081,3 +2081,12 @@ details[open] > summary {
 .even {
   align-items: stretch;
 }
+
+@media (max-width: 760px) {
+  footer {
+    padding: 16px 0;
+  }
+  footer .row {
+    gap: 0 18px;
+  }
+}

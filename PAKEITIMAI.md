@@ -1,5 +1,11 @@
 # Pakeitimai
 
+## 1.0.0-beta.14 (2027-01-02)
+
+- Telefono numerį užsakyme ir skelbime galima paspausti ir iškart skambinti.
+- Užsakyme pagrindinis veiksmas visada rodomas pirmas, atšaukimas – po jo.
+- **Nauji automatiniai bandymai:** `PALEISTI.bat` tikroje „Windows“ sistemoje (ir staiga uždarius langą), registracija, apmokėjimas, siunta, prekės grąžinimas ir pirmas etapas be mokėjimų trijose naršyklėse.
+
 ## 1.0.0-beta.13 (2027-01-02)
 
 - **Pataisyta: viršutinė paieška neveikė** versijose beta.11 ir beta.12.
