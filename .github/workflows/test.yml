@@ -59,3 +59,19 @@ jobs:
         with: { fetch-depth: 0 }
       - name: Įrengimo bandymas
         run: sudo bash scripts/test-irengti.sh
+
+  # Tas pats, ką žmogus daro savo kompiuteryje: PALEISTI.bat pilname pakete, du kartus iš eilės.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env: { SKELBORA_DATA: 'C:\SKELBORA bandymas ąčę' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: PALEISTI.bat
+        shell: pwsh
+        run: ./scripts/test-windows.ps1
+      - name: Testai be įdiegtos PostgreSQL
+        run: npm run test:local

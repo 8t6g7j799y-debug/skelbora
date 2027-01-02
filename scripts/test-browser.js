@@ -132,6 +132,103 @@ async function run(kind) {
     await buyer.waitForSelector('main :text("Priimtas")');
     step('pirkimas ir patvirtinimas matomas iškart');
 
+    // Naujas žmogus: registracija ir nuoroda iš laiško.
+    const fresh = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'lt-LT' })).newPage();
+    fresh.setDefaultTimeout(15e3);
+    fresh.on('pageerror', e => errors.push(`${fresh.url()}: ${e.message}`));
+    await fresh.goto(B + 'registracija');
+    await fresh.fill('[name=name]', 'Ona');
+    await fresh.fill('[name=email]', 'ona@demo.lt');
+    await fresh.fill('[name=password]', PASS);
+    for (const c of await fresh.locator('[data-form=register] > label.ck input').all()) await c.check();
+    await fresh.click('[data-form=register] button.b:not([type=button])');
+    let mail;
+    for (let i = 0; i < 100 && !mail; i++) {
+      await fresh.waitForTimeout(100);
+      mail = (await q("SELECT body FROM email_outbox WHERE to_email='ona@demo.lt' ORDER BY id LIMIT 1")).rows[0]?.body;
+    }
+    assert.ok(mail, 'registracijos laiškas neparuoštas: ' + (await fresh.locator('main').innerText()).slice(-300));
+    await fresh.goto(B + mail.match(/patvirtinti#\S+/)[0]);
+    await fresh.click('[data-form=verify] button');
+    for (let i = 0; i < 50 && !(await q("SELECT 1 FROM users WHERE email='ona@demo.lt' AND email_verified_at IS NOT NULL")).rowCount; i++)
+      await fresh.waitForTimeout(100);
+    assert.equal((await q("SELECT 1 FROM users WHERE email='ona@demo.lt' AND email_verified_at IS NOT NULL")).rowCount, 1);
+    step('registracija ir el. pašto patvirtinimas');
+
+    // Pirkimas su apsauga: mokėjimas, siunta, problema, grąžinimas.
+    const press = async (g, text) => g.locator('main button', { hasText: text }).first().click(),
+      agree = g => g.locator('dialog[open] .go .b').first().click(),
+      see = (g, text) => g.waitForSelector(`main :text("${text}")`),
+      buy = async title => {
+        await buyer.goto(B + 'paieska?q=' + encodeURIComponent(title));
+        await buyer.click('#results .card a');
+        await buyer.locator('[data-act=buy]:visible').first().click();
+        await buyer.locator('dialog[open] label', { hasText: 'Paštomatas' }).first().click();
+        await buyer.locator('dialog[open] select[name=lockerId]').selectOption({ index: 1 });
+        await buyer.fill('dialog[open] [name=phone]', '+37061234567');
+        await agree(buyer);
+        await buyer.waitForURL(/mokejimas\//);
+        await buyer.click('[data-act=sim-pay][data-ok]');
+        await buyer.waitForURL(/uzsakymas\//);
+        await seller.goto(buyer.url());
+        await press(seller, 'Sukurti siuntą');
+        await press(seller, 'Pažymėti išsiųstu');
+        await see(seller, 'Išsiųsta');
+        await buyer.reload();
+        while (await buyer.locator('main button', { hasText: 'kitas siuntos etapas' }).count()) {
+          await press(buyer, 'kitas siuntos etapas');
+          await buyer.waitForTimeout(400);
+        }
+      };
+    const price = 'Naršyklės bandymo dviejų dalių lentyna';
+    for (const t of [price, price + ' II'])
+      await q(
+        `INSERT INTO listings (seller_id,category,sub,title,description,price_cents,condition,city,delivery,status,expires_at)
+         SELECT seller_id,category,sub,$1,description,2000,condition,city,'{locker}','active',now()+interval '30 days' FROM listings WHERE title='Naršyklės bandymo lentyna' LIMIT 1`,
+        [t],
+      );
+    await buy(price + ' II');
+    await press(buyer, 'Viskas gerai');
+    await agree(buyer);
+    await see(buyer, 'Užbaigta');
+    step('apmokėta, atsiimta, patvirtinta');
+    await buy(price);
+    await press(buyer, 'Turiu problemą');
+    await buyer.fill('dialog[open] [name=reason]', 'Lentyna sulūžusi per vidurį.');
+    await agree(buyer);
+    await seller.reload();
+    await press(seller, 'Prašyti grąžinti prekę');
+    await seller.locator('dialog[open] select').selectOption({ index: 1 });
+    await agree(seller);
+    await seller.waitForSelector('dialog[open]', { state: 'detached' });
+    await buyer.reload();
+    await press(buyer, 'Sukurti grąžinimo siuntą');
+    await agree(buyer);
+    await press(buyer, 'Išsiunčiau');
+    await buyer.waitForTimeout(500);
+    while (await buyer.locator('main button', { hasText: 'kitas grąžinimo etapas' }).count()) {
+      await press(buyer, 'kitas grąžinimo etapas');
+      await buyer.waitForTimeout(400);
+    }
+    await seller.reload();
+    await press(seller, 'Gavau atgal, grąžinti pinigus');
+    await agree(seller);
+    await seller.waitForTimeout(600);
+    const last = (
+      await q(
+        'SELECT status, (SELECT status FROM payments p WHERE p.order_id=o.id LIMIT 1) AS pay FROM orders o ORDER BY created_at DESC LIMIT 1',
+      )
+    ).rows[0];
+    assert.match(last.pay, /^refund/, JSON.stringify(last)); // pervedimą užbaigia foninis darbas
+    step('problema, grąžinimas, pinigai grąžinti');
+
+    const admin = await open('admin@demo.lt', 1280);
+    for (const p of ['admin', 'admin/augimas', 'admin/pinigai', 'admin/naudotojai', 'balansas', 'sauga', 'statistika']) {
+      await admin.goto(B + p);
+      await admin.waitForSelector('main h1');
+    }
+    step('administravimas');
+
     await seller.goto(B + 'paieska');
     await seller.waitForSelector('#results .card');
     await seller.evaluate(() => scrollTo(0, 700));
